@@ -653,6 +653,23 @@ function ns.BuildDebugPanel()
     end)
     lynxFast:SetPoint("TOPLEFT", 4, -456)
 
+    -- Planned groups (Schedule.lua): how many this character holds (details in the tooltip);
+    -- click: ask for the missing ones. Bottom right, beside Leave test mode.
+    local plannedSync = K.NewButton(p, "", 230, 24)
+    plannedSync:SetPoint("BOTTOMRIGHT", -8, 8)
+    plannedSync:SetScript("OnEnter", function(self)
+        local st = ns.Schedule:Stats()
+        K.ShowTooltip(self, { L["Planned groups"],
+            L["Held: %d (mine %d, not confirmed %d, cancelled %d). My sign-ups not acknowledged: %d."]:format(
+                st.held, st.mine, st.unconfirmed, st.cancelled, st.unacked),
+            L["Click: send what this character holds; players with a newer or missing planned group answer (the check made 2 min after login)."] })
+    end)
+    plannedSync:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    plannedSync:SetScript("OnClick", function()
+        ns.Schedule:Sync(true)
+        ns.Print(L["Asked for missing planned groups."])
+    end)
+
     -- Leaving test mode
     local leave = K.NewButton(p, L["Leave test mode"], 160, 24)
     leave:SetPoint("BOTTOMLEFT", 8, 8)
@@ -668,6 +685,7 @@ function ns.BuildDebugPanel()
         msgLog:SetText(ns.Comm:IsLogging() and L["Stop the message log"] or L["Start the message log"])
         fakeRunners:SetText(ns.Invites:HasFakeRunners() and L["Remove the fake inviters"] or L["Fake others inviting"])
         fakeInvite:SetText(ns.Groups:HasFakeInvitation() and L["Remove the fake invitation"] or L["Fake an invitation"])
+        plannedSync:SetText(L["Planned groups: %d"]:format(ns.Schedule:Stats().held))
     end
     -- (the message log window's boxes switch the log too: this tab's button follows)
     ns.RefreshDebugPanel = function() if p:IsShown() then p:Refresh() end end

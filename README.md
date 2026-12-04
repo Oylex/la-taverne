@@ -22,7 +22,7 @@ Comment installer et utiliser La Taverne ([voir sur YouTube](https://www.youtube
 
 ### At a glance
 
-- **Groups:** post a group for a dungeon or another activity (quests, world bosses, farming, PvP...) or join one, from your guild and the allied guilds. La Taverne sends the party invites.
+- **Groups:** post a group for a dungeon or another activity (quests, world bosses, farming, PvP...), now or planned for later, or join one, from your guild and the allied guilds. La Taverne sends the party invites.
 - **Availability:** say you're free to play, for which roles and dungeons. Leaders see you and invite you in one click.
 - **Shared guild chat:** your guild chat and the allied guilds' are one, with real item and spell links. Members without La Taverne are included too, through the guild relay.
 - **Alliance:** who is online with La Taverne in each guild, and what each guild has going on.
@@ -43,6 +43,7 @@ Everything works inside your own guild right away. Linking allied guilds is done
 
 - **Post a group** in a few clicks: the dungeon, your role and the roles you're looking for, a note, and options like "New players welcome" or "Discord required". Ten-player dungeons are supported.
 - **Activities:** groups that aren't dungeons (quests, world bosses, farming, PvP, other). Give it a title, a zone if you like, and a size from 2 to 40 (above 5, a raid).
+- **Plan a group for later:** choose **Later**, then a day (up to a week ahead) and a time, in your game clock's time; everyone sees it in their own. Players sign up with their roles, even while you're offline, and you accept them, keep them as backups or decline them. Planned groups are in the group list, folded under **Planned**. You can edit or cancel yours; when the time changes, the players who signed up are asked if they still come.
 - **Browse** the open groups of your guild and the allied guilds, filtered by the roles you can play, your level, the dungeons or activity types you want, and the activities in your zone. Level ranges use the game's difficulty colors.
 - **Ask to join** with every role you can play. The leader accepts you as one of them, and La Taverne sends the party invite. Requests wait while the leader is offline and are sent again when they're back.
 - **My group:** invite players by name (with autocomplete), follow requests and members, and change roles. If someone leaves during the run, **Find a replacement** opens the group to requests again.
@@ -177,14 +178,14 @@ The code is under the MIT license. The names "La Taverne" and "Nation du Québec
 
 ### En bref
 
-- **Groupes :** publiez un groupe pour un donjon ou une autre activité (quêtes, boss mondiaux, farm, JcJ...) ou rejoignez-en un, dans votre guilde et les guildes alliées. La Taverne envoie les invitations de groupe.
-- **Disponibilités :** indiquez que vous êtes libre pour jouer, pour quels rôles et quels donjons. Les chefs vous voient et vous invitent en un clic.
-- **Chat de guilde partagé :** votre chat de guilde et celui des guildes alliées n'en font qu'un, avec de vrais liens d'objets et de sorts. Les membres sans La Taverne en font partie aussi, grâce au relais de guilde.
-- **Alliance :** qui est en ligne avec La Taverne dans chaque guilde, et ce qui se passe dans chacune.
-- **Métiers :** trouvez qui, dans votre guilde ou les guildes alliées, peut fabriquer une recette, et chuchotez-lui.
-- **Recrutement :** indiquez quelles guildes de l'alliance vous aimeriez rejoindre, et soyez prévenu quand un de leurs recruteurs est disponible.
-- **Carte du monde :** les membres de votre guilde et les alliés en points sur la carte, qui bougent avec eux, et des appels de zone pour demander de l'aide là où vous êtes.
-- **Invitation automatique :** les membres qui tapent `+1` (ou vos propres mots-clés) dans le chat de guilde reçoivent une invitation de groupe.
+- **Groupes :** publiez un groupe pour un donjon ou une autre activité (quêtes, boss mondiaux, farm, JcJ...), maintenant ou planifié pour plus tard, ou rejoignez-en un, dans votre guilde et les guildes alliées. La Taverne envoie les invitations de groupe.
+- **Disponibilités :** indiquez que vous êtes libre pour jouer, pour quels rôles et quels donjons. Les chefs vous voient et vous invitent en un clic.
+- **Chat de guilde partagé :** votre chat de guilde et celui des guildes alliées n'en font qu'un, avec de vrais liens d'objets et de sorts. Les membres sans La Taverne en font partie aussi, grâce au relais de guilde.
+- **Alliance :** qui est en ligne avec La Taverne dans chaque guilde, et ce qui se passe dans chacune.
+- **Métiers :** trouvez qui, dans votre guilde ou les guildes alliées, peut fabriquer une recette, et chuchotez-lui.
+- **Recrutement :** indiquez quelles guildes de l'alliance vous aimeriez rejoindre, et soyez prévenu quand un de leurs recruteurs est disponible.
+- **Carte du monde :** les membres de votre guilde et les alliés en points sur la carte, qui bougent avec eux, et des appels de zone pour demander de l'aide là où vous êtes.
+- **Invitation automatique :** les membres qui tapent `+1` (ou vos propres mots-clés) dans le chat de guilde reçoivent une invitation de groupe.
 
 Tout marche tout de suite dans votre guilde. Le lien avec les guildes alliées se fait une fois, par un officier de chaque guilde.
 
@@ -196,8 +197,9 @@ Tout marche tout de suite dans votre guilde. Le lien avec les guildes alliées s
 
 ### Groupes
 
-- **Publiez un groupe** en quelques clics : le donjon, votre rôle et les rôles recherchés, une note, et des options comme « Nouveaux joueurs bienvenus » ou « Discord requis ». Les donjons à dix joueurs sont pris en charge.
-- **Activités :** les groupes qui ne sont pas des donjons (quêtes, boss mondiaux, farm, JcJ, autre). Donnez-lui un titre, une zone si vous voulez, et une taille de 2 à 40 (au-delà de 5, un raid).
+- **Publiez un groupe** en quelques clics : le donjon, votre rôle et les rôles recherchés, une note, et des options comme « Nouveaux joueurs bienvenus » ou « Discord requis ». Les donjons à dix joueurs sont pris en charge.
+- **Activités :** les groupes qui ne sont pas des donjons (quêtes, boss mondiaux, farm, JcJ, autre). Donnez-lui un titre, une zone si vous voulez, et une taille de 2 à 40 (au-delà de 5, un raid).
+- **Planifiez un groupe pour plus tard :** choisissez **Plus tard**, puis un jour (jusqu'à une semaine à l'avance) et une heure, à l'heure de votre horloge du jeu ; chacun la voit selon la sienne. Les joueurs s'inscrivent avec leurs rôles, même quand vous êtes hors ligne, et vous les acceptez, les gardez en réserve ou les refusez. Les groupes planifiés sont dans la liste des groupes, repliés sous **Planifiés**. Vous pouvez modifier ou annuler les vôtres ; quand l'heure change, on demande aux inscrits s'ils viennent toujours.
 - **Parcourez** les groupes ouverts de votre guilde et des guildes alliées, filtrés selon les rôles que vous pouvez jouer, votre niveau, les donjons ou types d'activité voulus, et les activités de votre zone. Les tranches de niveau prennent les couleurs de difficulté du jeu.
 - **Demandez à rejoindre** avec tous les rôles que vous pouvez jouer. Le chef vous accepte dans l'un d'eux, et La Taverne envoie l'invitation de groupe. Les demandes attendent si le chef est hors ligne, et repartent à son retour.
 - **Mon groupe :** invitez des joueurs par leur nom (avec autocomplétion), suivez demandes et membres, et changez les rôles. Si quelqu'un part en cours de route, **Chercher un remplaçant** rouvre le groupe aux demandes.

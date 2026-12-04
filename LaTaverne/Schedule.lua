@@ -33,6 +33,7 @@ local ADDON, ns = ...
 local Schedule = ns.NewModule("Schedule")
 
 local AHEAD_MAX = 7 * 24 * 3600   -- how far ahead a group can be planned
+Schedule.AHEAD_MAX = AHEAD_MAX
 local KEEP_AFTER = 2 * 3600       -- a group is dropped this long after its start time
 local MAX_RECS = 300              -- copies kept at most (the oldest starts go first)
 local MAX_ROSTER = 60
@@ -172,6 +173,9 @@ local function CleanData(d)
         size = Int(d.size, 2, 40),
         timeRev = Int(d.timeRev, 0, 1000) or 0,
         started = d.started and true or nil,
+        newbies = d.newbies and true or nil,
+        discord = d.discord and true or nil,
+        dc = CleanText(d.dc, 40),
     }
     if not out.dungeon then return nil end
     if type(d.comp) == "table" then
@@ -377,14 +381,20 @@ local function NewId()
 end
 
 -- Posts a new scheduled group. fields: dungeon, title, zone, note, size, comp, start (server
--- time), co. Returns its id, or nil and why.
+-- time), co, newbies, discord, dc (Discord channel), me = { r = my role, c = class, l = level }
+-- (the leader takes a place, accepted). Returns its id, or nil and why.
 function Schedule:Create(fields)
     local now = GetServerTime()
     if type(fields) ~= "table" or not tonumber(fields.start) then return nil, "start" end
     if fields.start <= now or fields.start > now + AHEAD_MAX then return nil, "start" end
     local d = {}
     for k, v in pairs(fields) do d[k] = v end
+    d.me = nil
     d.leader, d.timeRev, d.roster = ns.FullName("player"), 0, {}
+    local me = fields.me
+    if type(me) == "table" and ROLE_SET[me.r] then
+        d.roster[1] = { n = d.leader, s = "accepted", r = me.r, roles = { me.r }, c = me.c, l = me.l, t = 0 }
+    end
     local id = NewId()
     if not Publish(id, d) then return nil, "data" end
     return id
@@ -407,12 +417,43 @@ local function MineToChange(id)
     return d, rec
 end
 
--- Changes my group: fields as for Create. A new start time raises timeRev (members confirm again).
+-- What the leader sets (Create's fields, me apart): all of them replaced by Update's all.
+local SETTINGS = { "dungeon", "title", "zone", "note", "size", "comp", "newbies", "discord", "dc", "start" }
+
+-- Changes my group: fields as for Create. Only the fields given change, unless fields.all: then
+-- every setting is the one given (a missing one cleared). me: my new role (and class, level).
+-- A new start time raises timeRev (members confirm again).
 function Schedule:Update(id, fields)
     local d = MineToChange(id)
     if not d then return false end
-    for k, v in pairs(fields) do d[k] = v end
-    if fields.start and fields.start ~= MineToChange(id).start then d.timeRev = (d.timeRev or 0) + 1 end
+    local oldStart = d.start
+    if fields.all then
+        for _, k in ipairs(SETTINGS) do d[k] = fields[k] end
+        d.start = fields.start or oldStart
+    else
+        for k, v in pairs(fields) do d[k] = v end
+    end
+    d.all, d.me = nil, nil
+    local me = fields.me
+    if type(me) == "table" and ROLE_SET[me.r] then
+        local myKey = MyKey()
+        for _, e in ipairs(d.roster) do
+            if ns.NameKey(e.n) == myKey then
+                e.r, e.roles = me.r, { me.r }
+                e.c, e.l = me.c or e.c, me.l or e.l
+            end
+        end
+    end
+    if fields.start and fields.start ~= oldStart then
+        local now = GetServerTime()
+        if fields.start <= now or fields.start > now + AHEAD_MAX then return false end
+        d.timeRev = (d.timeRev or 0) + 1
+        -- (the leader keeps up with their own new time)
+        local myKey = MyKey()
+        for _, e in ipairs(d.roster) do
+            if ns.NameKey(e.n) == myKey then e.t = d.timeRev end
+        end
+    end
     return Publish(id, d) ~= nil
 end
 
@@ -502,6 +543,59 @@ end
 function Schedule:Get(id)
     local w = World()
     return w and w.recs[id]
+end
+
+-- Do I lead it (or co-lead it)?
+function Schedule:IsMine(rec)
+    return rec and rec.cur and Leads(rec.cur.d, ns.FullName("player")) and true or false
+end
+
+-- How far to trust what I hold: nil (confirmed, nothing newer heard), "unconfirmed" (only seen
+-- from other players, not the leader, and not from two who got it from the leader), or "changed"
+-- (a newer version was heard, not confirmed yet: it may have changed).
+function Schedule:Mark(rec)
+    if not rec or not rec.cur then return nil end
+    if rec.pend then return "changed" end
+    if not rec.cur.conf then return "unconfirmed" end
+    return nil
+end
+
+-- My place in a group: "leader", the roster's "accepted" / "backup" / "declined" / "waiting",
+-- "retime" (signed up before the time changed: to confirm again), "sending" (signed up, the
+-- leader's addon hasn't said it got it), "leaving" (withdrawn, not acknowledged), or nil.
+function Schedule:MyState(rec)
+    if not rec or not rec.cur then return nil end
+    local d = rec.cur.d
+    if self:IsMine(rec) then return "leader" end
+    local s = self:MySignup(rec.id)
+    if s and s.op == "leave" then return "leaving" end
+    local key = MyKey()
+    for _, e in ipairs(d.roster or {}) do
+        if ns.NameKey(e.n) == key then
+            if e.s ~= "declined" and (e.t or 0) < (d.timeRev or 0) then return "retime" end
+            return e.s
+        end
+    end
+    if s then return "sending" end
+    return nil
+end
+
+-- A group as the group list reads one (Groups.lua listing fields): accepted players are its
+-- members. Read only: made again each time.
+function Schedule:AsListing(rec)
+    local d = rec.cur.d
+    local members = {}
+    for _, e in ipairs(d.roster or {}) do
+        if e.s == "accepted" then
+            local key = ns.NameKey(e.n)
+            members[key] = { key = key, name = e.n, class = e.c, role = e.r, level = e.l }
+        end
+    end
+    local tag = ns.Groups and ns.Groups.TagFor(d.leader) -- (an allied guild's leader: their guild's tag)
+    return { id = rec.id, scheduled = rec, dungeon = d.dungeon, leader = d.leader, tag = tag, shared = tag and true or nil,
+        size = d.size or ns.DungeonSize(d.dungeon), composition = d.comp, members = members, pending = {},
+        title = d.title, zone = d.zone, note = d.note, newbies = d.newbies, discord = d.discord,
+        discordChannel = d.dc, start = d.start, cancelled = d.cancelled }
 end
 
 -- Handlers ---------------------------------------------------------------------------------------
@@ -658,5 +752,26 @@ function Schedule:OnLogin()
     end)
 end
 
--- For the simulator and the Debug page.
+-- For the Debug page: copies held (not confirmed, cancelled, mine) and my sign-ups the leader's
+-- addon hasn't acknowledged.
+function Schedule:Stats()
+    local st = { held = 0, unconfirmed = 0, cancelled = 0, mine = 0, unacked = 0 }
+    local w = World()
+    if not w then return st end
+    local me = ns.FullName("player")
+    for _, rec in pairs(w.recs) do
+        if rec.cur then
+            st.held = st.held + 1
+            if not rec.cur.conf or rec.pend then st.unconfirmed = st.unconfirmed + 1 end
+            if rec.cur.d.cancelled then st.cancelled = st.cancelled + 1 end
+            if Leads(rec.cur.d, me) then st.mine = st.mine + 1 end
+        end
+    end
+    for _, s in pairs(MySignups() or {}) do
+        if not s.acked then st.unacked = st.unacked + 1 end
+    end
+    return st
+end
+
+-- For the simulator.
 Schedule._Take = Take

@@ -173,6 +173,59 @@ local function Build()
     Add(Listing(lead5, dungeons[6] or dungeons[1], 35, "", { started = true }),
         { { lead5, "TANK" }, { Person(), "HEALER" }, { Person(), "DAMAGER" }, { Person(), "DAMAGER" }, { Person(), "DAMAGER" } })
 
+    -- Planned groups (Schedule.lua): mine tomorrow evening (sign-ups to answer), an allied one
+    -- tonight I'm accepted in, a world boss in two days and an allied group not confirmed yet
+    -- (both to sign up to). Times on my own clock, like the real ones.
+    local planned, signups, plannedTags = {}, {}, {}
+    local C = ns.Clock
+    local days = C.Days()
+    local function At(day, hour, minute)
+        local d = days[day] or days[#days]
+        return C.FromFields(d.year, d.month, d.day, hour, minute)
+    end
+    local function Entry(p, status, role, roles)
+        return { n = p.name, s = status, r = role, roles = roles or { role }, c = p.class, l = Level(math.random(-2, 1)), t = 0 }
+    end
+    local function Planned(leader, dungeon, start, note, roster, extra)
+        local id = leader.name .. "#demoplan" .. (#planned + 1)
+        local d = { leader = leader.name, dungeon = dungeon, start = start, note = note ~= "" and note or nil,
+            size = 5, timeRev = 0, roster = roster }
+        for k, v in pairs(extra or {}) do d[k] = v end
+        planned[#planned + 1] = { id = id, cur = { rev = 1, hash = "demo", d = d, conf = d.conf ~= false, wit = {} } }
+        d.conf = nil
+        plannedTags[leader.name] = leader.tag
+        return id
+    end
+    local myEntry = { n = me, s = "accepted", c = myClass, l = UnitLevel("player"), t = 0 }
+    local function Me(role)
+        local e = CopyTable(myEntry)
+        e.r, e.roles = role, { role }
+        return e
+    end
+    local pt, pw1, pw2, pb = Person(), Person(ALLY_TAG), Person(), Person()
+    local myPlannedRole = RoleFor(myClass, { "HEALER", "DAMAGER", "TANK" })
+    Planned({ name = me }, dungeons[2] or dungeons[1], At(2, 20, 30), Note("Demo: tomorrow evening, quests shared"), {
+        Me(myPlannedRole), Entry(pt, "accepted", RoleFor(pt.class)),
+        Entry(pw1, "waiting", nil, ns.Groups.RoleList(RoleSet(pw1.class, "DAMAGER", "HEALER"))),
+        Entry(pw2, "waiting", nil, { "DAMAGER" }), Entry(pb, "backup", nil, { "DAMAGER" }),
+    }, { newbies = true })
+    local pl2 = Person(ALLY_TAG)
+    local tonight = math.floor((now + 3 * 3600) / 900) * 900
+    local id2 = Planned(pl2, dungeons[3] or dungeons[1], tonight, Note("Demo: one run, then the next if all goes well"), {
+        Entry(pl2, "accepted", RoleFor(pl2.class)), Me(RoleFor(myClass, { "DAMAGER", "HEALER", "TANK" })),
+        Entry(Person(ALLY_TAG), "accepted", "HEALER"), Entry(Person(), "waiting", nil, { "DAMAGER" }),
+    }, { discord = true, dc = "Donjons" })
+    signups[id2] = { leader = pl2.name, op = "join", acked = true }
+    local pl3 = Person()
+    Planned(pl3, "WORLDBOSS", At(3, 21, 0), "", {
+        Entry(pl3, "accepted", "TANK"), Entry(Person(), "accepted", "TANK"), Entry(Person(ALLY_TAG), "accepted", "HEALER"),
+        Entry(Person(), "accepted", "HEALER"), Entry(Person(), "waiting", nil, { "DAMAGER" }),
+        Entry(Person(ALLY_TAG), "waiting", nil, { "DAMAGER" }),
+    }, { title = Note("Demo: world boss, everyone welcome"), size = 40, comp = ns.Groups:ValidComposition(40) })
+    local pl4 = Person(ALLY_TAG)
+    Planned(pl4, dungeons[4] or dungeons[1], At(5, 19, 0), "", { Entry(pl4, "accepted", RoleFor(pl4.class)) },
+        { conf = false })
+
     -- Available players: roles, some for chosen dungeons, a note, one AFK.
     local available = {}
     local notes = { Note("Demo: free all evening"), "", Note("Demo: need the quest inside"), "", Note("Demo: first time there"), "" }
@@ -310,6 +363,7 @@ local function Build()
         guildUsers = guildUsers, allyUsers = allyUsers, onlineOthers = onlineOthers, queue = queue, recent = recent,
         relayed = relayed, candidates = candidates, recruiters = recruiters, dots = dots, calls = calls,
         relays = { guild = guildRelay, ally = allyRelay }, mySettings = mySettings,
+        planned = planned, signups = signups, plannedTags = plannedTags,
         myGuild = myGuild, myTag = ns.Alliance:GetTag(myGuild) or "TAV", started = now,
     }
 end
@@ -526,6 +580,28 @@ local function PatchAll()
     Patch(Rp, "IsSharing", function() return true end)
     Patch(Rp, "IsHelping", function() return true end)
     for _, name in ipairs({ "SetSharing", "SetHelping" }) do Patch(Rp, name, Nothing) end
+
+    -- Planned groups: the made-up ones (never the real ones, saved or not); the buttons do nothing.
+    local S = ns.Schedule
+    if S then
+        local byId = {}
+        for _, rec in ipairs(data.planned) do byId[rec.id] = rec end
+        Patch(S, "List", function()
+            local out = {}
+            for _, rec in ipairs(data.planned) do out[#out + 1] = rec end
+            return out
+        end)
+        Patch(S, "Get", function(_, id) return byId[id] end)
+        Patch(S, "MySignup", function(_, id) return data.signups[id] end)
+        local asListing = S.AsListing
+        Patch(S, "AsListing", function(self, rec)
+            local l = asListing(self, rec)
+            l.tag = data.plannedTags[l.leader]
+            return l
+        end)
+        local function No() return false end
+        for _, name in ipairs({ "Create", "Update", "Cancel", "Decide", "SignUp", "Withdraw", "Sync" }) do Patch(S, name, No) end
+    end
 
     -- Groups and availability: my choices aren't saved.
     for _, name in ipairs({ "SetMyRole", "SetLastRole", "SetNewPlayer" }) do Patch(G, name, Nothing) end

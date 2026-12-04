@@ -230,6 +230,80 @@ S[#S + 1] = { name = "sched: withdraw, accepted, declined",
         end)
     end }
 
+S[#S + 1] = { name = "sched: my place in the group, through a new time",
+    about = "the leader is on the roster from the start; a member goes sending, waiting, accepted; "
+        .. "a new time asks them to confirm again; signing up again confirms it",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, m = p[1], p[6]
+        local id = Post(lead, 30, { me = { r = "TANK", c = "WARRIOR", l = 60 } })
+        w:Run(30)
+        local fails = {}
+        local function Want(c, state, what)
+            local got = c.ns.Schedule:MyState(c.ns.Schedule:Get(id))
+            if got ~= state then fails[#fails + 1] = string.format("%s: %s, want %s", what, tostring(got), tostring(state)) end
+        end
+        Want(lead, "leader", "leader")
+        Want(m, nil, "before signing up")
+        local v = Cur(m, id)
+        if not (v.d.roster[1] and v.d.roster[1].n == lead.name and v.d.roster[1].s == "accepted") then
+            fails[#fails + 1] = "the leader isn't on the roster, accepted"
+        end
+        lead:Logout()
+        w:Run(30)
+        m.ns.Schedule:SignUp(id, { "HEALER" }, "PRIEST", 60)
+        w:Run(5)
+        Want(m, "sending", "signed up, leader away")
+        lead:Login(2)
+        w:Run(90)
+        Want(m, "waiting", "the leader got it")
+        lead.ns.Schedule:Decide(id, m.name, "accepted", "HEALER")
+        w:Run(20)
+        Want(m, "accepted", "accepted")
+        lead.ns.Schedule:Update(id, { start = Now(w) + 40 * 3600 })
+        w:Run(20)
+        Want(m, "retime", "after a new time")
+        Want(lead, "leader", "leader after a new time")
+        m.ns.Schedule:SignUp(id, { "HEALER" }, "PRIEST", 60)
+        w:Run(20)
+        Want(m, "accepted", "confirmed again")
+        m.ns.Schedule:Withdraw(id)
+        -- (no time passes: the acknowledgement takes a moment)
+        Want(m, "leaving", "withdrawn, not acknowledged yet")
+        w:Run(20)
+        Want(m, nil, "withdrawn")
+        return fails
+    end }
+
+S[#S + 1] = { name = "sched: the leader edits everything",
+    about = "an edit replaces every setting (a cleared note or option is cleared), keeps the "
+        .. "sign-ups and the time (no confirming again), and changes the leader's role",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, m = p[1], p[6]
+        local id = Post(lead, 30, { me = { r = "TANK", c = "WARRIOR", l = 60 }, newbies = true, discord = true,
+            dc = "raid-1" })
+        w:Run(30)
+        m.ns.Schedule:SignUp(id, { "HEALER" }, "PRIEST", 60)
+        w:Run(20)
+        local start = Cur(lead, id).d.start
+        local ok = lead.ns.Schedule:Update(id, { all = true, dungeon = "sm", size = 5, start = start,
+            me = { r = "DAMAGER", c = "WARRIOR", l = 60 } })
+        local fails = {}
+        if not ok then fails[#fails + 1] = "Update refused" end
+        w:Run(30)
+        return Expect(fails, w, id, 3, true, function(v)
+            local d = v.d
+            if d.dungeon ~= "sm" then return "dungeon " .. tostring(d.dungeon) end
+            if d.note or d.newbies or d.discord or d.dc then return "a cleared setting is still there" end
+            if d.timeRev ~= 0 then return "the time didn't change, timeRev " .. tostring(d.timeRev) end
+            if d.all or d.me then return "the edit's own fields were kept" end
+            local r1, r2 = d.roster[1], d.roster[2]
+            if not (r1 and r1.r == "DAMAGER" and r1.roles[1] == "DAMAGER") then return "the leader's role wasn't changed" end
+            if not (r2 and r2.n == m.name) then return "the sign-up was lost" end
+        end)
+    end }
+
 S[#S + 1] = { name = "sched: a login that's up to date gets no answer",
     run = function(seed, opts)
         local w, p = Setup(seed, opts)
