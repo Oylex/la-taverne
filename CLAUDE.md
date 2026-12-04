@@ -22,7 +22,7 @@ Both checks must pass. GitHub runs them on every push and pull request too.
    https://github.com/lunarmodules/luacheck/releases, or `luarocks install luacheck`.
 2. **Relay simulator**: `luajit tests/run.lua`. Players of several guilds log in, fight, leave and
    disconnect, and the guild relay must keep one relay per guild and job. Needed for any change
-   to `Relay.lua`, and to what it calls in `Comm.lua`. For a change to the election, run more
+   to `Relay.lua` or `Schedule.lua`, and to what they call in `Comm.lua`. For a change to the election, run more
    seeds (`--seeds 20`). How it works: `tests/README.md`.
 
 Neither replaces trying the change in game (`/console scriptErrors 1`, then `/taverne errors`).

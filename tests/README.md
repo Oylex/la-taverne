@@ -35,6 +35,17 @@ fails. GitHub runs it on every push and pull request.
 The same seed always plays the same way: a failure seen once can be traced (`--seed N --trace`)
 until it's understood.
 
+## Scheduled groups
+
+`sim/schedule.lua` plays scheduled groups (`LaTaverne/Schedule.lua`) the same way, the players
+loading `Schedule.lua` instead of the relay, their saved data kept across logins: a group posted
+while someone is offline, a cancel or a new time they missed, sign-ups while the leader is away,
+a player sending a made-up version, lost messages. Each must end with every player online holding
+the leader's version (confirmed, unless the scenario says otherwise), and logins must stay quiet
+(no answer when nothing is missing, a few when something is). Their names start with `sched:`
+(`--only sched`). Needed for any change to `Schedule.lua`; `--seeds 20` for a change to how
+copies are answered or trusted.
+
 ## Known limitations
 
 A `KNOWN` scenario shows something the relay doesn't handle yet. It's printed and never fails the

@@ -1,0 +1,662 @@
+local ADDON, ns = ...
+
+-- Scheduled groups: groups posted for later (up to a week ahead), with sign-ups.
+--
+-- There's no server: every La Taverne that saw a scheduled group keeps a copy (saved), and the
+-- copies are kept in step peer to peer, so a group stays listed while its leader is offline.
+--
+--   version   what a group is at one moment: { rev, hash, d = data }. Only the leader (or the
+--             co-leader the leader named) makes a new one, with rev + 1. The hash is over the data,
+--             so "the same version" means the same content, not just the same number.
+--   cancel    a version too (d.cancelled): it spreads like any other, so a copy kept by someone who
+--             was offline never brings a cancelled group back.
+--   trust     a version is confirmed when it came from the leader themselves (the game gives the
+--             sender's name), or when two different players say they got it from the leader
+--             directly (fl). Anything else is "last known": shown, marked not confirmed. A newer
+--             version that isn't confirmed never replaces a confirmed one (pend, shown aside).
+--
+-- Messages (new types: older versions have no handler and drop them):
+--   SCH       a version: { id, rev, h, d, fl }. From the leader on every change; from others in
+--             answer to a sync. Answers go to everyone, so a player holding an older version hears
+--             the newer one too.
+--   SCH_SYNC  "I just logged in", with what I hold: { have = { "id:rev:hash", ... } }. Others
+--             answer only with what's newer or missing, after a random delay, and stay quiet once
+--             two answers for it came. Up to date = no answer at all.
+--   SCH_SIGN  a sign-up or a withdrawal, addressed to the leader: { id, to, op, roles, c, l }.
+--             Kept and sent again (when the leader is heard) until acknowledged.
+--   SCH_ACK   the leader's receipt: { id, to, op }.
+-- Everything goes to the guild and, when there is one, to the Guild Alliance (allied guilds count
+-- as the guild for groups). Test mode: Comm sends "guild" messages to the test channel instead.
+--
+-- Saved: ns.db.sched[world], world = my guild (with "test:" in test mode, so real and test never
+-- mix): { recs = { [id] = rec }, signups = { [character] = { [id] = signup } } }.
+local Schedule = ns.NewModule("Schedule")
+
+local AHEAD_MAX = 7 * 24 * 3600   -- how far ahead a group can be planned
+local KEEP_AFTER = 2 * 3600       -- a group is dropped this long after its start time
+local MAX_RECS = 300              -- copies kept at most (the oldest starts go first)
+local MAX_ROSTER = 60
+local NOTE_MAX = 250
+local TITLE_BYTES = 80
+local WITNESSES = 2               -- players who saw it from the leader, to confirm a copy
+local ANSWER_MIN, ANSWER_MAX = 1, 5     -- delay before answering a sync (s)
+local HEARD_FOR = 15              -- answers heard this recently count against answering again (s)
+local LEADER_RECHECK = 180        -- sign-ups not acknowledged: tried again this often while the leader is online
+
+Schedule.AHEAD_MAX = AHEAD_MAX
+Schedule.KEEP_AFTER = KEEP_AFTER
+Schedule.NOTE_MAX = NOTE_MAX
+
+local callbacks = {}
+function Schedule:OnChange(fn) callbacks[#callbacks + 1] = fn end
+local function Changed()
+    for _, fn in ipairs(callbacks) do fn() end
+end
+
+local function MyKey() return ns.NameKey(ns.FullName("player")) end
+
+-- Saved data -----------------------------------------------------------------------------------
+
+local function World()
+    local guild = ns.Guild:GetName()
+    if not guild or guild == "" then return nil end
+    local key = (ns.Guild:IsSandbox() and "test:" or "") .. guild:lower()
+    ns.db.sched = ns.db.sched or {}
+    local w = ns.db.sched[key]
+    if not w then
+        w = { recs = {}, signups = {} }
+        ns.db.sched[key] = w
+    end
+    return w
+end
+
+local function MySignups()
+    local w = World()
+    if not w then return nil end
+    local me = MyKey()
+    w.signups[me] = w.signups[me] or {}
+    return w.signups[me]
+end
+
+-- Content hash -----------------------------------------------------------------------------------
+
+-- One string for a value, the same on every client: keys sorted, types marked.
+local function Canon(v, out)
+    local t = type(v)
+    if t == "string" then
+        out[#out + 1] = "s" .. #v .. ":" .. v
+    elseif t == "number" then
+        out[#out + 1] = "n" .. format("%.0f", v) .. ";"
+    elseif t == "boolean" then
+        out[#out + 1] = v and "T" or "F"
+    elseif t == "table" then
+        local keys = {}
+        for k in pairs(v) do keys[#keys + 1] = tostring(k) end
+        table.sort(keys)
+        out[#out + 1] = "{"
+        for _, k in ipairs(keys) do
+            out[#out + 1] = "k" .. #k .. ":" .. k
+            local x = v[k]
+            if x == nil then x = v[tonumber(k)] end
+            Canon(x, out)
+        end
+        out[#out + 1] = "}"
+    else
+        out[#out + 1] = "_"
+    end
+    return out
+end
+
+-- djb2 over the canonical string: 8 hex digits. Not cryptographic: it only tells two contents apart.
+local function Hash(d)
+    local s = table.concat(Canon(d, {}))
+    local h = 5381
+    for i = 1, #s do h = (h * 33 + s:byte(i)) % 4294967296 end
+    return format("%08x", h)
+end
+Schedule.Hash = Hash
+
+-- Checking what arrives ------------------------------------------------------------------------
+
+local function CleanText(text, maxBytes)
+    if type(text) ~= "string" then return nil end
+    text = text:gsub("|", ""):gsub("[%c]", " "):gsub("^%s+", ""):gsub("%s+$", "")
+    if #text > maxBytes then text = text:sub(1, maxBytes):gsub("[\192-\255][\128-\191]*$", "") end
+    return text ~= "" and text or nil
+end
+
+local function Name(n)
+    return type(n) == "string" and #n <= 48 and n:find("%S") and not n:find("|", 1, true) and n or nil
+end
+
+local function Int(v, lo, hi)
+    v = tonumber(v)
+    return v and v == math.floor(v) and v >= lo and v <= hi and v or nil
+end
+
+local ROLE_SET = { TANK = true, HEALER = true, DAMAGER = true }
+local STATUS_SET = { waiting = true, accepted = true, backup = true, declined = true }
+
+local function CleanRoles(list)
+    if type(list) ~= "table" then return nil end
+    local out, seen = {}, {}
+    for _, r in ipairs(list) do
+        if ROLE_SET[r] and not seen[r] then
+            seen[r] = true
+            out[#out + 1] = r
+        end
+    end
+    table.sort(out)
+    return #out > 0 and out or nil
+end
+
+-- A version's data from the wire (or made here): known fields only, each checked. nil when it
+-- isn't a scheduled group at all. The hash is taken on what this returns.
+local function CleanData(d)
+    if type(d) ~= "table" then return nil end
+    local leader = Name(d.leader)
+    local start = Int(d.start, 1, 4e9)
+    if not leader or not start then return nil end
+    if d.cancelled then
+        return { leader = leader, start = start, cancelled = true, title = CleanText(d.title, TITLE_BYTES),
+            dungeon = type(d.dungeon) == "string" and #d.dungeon <= 20 and d.dungeon or nil }
+    end
+    local out = {
+        leader = leader,
+        start = start,
+        co = Name(d.co),
+        dungeon = type(d.dungeon) == "string" and #d.dungeon <= 20 and d.dungeon or nil,
+        title = CleanText(d.title, TITLE_BYTES),
+        zone = Int(d.zone, 1, 99999),
+        note = CleanText(d.note, NOTE_MAX),
+        size = Int(d.size, 2, 40),
+        timeRev = Int(d.timeRev, 0, 1000) or 0,
+        started = d.started and true or nil,
+    }
+    if not out.dungeon then return nil end
+    if type(d.comp) == "table" then
+        out.comp = { TANK = Int(d.comp.TANK, 0, 40) or 0, HEALER = Int(d.comp.HEALER, 0, 40) or 0,
+            DAMAGER = Int(d.comp.DAMAGER, 0, 40) or 0 }
+    end
+    local roster = {}
+    if type(d.roster) == "table" then
+        local n = 0
+        for _, e in ipairs(d.roster) do
+            local name = type(e) == "table" and Name(e.n)
+            if name and STATUS_SET[e.s] and n < MAX_ROSTER then
+                n = n + 1
+                roster[n] = { n = name, s = e.s, r = ROLE_SET[e.r] and e.r or nil, roles = CleanRoles(e.roles),
+                    c = type(e.c) == "string" and #e.c <= 16 and e.c or nil, l = Int(e.l, 1, 100),
+                    t = Int(e.t, 0, 1000) }
+            end
+        end
+    end
+    out.roster = roster
+    return out
+end
+
+-- Versions and trust ---------------------------------------------------------------------------
+
+-- rec = { id, cur = version, pend = version or nil, heard = { [rev..hash] = { at, n } } }
+-- version = { rev, hash, d, conf = true when confirmed, fl = I got it from the leader myself,
+--             wit = { [sender key] = true } (players who said they got it from the leader) }
+
+local function Leads(d, sender)
+    local k = ns.NameKey(sender)
+    return k == ns.NameKey(d.leader) or (d.co ~= nil and k == ns.NameKey(d.co))
+end
+
+local function Same(a, b) return a and b and a.rev == b.rev and a.hash == b.hash end
+
+local function Count(t)
+    local n = 0
+    for _ in pairs(t or {}) do n = n + 1 end
+    return n
+end
+
+local function NewVersion(rev, hash, d) return { rev = rev, hash = hash, d = d, wit = {} } end
+
+-- Is this sender allowed to make the group's versions? The leader, or the co-leader named in the
+-- confirmed version I hold (a version naming its own co-leader proves nothing).
+local function FromLeader(rec, d, sender)
+    if ns.NameKey(sender) == ns.NameKey(d.leader) then return true end
+    local base = rec and rec.cur
+    return base ~= nil and base.conf and Leads(base.d, sender) or false
+end
+
+local function Witness(v, sender, fl, fromLeader)
+    if fromLeader then
+        v.conf, v.fl = true, true
+    elseif fl then
+        v.wit[ns.NameKey(sender)] = true
+        if Count(v.wit) >= WITNESSES then v.conf = true end
+    end
+end
+
+-- One answer heard for this version (the sync and correction answers count them). The leader's
+-- own counts as enough: nobody needs to answer after it.
+local function Heard(rec, rev, hash, weight)
+    rec.heard = rec.heard or {}
+    local k = rev .. ":" .. hash
+    local h = rec.heard[k]
+    local now = GetTime()
+    if not h or now - h.at > HEARD_FOR then h = { at = now, n = 0 } end
+    h.n = h.n + (weight or 1)
+    h.at = now
+    rec.heard[k] = h
+end
+
+local function HeardEnough(rec, v, need)
+    local h = rec.heard and rec.heard[v.rev .. ":" .. v.hash]
+    return h ~= nil and GetTime() - h.at <= HEARD_FOR and h.n >= need
+end
+
+-- What I'd show: the version a player sees (confirmed if there is one).
+function Schedule:Current(rec) return rec and rec.cur end
+
+-- A version arrived (SCH, or one I made). Returns true when what I hold changed.
+local function Take(id, rev, hash, d, sender, fl, isSelf)
+    local w = World()
+    if not w then return false end
+    local rec = w.recs[id]
+    local fromLeader = isSelf or FromLeader(rec, d, sender)
+    if not rec then
+        rec = { id = id }
+        w.recs[id] = rec
+    end
+    local cur, pend = rec.cur, rec.pend
+    if not isSelf then Heard(rec, rev, hash, fromLeader and WITNESSES or 1) end
+
+    if not cur then
+        rec.cur = NewVersion(rev, hash, d)
+        Witness(rec.cur, sender, fl, fromLeader)
+        return true
+    end
+    if Same(cur, { rev = rev, hash = hash }) then
+        local was = cur.conf
+        Witness(cur, sender, fl, fromLeader)
+        return cur.conf ~= was
+    end
+    if rev == cur.rev then
+        -- Same number, other content: only the leader's settles it.
+        if fromLeader then
+            rec.cur, rec.pend = NewVersion(rev, hash, d), nil
+            Witness(rec.cur, sender, fl, true)
+            return true
+        end
+        return false
+    end
+    if rev < cur.rev then return false end -- an older one
+    -- Newer than mine.
+    if fromLeader or not cur.conf then
+        rec.cur = NewVersion(rev, hash, d)
+        if pend and pend.rev <= rev then rec.pend = nil end
+        Witness(rec.cur, sender, fl, fromLeader)
+        return true
+    end
+    -- Mine is confirmed, this one isn't: kept aside (shown as "may have changed").
+    if not pend or rev > pend.rev or (rev == pend.rev and hash ~= pend.hash and not pend.conf) then
+        rec.pend = NewVersion(rev, hash, d)
+        pend = rec.pend
+    end
+    if Same(pend, { rev = rev, hash = hash }) then
+        Witness(pend, sender, fl, false)
+        if pend.conf then
+            rec.cur, rec.pend = pend, nil
+        end
+    end
+    return true
+end
+
+-- Sending ----------------------------------------------------------------------------------------
+
+local function Broadcast(msgType, payload)
+    ns.Comm:Send(msgType, payload)
+    if ns.Alliance:IsActive() then
+        -- (each scope gets its own table: Comm adds fields to it)
+        local copy = {}
+        for k, v in pairs(payload) do copy[k] = v end
+        ns.Comm:SendAlly(msgType, copy)
+    end
+end
+
+local function SendVersion(rec, v)
+    v = v or rec.cur
+    if not v then return end
+    local leading = Leads(v.d, ns.FullName("player"))
+    Broadcast("SCH", { id = rec.id, rev = v.rev, h = v.hash, d = v.d, fl = (leading or v.fl) and true or nil })
+end
+
+-- Leader side: a new version of my group, kept and sent.
+local function Publish(id, d)
+    local w = World()
+    if not w then return nil end
+    d = CleanData(d)
+    if not d then return nil end
+    local rec = w.recs[id]
+    local rev = rec and rec.cur and rec.cur.rev + 1 or 1
+    local hash = Hash(d)
+    Take(id, rev, hash, d, ns.FullName("player"), true, true)
+    SendVersion(w.recs[id])
+    Changed()
+    return w.recs[id]
+end
+
+-- Expiry ---------------------------------------------------------------------------------------
+
+local function Prune()
+    local w = World()
+    if not w then return end
+    local now = GetServerTime()
+    local list = {}
+    for id, rec in pairs(w.recs) do
+        local d = rec.cur and rec.cur.d
+        if not d or now > d.start + KEEP_AFTER then
+            w.recs[id] = nil
+        else
+            list[#list + 1] = rec
+        end
+    end
+    if #list > MAX_RECS then
+        table.sort(list, function(a, b) return a.cur.d.start > b.cur.d.start end)
+        for i = MAX_RECS + 1, #list do w.recs[list[i].id] = nil end
+    end
+    for _, mine in pairs(w.signups) do
+        for id in pairs(mine) do
+            if not w.recs[id] then mine[id] = nil end
+        end
+    end
+end
+
+-- Leader API ---------------------------------------------------------------------------------------
+
+local idSerial = 0
+local function NewId()
+    idSerial = idSerial + 1
+    return format("%s#%d%03d", MyKey(), GetServerTime(), (math.random(0, 999) + idSerial) % 1000)
+end
+
+-- Posts a new scheduled group. fields: dungeon, title, zone, note, size, comp, start (server
+-- time), co. Returns its id, or nil and why.
+function Schedule:Create(fields)
+    local now = GetServerTime()
+    if type(fields) ~= "table" or not tonumber(fields.start) then return nil, "start" end
+    if fields.start <= now or fields.start > now + AHEAD_MAX then return nil, "start" end
+    local d = {}
+    for k, v in pairs(fields) do d[k] = v end
+    d.leader, d.timeRev, d.roster = ns.FullName("player"), 0, {}
+    local id = NewId()
+    if not Publish(id, d) then return nil, "data" end
+    return id
+end
+
+local function MineToChange(id)
+    local w = World()
+    local rec = w and w.recs[id]
+    local v = rec and rec.cur
+    if not v or v.d.cancelled or not Leads(v.d, ns.FullName("player")) then return nil end
+    local d = {}
+    for k, x in pairs(v.d) do d[k] = x end
+    local roster = {}
+    for i, e in ipairs(v.d.roster or {}) do
+        local copy = {}
+        for k, x in pairs(e) do copy[k] = x end
+        roster[i] = copy
+    end
+    d.roster = roster
+    return d, rec
+end
+
+-- Changes my group: fields as for Create. A new start time raises timeRev (members confirm again).
+function Schedule:Update(id, fields)
+    local d = MineToChange(id)
+    if not d then return false end
+    for k, v in pairs(fields) do d[k] = v end
+    if fields.start and fields.start ~= MineToChange(id).start then d.timeRev = (d.timeRev or 0) + 1 end
+    return Publish(id, d) ~= nil
+end
+
+function Schedule:Cancel(id)
+    local d = MineToChange(id)
+    if not d then return false end
+    return Publish(id, { leader = d.leader, start = d.start, cancelled = true, title = d.title, dungeon = d.dungeon }) ~= nil
+end
+
+-- Accept, set as backup or decline someone who signed up; role: the one I give them (accepted).
+function Schedule:Decide(id, name, status, role)
+    local d = MineToChange(id)
+    if not d or not STATUS_SET[status] then return false end
+    local key = ns.NameKey(name)
+    for _, e in ipairs(d.roster) do
+        if ns.NameKey(e.n) == key then
+            e.s = status
+            e.r = role or e.r
+            return Publish(id, d) ~= nil
+        end
+    end
+    return false
+end
+
+-- Member API -------------------------------------------------------------------------------------
+
+-- signup = { leader, op = "join" | "leave", roles, c, l, sent (time), acked }
+local function SendSign(id, s)
+    s.sent = GetServerTime()
+    Broadcast("SCH_SIGN", { id = id, to = s.leader, op = s.op, roles = s.roles, c = s.c, l = s.l })
+end
+
+function Schedule:SignUp(id, roles, class, level)
+    local w = World()
+    local rec = w and w.recs[id]
+    local v = rec and rec.cur
+    roles = CleanRoles(roles)
+    if not v or v.d.cancelled or not roles then return false end
+    local mine = MySignups()
+    mine[id] = { leader = v.d.leader, op = "join", roles = roles, c = class, l = level }
+    SendSign(id, mine[id])
+    Changed()
+    return true
+end
+
+function Schedule:Withdraw(id)
+    local mine = MySignups()
+    local s = mine and mine[id]
+    if not s then return false end
+    s.op, s.acked = "leave", nil
+    SendSign(id, s)
+    Changed()
+    return true
+end
+
+-- My sign-up for a group (or nil), and where it stands as the group itself says.
+function Schedule:MySignup(id)
+    local mine = MySignups()
+    return mine and mine[id]
+end
+
+-- Sign-ups not acknowledged yet, sent again (the leader was just heard, or a periodic check while
+-- the roster says they're online).
+local function ResendTo(leaderKey)
+    local mine = MySignups()
+    if not mine then return end
+    for id, s in pairs(mine) do
+        if not s.acked and (not leaderKey or ns.NameKey(s.leader) == leaderKey) then SendSign(id, s) end
+    end
+end
+
+-- Lists ----------------------------------------------------------------------------------------------
+
+-- Every scheduled group I know, not expired: { rec, ... } sorted by start time. Cancelled and
+-- started ones included (the UI says so).
+function Schedule:List()
+    local w = World()
+    local out = {}
+    if not w then return out end
+    for _, rec in pairs(w.recs) do
+        if rec.cur then out[#out + 1] = rec end
+    end
+    table.sort(out, function(a, b) return a.cur.d.start < b.cur.d.start end)
+    return out
+end
+
+function Schedule:Get(id)
+    local w = World()
+    return w and w.recs[id]
+end
+
+-- Handlers ---------------------------------------------------------------------------------------
+
+local function OnVersion(sender, p, isSelf)
+    if isSelf or type(p) ~= "table" or type(p.id) ~= "string" or #p.id > 80 then return end
+    local rev = Int(p.rev, 1, 1e6)
+    local d = CleanData(p.d)
+    if not rev or not d then return end
+    local hash = Hash(d)
+    if hash ~= p.h then return end -- not what the sender says it is: dropped
+    -- (the id starts with the leader's name: no one makes versions of another leader's ids)
+    if p.id:sub(1, #ns.NameKey(d.leader) + 1) ~= ns.NameKey(d.leader) .. "#" then return end
+    if Take(p.id, rev, hash, d, sender, p.fl, false) then Changed() end
+end
+
+-- What a sync asker holds: { [id] = { rev, hash } }.
+local function ParseHave(list)
+    local have = {}
+    if type(list) ~= "table" then return have end
+    for i, s in ipairs(list) do
+        if i > MAX_RECS then break end
+        local id, rev, hash
+        if type(s) == "string" then id, rev, hash = s:match("^(.+):(%d+):(%x+)$") end
+        if id then have[id] = { rev = tonumber(rev), hash = hash } end
+    end
+    return have
+end
+
+local function OnSync(sender, p, isSelf)
+    if isSelf or type(p) ~= "table" then return end
+    local w = World()
+    if not w then return end
+    local have = ParseHave(p.have)
+    ResendTo(ns.NameKey(sender))
+    for id, rec in pairs(w.recs) do
+        local v = rec.cur
+        local theirs = have[id]
+        if v and (not theirs or theirs.rev < v.rev) then
+            local leading = Leads(v.d, ns.FullName("player"))
+            -- The leader answers first; others wait, and stay quiet once two answers came.
+            local delay = leading and (0.3 + math.random() * 0.7) or (ANSWER_MIN + math.random() * (ANSWER_MAX - ANSWER_MIN))
+            C_Timer.After(delay, function()
+                local now = w.recs[id]
+                if not now or now.cur ~= v then return end
+                if not leading and HeardEnough(now, v, WITNESSES) then return end
+                SendVersion(now, v)
+            end)
+        end
+    end
+end
+
+local function OnSign(sender, p, isSelf)
+    if isSelf or type(p) ~= "table" or type(p.id) ~= "string" or not ns.IsMe(p.to) then return end
+    local d = MineToChange(p.id)
+    if not d then return end
+    local key = ns.NameKey(sender)
+    local entry, index
+    for i, e in ipairs(d.roster) do
+        if ns.NameKey(e.n) == key then entry, index = e, i end
+    end
+    local changed = false
+    if p.op == "join" then
+        local roles = CleanRoles(p.roles)
+        if roles then
+            if not entry then
+                if #d.roster < MAX_ROSTER then
+                    d.roster[#d.roster + 1] = { n = sender, s = "waiting", roles = roles,
+                        c = type(p.c) == "string" and p.c or nil, l = Int(p.l, 1, 100), t = d.timeRev }
+                    changed = true
+                end
+            elseif entry.s == "declined" then
+                -- (declined stays declined: signing up again doesn't undo it)
+            else
+                local same = table.concat(entry.roles or {}, ",") == table.concat(roles, ",")
+                if not same or entry.t ~= d.timeRev then
+                    entry.roles, entry.t = roles, d.timeRev
+                    changed = true
+                end
+            end
+        end
+    elseif p.op == "leave" and entry then
+        table.remove(d.roster, index)
+        changed = true
+    end
+    if changed then Publish(p.id, d) end
+    Broadcast("SCH_ACK", { id = p.id, to = sender, op = p.op })
+end
+
+local function OnAck(sender, p, isSelf)
+    if isSelf or type(p) ~= "table" or type(p.id) ~= "string" or not ns.IsMe(p.to) then return end
+    local mine = MySignups()
+    local s = mine and mine[p.id]
+    if not s or ns.NameKey(s.leader) ~= ns.NameKey(sender) or s.op ~= p.op then return end
+    if s.op == "leave" then mine[p.id] = nil else s.acked = true end
+    Changed()
+end
+
+local function Register(msgType, fn)
+    ns.Comm:On(msgType, fn)
+    ns.Comm:OnAlly(msgType, fn)
+end
+
+-- "I just logged in": what I hold, so others send only what I lack. again: the later check
+-- (my own groups aren't sent again).
+function Schedule:Sync(again)
+    local w = World()
+    if not w then return end
+    Prune()
+    local have = {}
+    for id, rec in pairs(w.recs) do
+        if rec.cur then have[#have + 1] = format("%s:%d:%s", id, rec.cur.rev, rec.cur.hash) end
+    end
+    Broadcast("SCH_SYNC", { have = have })
+    -- My own groups: everyone online confirms their copies with the leader's own message.
+    if again then return end
+    for _, rec in pairs(w.recs) do
+        local v = rec.cur
+        if v and Leads(v.d, ns.FullName("player")) and not v.d.cancelled then SendVersion(rec, v) end
+    end
+    ResendTo(nil)
+end
+
+local syncPending = false
+function Schedule:OnLogin()
+    Register("SCH", OnVersion)
+    Register("SCH_SYNC", OnSync)
+    Register("SCH_SIGN", OnSign)
+    Register("SCH_ACK", OnAck)
+    -- Like Groups: the guild asked 10 s after login, again once the test or alliance channel is
+    -- ready (what was sent before it is queued by Comm; answers are counted, so asking twice is cheap).
+    local function SyncSoon(delay)
+        if syncPending then return end
+        syncPending = true
+        C_Timer.After(delay, function()
+            syncPending = false
+            Schedule:Sync()
+        end)
+    end
+    SyncSoon(10)
+    -- Once more a bit later: a lost ask or lost answers are caught here (up to date: no answer).
+    C_Timer.After(120, function() Schedule:Sync(true) end)
+    ns.Comm:OnReady(function(role)
+        if role == "sandbox" or role == "ally" then SyncSoon(3) end
+    end)
+    C_Timer.NewTicker(300, function() Prune() end)
+    C_Timer.NewTicker(LEADER_RECHECK, function()
+        local mine = MySignups()
+        if not mine then return end
+        for _, s in pairs(mine) do
+            local m = not s.acked and ns.Guild:GetMember(s.leader)
+            if m and m.online then ResendTo(ns.NameKey(s.leader)) end
+        end
+    end)
+end
+
+-- For the simulator and the Debug page.
+Schedule._Take = Take
