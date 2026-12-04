@@ -25,6 +25,7 @@ Comm.lua
 Data\Zones.lua
 Dungeons.lua
 Groups.lua
+Clock.lua
 Schedule.lua
 Alliance.lua
 Vouch.lua

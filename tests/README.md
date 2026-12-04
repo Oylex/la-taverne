@@ -46,6 +46,13 @@ the leader's version (confirmed, unless the scenario says otherwise), and logins
 (`--only sched`). Needed for any change to `Schedule.lua`; `--seeds 20` for a change to how
 copies are answered or trusted.
 
+## Clock
+
+`sim/clock.lua` loads `LaTaverne/Clock.lua` alone, with a fake game clock, calendar and PC time
+zone: times shown and typed in the player's own clock (realm or local time, 24 h or AM/PM), today
+and tomorrow around midnight, the realm's offset with or without the calendar. Their names start
+with `clock:` (`--only clock`).
+
 ## Known limitations
 
 A `KNOWN` scenario shows something the relay doesn't handle yet. It's printed and never fails the

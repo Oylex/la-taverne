@@ -24,6 +24,7 @@ end
 
 local scenarios = require("scenarios")
 for _, s in ipairs(require("schedule")) do scenarios[#scenarios + 1] = s end
+for _, s in ipairs(require("clock")) do scenarios[#scenarios + 1] = s end
 local addonDir = here .. "/../LaTaverne"
 local failed, known = 0, 0
 local started = os.clock()

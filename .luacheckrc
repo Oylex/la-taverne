@@ -45,7 +45,7 @@ read_globals = {
     "CreateScrollBoxListLinearView", "CreateUnsecuredRegionPoolInstance", "CreateVector2D",
     "FlashClientIcon", "GameTooltip_AddErrorLine", "GameTooltip_Hide", "GameTooltip_SetTitle",
     "GetAddOnMetadata", "GetBindingKey", "GetBindingText", "GetBuildInfo", "GetCVar",
-    "GetCVarBool", "GetChannelDisplayInfo", "GetChannelName", "GetChatTimestampFormat",
+    "GetCVarBool", "GetGameTime", "GameTime_GetFormattedTime", "C_DateAndTime", "GetChannelDisplayInfo", "GetChannelName", "GetChatTimestampFormat",
     "GetChatWindowInfo", "GetCurrentBindingSet", "GetCurrentKeyBoardFocus", "GetCursorPosition",
     "GetFramesRegisteredForEvent", "GetGuildEventInfo", "GetGuildInfo", "GetGuildInfoText",
     "GetGuildRosterInfo", "GetGuildRosterLastOnline", "GetGuildRosterShowOffline", "GetItemInfo",
