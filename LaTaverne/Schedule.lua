@@ -22,7 +22,7 @@ local ADDON, ns = ...
 --   SCH_SYNC  "I just logged in", with what I hold: { have = { "id:rev:hash", ... } }. Others
 --             answer only with what's newer or missing, after a random delay, and stay quiet once
 --             two answers for it came. Up to date = no answer at all.
---   SCH_SIGN  a sign-up or a withdrawal, addressed to the leader: { id, to, op, roles, c, l }.
+--   SCH_SIGN  a sign-up or a withdrawal, addressed to the leader: { id, to, op, roles, c, l, late }.
 --             Kept and sent again (when the leader is heard) until acknowledged.
 --   SCH_ACK   the leader's receipt: { id, to, op }.
 -- Everything goes to the guild and, when there is one, to the Guild Alliance (allied guilds count
@@ -43,10 +43,14 @@ local WITNESSES = 2               -- players who saw it from the leader, to conf
 local ANSWER_MIN, ANSWER_MAX = 1, 5     -- delay before answering a sync (s)
 local HEARD_FOR = 15              -- answers heard this recently count against answering again (s)
 local LEADER_RECHECK = 180        -- sign-ups not acknowledged: tried again this often while the leader is online
+local REMIND_BEFORE = 600         -- the first reminder, this long before the start (s)
+local START_WINDOW = 1800         -- not started this long after its start: the group is over (s)
+local REMIND_EVERY = 20           -- reminders checked this often (s)
 
 Schedule.AHEAD_MAX = AHEAD_MAX
 Schedule.KEEP_AFTER = KEEP_AFTER
 Schedule.NOTE_MAX = NOTE_MAX
+Schedule.START_WINDOW = START_WINDOW
 
 local callbacks = {}
 function Schedule:OnChange(fn) callbacks[#callbacks + 1] = fn end
@@ -58,10 +62,12 @@ local function MyKey() return ns.NameKey(ns.FullName("player")) end
 
 -- Saved data -----------------------------------------------------------------------------------
 
-local function World()
-    local guild = ns.Guild:GetName()
+-- real: the real guild's groups even in test mode (their reminders still show, as chat lines).
+local function World(real)
+    local guild
+    if real then guild = GetGuildInfo("player") else guild = ns.Guild:GetName() end
     if not guild or guild == "" then return nil end
-    local key = (ns.Guild:IsSandbox() and "test:" or "") .. guild:lower()
+    local key = (ns.Guild:IsSandbox() and not real and "test:" or "") .. guild:lower()
     ns.db.sched = ns.db.sched or {}
     local w = ns.db.sched[key]
     if not w then
@@ -191,7 +197,7 @@ local function CleanData(d)
                 n = n + 1
                 roster[n] = { n = name, s = e.s, r = ROLE_SET[e.r] and e.r or nil, roles = CleanRoles(e.roles),
                     c = type(e.c) == "string" and #e.c <= 16 and e.c or nil, l = Int(e.l, 1, 100),
-                    t = Int(e.t, 0, 1000) }
+                    t = Int(e.t, 0, 1000), late = e.late and true or nil }
             end
         end
     end
@@ -465,6 +471,14 @@ function Schedule:Cancel(id)
     return Publish(id, { leader = d.leader, start = d.start, cancelled = true, title = d.title, dungeon = d.dungeon }) ~= nil
 end
 
+-- Started: it's a normal group now (Groups.lua, its plan field), so the copies leave the planned list.
+function Schedule:MarkStarted(id)
+    local d = MineToChange(id)
+    if not d or d.started then return false end
+    d.started = true
+    return Publish(id, d) ~= nil
+end
+
 -- Accept, set as backup or decline someone who signed up; role: the one I give them (accepted).
 function Schedule:Decide(id, name, status, role)
     local d = MineToChange(id)
@@ -485,7 +499,7 @@ end
 -- signup = { leader, op = "join" | "leave", roles, c, l, sent (time), acked }
 local function SendSign(id, s)
     s.sent = GetServerTime()
-    Broadcast("SCH_SIGN", { id = id, to = s.leader, op = s.op, roles = s.roles, c = s.c, l = s.l })
+    Broadcast("SCH_SIGN", { id = id, to = s.leader, op = s.op, roles = s.roles, c = s.c, l = s.l, late = s.late })
 end
 
 function Schedule:SignUp(id, roles, class, level)
@@ -506,6 +520,17 @@ function Schedule:Withdraw(id)
     local s = mine and mine[id]
     if not s then return false end
     s.op, s.acked = "leave", nil
+    SendSign(id, s)
+    Changed()
+    return true
+end
+
+-- "I'll be late" (or not any more): the leader sees it on the roster. Goes like a sign-up.
+function Schedule:SetLate(id, on)
+    local mine = MySignups()
+    local s = mine and mine[id]
+    if not s or s.op ~= "join" then return false end
+    s.late, s.acked = on and true or nil, nil
     SendSign(id, s)
     Changed()
     return true
@@ -565,11 +590,9 @@ end
 -- My place in a group: "leader", the roster's "accepted" / "backup" / "declined" / "waiting",
 -- "retime" (signed up before the time or dungeon changed: to confirm again), "sending" (signed up, the
 -- leader's addon hasn't said it got it), "leaving" (withdrawn, not acknowledged), or nil.
-function Schedule:MyState(rec)
-    if not rec or not rec.cur then return nil end
+local function StateOf(rec, s)
     local d = rec.cur.d
-    if self:IsMine(rec) then return "leader" end
-    local s = self:MySignup(rec.id)
+    if Leads(d, ns.FullName("player")) then return "leader" end
     if s and s.op == "leave" then return "leaving" end
     local key = MyKey()
     for _, e in ipairs(d.roster or {}) do
@@ -580,6 +603,63 @@ function Schedule:MyState(rec)
     end
     if s then return "sending" end
     return nil
+end
+
+function Schedule:MyState(rec)
+    if not rec or not rec.cur then return nil end
+    return StateOf(rec, self:MySignup(rec.id))
+end
+
+-- Reminders --------------------------------------------------------------------------------------
+-- 10 min before the start ("soon") and at the start ("start", until START_WINDOW after it), once
+-- each per start time (a new time reminds again), for the leader and the players signed up.
+-- fn(rec, stage, state, real): real = a real guild's group seen while in test mode.
+
+local reminderFns = {}
+function Schedule:OnReminder(fn) reminderFns[#reminderFns + 1] = fn end
+
+local REMINDED = { leader = true, accepted = true, backup = true, waiting = true, retime = true, sending = true }
+
+local function RemindIn(w, real)
+    local now = GetServerTime()
+    local me = MyKey()
+    w.reminded = w.reminded or {}
+    local done = w.reminded[me] or {}
+    w.reminded[me] = done
+    local signups = w.signups[me] or {}
+    for id, rec in pairs(w.recs) do
+        local d = rec.cur and rec.cur.d
+        if d and not d.cancelled and not d.started then
+            local stage
+            if now >= d.start and now < d.start + START_WINDOW then
+                stage = "start"
+            elseif now >= d.start - REMIND_BEFORE and now < d.start then
+                stage = "soon"
+            end
+            local state = stage and StateOf(rec, signups[id])
+            if state and REMINDED[state] then
+                local e = done[id] or {}
+                done[id] = e
+                if e[stage] ~= d.start then
+                    e[stage] = d.start
+                    if stage == "start" then e.soon = d.start end
+                    for _, fn in ipairs(reminderFns) do fn(rec, stage, state, real) end
+                end
+            end
+        end
+    end
+    for id in pairs(done) do
+        if not w.recs[id] then done[id] = nil end
+    end
+end
+
+function Schedule:CheckReminders()
+    local w = World()
+    if w then RemindIn(w) end
+    if ns.Guild:IsSandbox() then
+        local real = World(true)
+        if real and real ~= w then RemindIn(real, true) end
+    end
 end
 
 -- A group as the group list reads one (Groups.lua listing fields): accepted players are its
@@ -666,15 +746,17 @@ local function OnSign(sender, p, isSelf)
             if not entry then
                 if #d.roster < MAX_ROSTER then
                     d.roster[#d.roster + 1] = { n = sender, s = "waiting", roles = roles,
-                        c = type(p.c) == "string" and p.c or nil, l = Int(p.l, 1, 100), t = d.timeRev }
+                        c = type(p.c) == "string" and p.c or nil, l = Int(p.l, 1, 100), t = d.timeRev,
+                        late = p.late and true or nil }
                     changed = true
                 end
             elseif entry.s == "declined" then
                 -- (declined stays declined: signing up again doesn't undo it)
             else
                 local same = table.concat(entry.roles or {}, ",") == table.concat(roles, ",")
-                if not same or entry.t ~= d.timeRev then
-                    entry.roles, entry.t = roles, d.timeRev
+                local late = p.late and true or nil
+                if not same or entry.t ~= d.timeRev or entry.late ~= late then
+                    entry.roles, entry.t, entry.late = roles, d.timeRev, late
                     changed = true
                 end
             end
@@ -744,6 +826,8 @@ function Schedule:OnLogin()
         if role == "sandbox" or role == "ally" then SyncSoon(3) end
     end)
     C_Timer.NewTicker(300, function() Prune() end)
+    C_Timer.After(15, function() Schedule:CheckReminders() end)
+    C_Timer.NewTicker(REMIND_EVERY, function() Schedule:CheckReminders() end)
     C_Timer.NewTicker(LEADER_RECHECK, function()
         local mine = MySignups()
         if not mine then return end

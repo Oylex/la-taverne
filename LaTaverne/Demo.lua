@@ -600,7 +600,9 @@ local function PatchAll()
             return l
         end)
         local function No() return false end
-        for _, name in ipairs({ "Create", "Update", "Cancel", "Decide", "SignUp", "Withdraw", "Sync" }) do Patch(S, name, No) end
+        for _, name in ipairs({ "Create", "Update", "Cancel", "Decide", "SignUp", "Withdraw", "SetLate", "MarkStarted", "Sync" }) do
+            Patch(S, name, No)
+        end
     end
 
     -- Groups and availability: my choices aren't saved.

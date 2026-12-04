@@ -312,6 +312,82 @@ S[#S + 1] = { name = "sched: the leader edits everything",
         return fails
     end }
 
+S[#S + 1] = { name = "sched: reminders before and at the start",
+    about = "the leader and the players signed up get one reminder 10 min before and one at the "
+        .. "start; a new time reminds again; nobody else gets any; none once it started",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, m, other = p[1], p[6], p[3]
+        local got = {}
+        for _, c in ipairs({ lead, m, other }) do
+            got[c.name] = {}
+            c.ns.Schedule:OnReminder(function(rec, stage, state)
+                local list = got[c.name]
+                list[#list + 1] = stage .. ":" .. state
+            end)
+        end
+        local id = Post(lead, 0.5, { me = { r = "TANK", c = "WARRIOR", l = 60 } }) -- in 30 min
+        w:Run(20)
+        m.ns.Schedule:SignUp(id, { "HEALER" }, "PRIEST", 60)
+        w:Run(20)
+        lead.ns.Schedule:Decide(id, m.name, "accepted", "HEALER")
+        w:Run(20)
+        local fails = {}
+        local function Want(c, want, what)
+            local have = table.concat(got[c.name], ",")
+            if have ~= want then fails[#fails + 1] = string.format("%s, %s: %q, want %q", what, c.name, have, want) end
+        end
+        Want(lead, "", "nothing yet")
+        w:Run(25 * 60) -- 4 min before the start
+        Want(lead, "soon:leader", "10 min before")
+        Want(m, "soon:accepted", "10 min before")
+        Want(other, "", "not signed up")
+        w:Run(6 * 60)
+        Want(lead, "soon:leader,start:leader", "at the start")
+        Want(m, "soon:accepted,start:accepted", "at the start")
+        -- A new time: reminded again then, and the member is asked again (retime).
+        lead.ns.Schedule:Update(id, { start = Now(w) + 15 * 60 })
+        w:Run(10 * 60)
+        Want(lead, "soon:leader,start:leader,soon:leader", "new time, 10 min before")
+        Want(m, "soon:accepted,start:accepted,soon:retime", "new time, 10 min before")
+        lead.ns.Schedule:MarkStarted(id)
+        w:Run(10 * 60)
+        Want(lead, "soon:leader,start:leader,soon:leader", "started: no more")
+        local v = Cur(m, id)
+        if not (v and v.d.started) then fails[#fails + 1] = "the member's copy isn't marked started" end
+        return fails
+    end }
+
+S[#S + 1] = { name = "sched: I'll be late reaches the leader",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, m = p[1], p[7]
+        local id = Post(lead, 2)
+        w:Run(20)
+        m.ns.Schedule:SignUp(id, { "DAMAGER" }, "MAGE", 60)
+        w:Run(20)
+        lead.ns.Schedule:Decide(id, m.name, "accepted", "DAMAGER")
+        w:Run(20)
+        local fails = {}
+        local function Late(want, what)
+            local d = Cur(lead, id).d
+            local entry
+            for _, e in ipairs(d.roster) do if e.n == m.name then entry = e end end
+            if not entry then fails[#fails + 1] = what .. ": not on the roster" return end
+            if (entry.late or false) ~= want then fails[#fails + 1] = what .. ": late " .. tostring(entry.late) end
+            if entry.s ~= "accepted" then fails[#fails + 1] = what .. ": status " .. tostring(entry.s) end
+        end
+        if not m.ns.Schedule:SetLate(id, true) then fails[#fails + 1] = "SetLate refused" end
+        w:Run(20)
+        Late(true, "late")
+        local s = m.ns.Schedule:MySignup(id)
+        if not (s and s.acked) then fails[#fails + 1] = "late not acknowledged" end
+        m.ns.Schedule:SetLate(id, false)
+        w:Run(20)
+        Late(false, "not late any more")
+        return fails
+    end }
+
 S[#S + 1] = { name = "sched: a login that's up to date gets no answer",
     run = function(seed, opts)
         local w, p = Setup(seed, opts)

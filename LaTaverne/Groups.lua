@@ -645,7 +645,7 @@ local function Public(l)
         size = l.size, composition = l.composition,
         title = l.title, zone = l.zone,
         newbies = l.newbies, discord = l.discord, discordChannel = l.discordChannel,
-        started = l.started, reopened = l.reopened,
+        started = l.started, reopened = l.reopened, plan = l.plan,
         members = members, pending = pending,
         vis = Groups:IsShared(l) and "ally" or nil,
     }
@@ -720,6 +720,7 @@ local function Sanitize(p, sender, scope)
         discordChannel = type(p.discordChannel) == "string" and p.discordChannel:sub(1, CHANNEL_MAX) or nil,
         started = p.started and true or nil,
         reopened = tonumber(p.reopened) or (p.reopened and true) or nil,
+        plan = type(p.plan) == "string" and #p.plan <= 80 and p.plan or nil,
         members = members,
         pending = pending,
         seen = GetServerTime(),
@@ -738,6 +739,16 @@ function Groups:GetListings()
         if not ns.IsIgnored(l.leader) then out[#out + 1] = l end -- my ignore list: not their groups
     end
     return out
+end
+
+-- The group started from a planned group (Schedule.lua), mine or listed, or nil.
+function Groups:ForPlan(id)
+    local mine = self:GetMine()
+    if mine and mine.plan == id then return mine end
+    for _, l in ipairs(self:GetListings()) do
+        if l.plan == id then return l end
+    end
+    return nil
 end
 
 function Groups:CountOpen()
@@ -1263,6 +1274,7 @@ function Groups:Create(dungeon, roles, invites, note, composition, options)
         newbies = options.newbies and true or nil,
         discord = options.discord and true or nil,
         discordChannel = options.discord and options.discordChannel and strtrim(options.discordChannel):sub(1, CHANNEL_MAX) or nil,
+        plan = type(options.plan) == "string" and options.plan or nil, -- (started from a planned group: its id)
         members = {},
         pending = {},
     }
@@ -1274,7 +1286,7 @@ function Groups:Create(dungeon, roles, invites, note, composition, options)
         listing.members[key] = member
     end
     for _, i in ipairs(invites or {}) do
-        local entry = NewPending(i.name, i.class, i.level, nil, "invited", nil, nil, i.tag)
+        local entry = NewPending(i.name, i.class, i.level, i.role, "invited", nil, nil, i.tag)
         if not listing.members[entry.key] then listing.pending[entry.key] = entry end
     end
     CharDB().listing = listing

@@ -1890,10 +1890,18 @@ local function InitPlannedRow(row, l, rec)
     local function Say(text) row.status:SetText(text) end
     local function Withdraw() S:Withdraw(rec.id) end
 
+    local due = not l.cancelled and GetServerTime() >= l.start
     if state == "leader" then
         if l.cancelled then
             Say("|cffff4040" .. L["Cancelled"] .. "|r")
             row.button:Hide()
+            return
+        end
+        if due then
+            Say("|cffff9900" .. L["Starts now"] .. "|r")
+            row.button:SetText(L["Start now"])
+            row.button.tooltip = { L["Start now"], L["Lists the group now and invites the accepted players."] }
+            row.button:SetScript("OnClick", function() UI:StartPlanned(rec.id) end)
             return
         end
         Say("|cff20ff20" .. L["Your group"] .. "|r")
@@ -1904,6 +1912,27 @@ local function InitPlannedRow(row, l, rec)
     if l.cancelled then
         Say("|cffff4040" .. L["Cancelled"] .. "|r")
         row.button:Hide()
+        return
+    end
+    -- Its time has come and the leader hasn't started it: waiting, or (leader offline, or 5 min
+    -- late) a player accepted can take the lead.
+    if due and (state == "accepted" or state == "retime") then
+        Say("|cffff9900" .. L["Starts now: waiting for the leader"] .. "|r")
+        if LeaderOffline(l) or GetServerTime() >= l.start + 300 then
+            row.button:SetText(L["Take the lead"])
+            row.button.tooltip = { L["Take the lead"], L["The leader hasn't started it: list the group yourself and invite the accepted players."] }
+            row.button:SetScript("OnClick", function()
+                ns.ConfirmDialog({ kind = "takeLead",
+                    text = format(L["Take the lead of %s? You list the group and the accepted players are invited."], ns.Groups:Title(l)),
+                    buttons = {
+                        { text = L["Take the lead"], onClick = function() UI:StartPlanned(rec.id) end },
+                        { text = L["Cancel"] },
+                    } })
+            end)
+        else
+            row.button:SetText(L["Withdraw"])
+            row.button:SetScript("OnClick", Withdraw)
+        end
         return
     end
     if state == "retime" then
@@ -2612,10 +2641,14 @@ local function BuildGroupsPanel()
         -- time. Cancelled ones only when I'm in them.
         local planned, withMe = {}, 0
         local others = {}
+        local nowTime = GetServerTime()
         for _, rec in ipairs(ns.Schedule:List()) do
             local l = ns.Schedule:AsListing(rec)
             local entry = { listing = l, planned = rec, dim = l.cancelled }
-            if ns.Schedule:MyState(rec) then
+            -- (Started: it's in the open groups now. Not started long after its time: over.)
+            if rec.cur.d.started or ns.Groups:ForPlan(rec.id) or nowTime >= l.start + ns.Schedule.START_WINDOW then
+                -- (not listed)
+            elseif ns.Schedule:MyState(rec) then
                 planned[#planned + 1] = entry
                 withMe = withMe + 1
             elseif l.cancelled then
@@ -2800,6 +2833,8 @@ local function NewWhenPicker(parent, onChange)
     end
     return w
 end
+
+local PlannedSoonNote -- (below: a planned group of mine starting soon, when I post one now)
 
 local function BuildCreateForm(parent)
     local f = CreateFrame("Frame", nil, parent)
@@ -3475,6 +3510,7 @@ local function BuildCreateForm(parent)
             size = activity and Size() or nil,
         })
         if not posted then return end
+        PlannedSoonNote()
         ns.Groups:SetLastRole(f.myRole) -- the next form starts with it
         -- My group says it went out (see BuildManageView).
         UI.justPosted = GetTime()
@@ -3525,12 +3561,40 @@ local function BuildPlannedPanel()
         UI.editPlanned = UI.plannedId
         UI:ShowPage("mygroup")
     end)
-    p.header:SetPoint("RIGHT", p.edit, "LEFT", -10, 0)
+    p.start = NewButton(p, L["Start now"], 120)
+    p.start:SetPoint("RIGHT", p.edit, "LEFT", -6, 0)
+    p.start:SetScript("OnEnter", function(self)
+        ShowTooltip(self, { L["Start now"], L["Lists the group now and invites the accepted players."] })
+    end)
+    p.start:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    p.start:SetScript("OnClick", function() UI:StartPlanned(UI.plannedId) end)
+    p.header:SetPoint("RIGHT", p.start, "LEFT", -10, 0)
     p.header:SetJustifyH("LEFT")
     p.header:SetWordWrap(false)
+    -- Co-leader: one of the accepted players, who can start (and change) it too, if I'm away.
+    p.co = ns.NewDropdown(p)
+    p.co:SetWidth(190)
+    p.co:SetPoint("TOPRIGHT", -8, -34)
+    p.co:SetupMenu(function(_, root)
+        local rec = UI.plannedId and S:Get(UI.plannedId)
+        local d = rec and rec.cur and rec.cur.d
+        if not d then return end
+        root:CreateRadio(L["Nobody"], function() return d.co == nil end,
+            function() S:Update(rec.id, { co = false }) end)
+        for _, e in ipairs(d.roster or {}) do
+            if e.s == "accepted" and not ns.IsMe(e.n) and ns.NameKey(e.n) ~= ns.NameKey(d.leader) then
+                root:CreateRadio(NameText(e.n, e.c), function() return d.co ~= nil and ns.NameKey(d.co) == ns.NameKey(e.n) end,
+                    function() S:Update(rec.id, { co = e.n }) end)
+            end
+        end
+    end)
+    local coLabel = NewLabel(p, L["Co-leader"])
+    coLabel:SetPoint("RIGHT", p.co, "LEFT", -8, 0)
+    local coInfo = NewInfoIcon(p, { L["Co-leader"], L["One of the accepted players. They can start the group, and change it, if you're away at the start."] })
+    coInfo:SetPoint("RIGHT", coLabel, "LEFT", -6, 0)
     p.when = NewLabel(p, "", "GameFontHighlight")
     p.when:SetPoint("TOPLEFT", 8, -38)
-    p.when:SetPoint("RIGHT", p, "RIGHT", -8, 0)
+    p.when:SetPoint("RIGHT", coInfo, "LEFT", -8, 0)
     p.when:SetJustifyH("LEFT")
 
     -- A new day or time: players who signed up are asked if they still come.
@@ -3598,6 +3662,7 @@ local function BuildPlannedPanel()
             text = "|cffffffff" .. L["Signed up"] .. "|r"
         end
         if e.s ~= "declined" and e.stale then text = text .. "  |cffff9900" .. L["(change not confirmed)"] .. "|r" end
+        if e.s ~= "declined" and e.late then text = text .. "  |cffff9900" .. L["Late"] .. "|r" end
         local me = ns.IsMe(e.n)
         if me then text = "|cff20ff20" .. L["You"] .. "|r" .. (e.r and ("  " .. RoleText(e.r)) or "") end
         row.status:SetText(text)
@@ -3634,6 +3699,9 @@ local function BuildPlannedPanel()
         self.when:SetText("|cff9fdfff" .. ns.Clock.When(d.start) .. "|r  |cff808080(" .. ns.Clock.Until(d.start)
             .. ", " .. ns.Clock.Name() .. ")|r")
         -- The picker starts on the group's time (again after a change).
+        self.co:GenerateMenu()
+        self.co:SetDefaultText(d.co and NameText(d.co) or L["Nobody"])
+        self.start:SetEnabled(not ns.Groups:ForPlan(rec.id))
         local key = rec.id .. ":" .. d.start
         if self.loaded ~= key then
             self.loaded = key
@@ -3666,6 +3734,183 @@ end
 function UI:ShowPlanned(id)
     self.plannedId = id
     self:ShowPage("planned")
+end
+
+-- Starting a planned group, and its reminders (Schedule.lua) --------------------------------------
+
+-- The window open on a planned group: its page (mine), the group it became, or its row.
+function UI:OpenPlanned(id)
+    local live = ns.Groups:ForPlan(id)
+    if live then
+        self:ShowGroup(live.id)
+        return
+    end
+    self:Open()
+    local rec = ns.Schedule:Get(id)
+    if rec and ns.Schedule:IsMine(rec) and not rec.cur.d.cancelled then
+        self:ShowPlanned(id)
+        return
+    end
+    ns.db.showPlanned = true
+    self:ShowPage("browse")
+    self.focusGroup = { id = id, flashUntil = GetTime() + 3 }
+    self:Refresh()
+end
+
+-- Lists it as a normal group: me (my role on its roster), my party, and the accepted players
+-- invited with the role they were accepted as. The leader (or co-leader) marks it started; a
+-- player taking the lead doesn't (the group's plan field tells the others).
+function UI:StartPlanned(id)
+    local S, G = ns.Schedule, ns.Groups
+    local rec = S:Get(id)
+    local d = rec and rec.cur and rec.cur.d
+    if not d or d.cancelled then return false end
+    if ns.demo then
+        ns.Print(L["Demo mode: the buttons do nothing."])
+        return false
+    end
+    if G:ForPlan(id) then
+        ns.Print(L["This planned group has already started."])
+        return false
+    end
+    local ok, why = G:CanPost()
+    if not ok then
+        ns.Print(why)
+        return false
+    end
+    local byKey = {}
+    for _, e in ipairs(d.roster or {}) do byKey[ns.NameKey(e.n)] = e end
+    local party = G.CurrentParty()
+    local myKey = ns.NameKey(ns.FullName("player"))
+    local roles = {}
+    for key in pairs(party) do
+        local e = byKey[key]
+        if e and e.r then roles[key] = e.r end
+    end
+    roles[myKey] = roles[myKey] or G:GetLastRole()
+    local invites = {}
+    for _, e in ipairs(d.roster or {}) do
+        local key = ns.NameKey(e.n)
+        if e.s == "accepted" and not party[key] and key ~= myKey then
+            invites[#invites + 1] = { name = e.n, class = e.c, level = e.l, role = e.r }
+        end
+    end
+    local posted = G:Create(d.dungeon, roles, invites, d.note or "", d.comp, {
+        newbies = d.newbies, discord = d.discord, discordChannel = d.dc,
+        title = d.title, zone = d.zone, size = d.size, plan = id,
+    })
+    if not posted then return false end
+    if S:IsMine(rec) then S:MarkStarted(id) end
+    self:Open()
+    self:ShowPage("mygroup")
+    return true
+end
+
+local function PlannedName(rec)
+    return ns.Groups:Title(ns.Schedule:AsListing(rec))
+end
+
+local function PlannedLink(id)
+    return "|Haddon:LaTaverne:planned:" .. id .. "|h|cff71d5ff[" .. L["View"] .. "]|r|h"
+end
+
+-- At the start: the leader is asked to start it, a player accepted is told the invite is coming.
+local function ShowStartPopup(id)
+    local S, G = ns.Schedule, ns.Groups
+    local rec = S:Get(id)
+    local d = rec and rec.cur and rec.cur.d
+    if not d or d.cancelled or d.started or G:ForPlan(id) then return end
+    if GetServerTime() >= d.start + S.START_WINDOW then return end
+    local name = PlannedName(rec)
+    local state = S:MyState(rec)
+    if state == "leader" then
+        local text = format(L["Your planned group starts now: %s."], name) .. "\n\n"
+        if IsInGroup() and not G:IsLeading() then
+            ns.ConfirmDialog({ kind = "plannedStart",
+                text = text .. L["Only a party leader can start it: leave your party or ask for the lead, then click Start now on its page."],
+                buttons = {
+                    { text = L["Open its page"], onClick = function() UI:OpenPlanned(id) end },
+                    { text = L["Later"] },
+                } })
+            return
+        end
+        local busy = IsInGroup() or G:GetMine()
+        ns.ConfirmDialog({ kind = "plannedStart",
+            text = text .. (busy and L["Start it with your party? The group you have listed now is replaced, and the accepted players are invited."]
+                or L["Invite everyone accepted?"]),
+            buttons = {
+                { text = busy and L["Start"] or L["Invite everyone"], onClick = function() UI:StartPlanned(id) end },
+                { text = L["Later"] },
+            } })
+    elseif state == "accepted" or state == "retime" then
+        local text = format(L["A planned group you're in starts now: %s."], name) .. "\n\n" .. L["The leader invites you."]
+        if LeaderOffline(S:AsListing(rec)) then
+            text = text .. "\n" .. L["Its leader is offline: if nobody starts it, you can take the lead from its row in the group list."]
+        end
+        ns.ConfirmDialog({ kind = "plannedStart", text = text,
+            buttons = {
+                { text = L["OK"] },
+                { text = L["I'll be late"], onClick = function()
+                    if S:SetLate(id, true) then ns.Print(L["The leader sees that you'll be late."]) end
+                end },
+                { text = L["I can't come"], onClick = function() S:Withdraw(id) end },
+            } })
+    end
+end
+
+local heldPopups = {} -- start popups held back during a fight: shown when it ends
+
+-- Schedule:OnReminder: 10 min before (chat line, sound), and at the start (chat line, sound, and
+-- the popup for the leader and the players accepted; after the fight if there's one). Demo mode
+-- and a real guild's group in test mode: the chat line only.
+local function OnPlannedReminder(rec, stage, state, real)
+    local d = rec.cur.d
+    local name = PlannedName(rec)
+    local tail = real and ("  |cff808080" .. L["(a real guild's group: leave test mode to manage it)"] .. "|r")
+        or (" " .. PlannedLink(rec.id))
+    local text
+    if stage == "soon" then
+        local minutes = math.max(1, math.ceil((d.start - GetServerTime()) / 60))
+        if state == "leader" then
+            text = format(L["Your planned group starts in %d min: %s."], minutes, name)
+        else
+            text = format(L["A planned group you signed up for starts in %d min: %s."], minutes, name)
+            if state == "backup" then text = text .. " " .. L["You're a backup."] end
+        end
+    elseif state == "leader" then
+        text = format(L["Your planned group starts now: %s."], name)
+    elseif state == "accepted" or state == "retime" then
+        text = format(L["A planned group you're in starts now: %s."], name)
+    elseif state == "backup" then
+        text = format(L["A planned group starts now: %s. You're a backup: the leader may invite you."], name)
+    else
+        text = format(L["A planned group starts now: %s. The leader hasn't answered your sign-up."], name)
+    end
+    ns.Print(text .. tail)
+    ns.Sound("invite")
+    if stage ~= "start" or real or ns.demo then return end
+    if state ~= "leader" and state ~= "accepted" and state ~= "retime" then return end
+    if InCombatLockdown() then
+        heldPopups[rec.id] = true
+        return
+    end
+    ShowStartPopup(rec.id)
+end
+
+-- A normal group posted shortly before a planned one I'm in: a reminder, never a block.
+function PlannedSoonNote()
+    local now = GetServerTime()
+    for _, rec in ipairs(ns.Schedule:List()) do
+        local d = rec.cur.d
+        local state = ns.Schedule:MyState(rec)
+        if not d.cancelled and not d.started and d.start > now and d.start - now <= 1800
+            and (state == "leader" or state == "accepted" or state == "backup") then
+            local minutes = math.ceil((d.start - now) / 60)
+            ns.Print((state == "leader" and format(L["Your planned group starts in %d min: %s."], minutes, PlannedName(rec))
+                or format(L["A planned group you signed up for starts in %d min: %s."], minutes, PlannedName(rec)))
+                .. " " .. PlannedLink(rec.id))
+        end
+    end
 end
 
 -- My group tab: leader view -----------------------------------------------------------------
@@ -6723,6 +6968,13 @@ end
 function UI:OnInit()
     ns.Groups:OnChange(function() UI:Refresh() end)
     ns.Schedule:OnChange(function() UI:Refresh() end)
+    ns.Schedule:OnReminder(OnPlannedReminder)
+    ns.On("PLAYER_REGEN_ENABLED", function()
+        for id in pairs(heldPopups) do
+            heldPopups[id] = nil
+            ShowStartPopup(id)
+        end
+    end)
     ns.Players:OnChange(function() UI:Refresh() end)
     -- The Auto-invite side tab shows the queue count.
     ns.Invites:OnChange(function() UI:Refresh() end)
@@ -6752,6 +7004,8 @@ function UI:OnLogin()
         lastLink, lastTime = link, GetTime()
         if kind == "group" then
             UI:ShowGroup(data)
+        elseif kind == "planned" then
+            UI:OpenPlanned(data)
         elseif kind == "autoinvite" then
             UI:ShowAutoInvite()
         elseif kind == "call" then
