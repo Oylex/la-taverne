@@ -1913,9 +1913,9 @@ local function InitPlannedRow(row, l, rec)
             row.button:SetScript("OnClick", Withdraw)
             return
         end
-        Say("|cffff9900" .. L["New time: still coming?"] .. "|r")
+        Say("|cffff9900" .. L["Changed: still coming?"] .. "|r")
         row.button:SetText(L["I'm coming"])
-        row.button.tooltip = { L["I'm coming"], L["Tell the leader you're still coming at the new time."] }
+        row.button.tooltip = { L["I'm coming"], L["The day, time or dungeon changed. Tell the leader you're still coming."] }
         row.button:SetScript("OnClick", function()
             local roles = mine and mine.roles or ns.Groups.RoleList(ns.Groups:GetMyRoles())
             S:SignUp(rec.id, roles, MyClass(), UnitLevel("player"))
@@ -3262,7 +3262,7 @@ local function BuildCreateForm(parent)
         whenLabel:SetShown(not editing)
         self.formTitle:SetText(editing and L["Edit the planned group"] or L["Create a group"])
         self.laterHint:SetText(editing
-            and L["Players who signed up see the changes. A new day or time asks them if they still come."]
+            and L["Players who signed up see the changes. A new day, time or dungeon asks them if they still come."]
             or L["Players sign up with their roles until then, even while you're offline; you choose who comes. Until it starts, you can still lead or join other groups."])
         for _, w in ipairs({ self.membersHeader, self.nameInput, self.members }) do w:SetShown(not later) end
         for _, w in ipairs({ self.laterHeader, self.picker, self.laterHint }) do w:SetShown(later) end
@@ -3543,7 +3543,7 @@ local function BuildPlannedPanel()
     p.save:SetPoint("TOPRIGHT", -8, -116)
     p.save:SetMotionScriptsWhileDisabled(true)
     p.save:SetScript("OnEnter", function(self)
-        ShowTooltip(self, { L["Change the time"], L["Players who signed up are asked if they still come."] })
+        ShowTooltip(self, { L["Change the time"], L["Players who signed up are asked if they still come (a new dungeon too)."] })
     end)
     p.save:SetScript("OnLeave", function() GameTooltip:Hide() end)
     p.save:SetScript("OnClick", function()
@@ -3597,7 +3597,7 @@ local function BuildPlannedPanel()
         else
             text = "|cffffffff" .. L["Signed up"] .. "|r"
         end
-        if e.s ~= "declined" and e.stale then text = text .. "  |cffff9900" .. L["(new time not confirmed)"] .. "|r" end
+        if e.s ~= "declined" and e.stale then text = text .. "  |cffff9900" .. L["(change not confirmed)"] .. "|r" end
         local me = ns.IsMe(e.n)
         if me then text = "|cff20ff20" .. L["You"] .. "|r" .. (e.r and ("  " .. RoleText(e.r)) or "") end
         row.status:SetText(text)

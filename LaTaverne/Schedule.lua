@@ -422,11 +422,11 @@ local SETTINGS = { "dungeon", "title", "zone", "note", "size", "comp", "newbies"
 
 -- Changes my group: fields as for Create. Only the fields given change, unless fields.all: then
 -- every setting is the one given (a missing one cleared). me: my new role (and class, level).
--- A new start time raises timeRev (members confirm again).
+-- A new start time or dungeon (activity type) raises timeRev: members confirm again.
 function Schedule:Update(id, fields)
     local d = MineToChange(id)
     if not d then return false end
-    local oldStart = d.start
+    local oldStart, oldDungeon = d.start, d.dungeon
     if fields.all then
         for _, k in ipairs(SETTINGS) do d[k] = fields[k] end
         d.start = fields.start or oldStart
@@ -444,9 +444,11 @@ function Schedule:Update(id, fields)
             end
         end
     end
-    if fields.start and fields.start ~= oldStart then
+    if d.start ~= oldStart then
         local now = GetServerTime()
-        if fields.start <= now or fields.start > now + AHEAD_MAX then return false end
+        if d.start <= now or d.start > now + AHEAD_MAX then return false end
+    end
+    if d.start ~= oldStart or d.dungeon ~= oldDungeon then
         d.timeRev = (d.timeRev or 0) + 1
         -- (the leader keeps up with their own new time)
         local myKey = MyKey()
@@ -561,7 +563,7 @@ function Schedule:Mark(rec)
 end
 
 -- My place in a group: "leader", the roster's "accepted" / "backup" / "declined" / "waiting",
--- "retime" (signed up before the time changed: to confirm again), "sending" (signed up, the
+-- "retime" (signed up before the time or dungeon changed: to confirm again), "sending" (signed up, the
 -- leader's addon hasn't said it got it), "leaving" (withdrawn, not acknowledged), or nil.
 function Schedule:MyState(rec)
     if not rec or not rec.cur then return nil end

@@ -277,7 +277,7 @@ S[#S + 1] = { name = "sched: my place in the group, through a new time",
 
 S[#S + 1] = { name = "sched: the leader edits everything",
     about = "an edit replaces every setting (a cleared note or option is cleared), keeps the "
-        .. "sign-ups and the time (no confirming again), and changes the leader's role",
+        .. "sign-ups, changes the leader's role; a new dungeon asks members again, a new note doesn't",
     run = function(seed, opts)
         local w, p = Setup(seed, opts)
         local lead, m = p[1], p[6]
@@ -292,16 +292,24 @@ S[#S + 1] = { name = "sched: the leader edits everything",
         local fails = {}
         if not ok then fails[#fails + 1] = "Update refused" end
         w:Run(30)
-        return Expect(fails, w, id, 3, true, function(v)
+        Expect(fails, w, id, 3, true, function(v)
             local d = v.d
             if d.dungeon ~= "sm" then return "dungeon " .. tostring(d.dungeon) end
             if d.note or d.newbies or d.discord or d.dc then return "a cleared setting is still there" end
-            if d.timeRev ~= 0 then return "the time didn't change, timeRev " .. tostring(d.timeRev) end
+            if d.timeRev ~= 1 then return "a new dungeon: timeRev " .. tostring(d.timeRev) .. ", want 1" end
             if d.all or d.me then return "the edit's own fields were kept" end
             local r1, r2 = d.roster[1], d.roster[2]
             if not (r1 and r1.r == "DAMAGER" and r1.roles[1] == "DAMAGER") then return "the leader's role wasn't changed" end
             if not (r2 and r2.n == m.name) then return "the sign-up was lost" end
         end)
+        if m.ns.Schedule:MyState(m.ns.Schedule:Get(id)) ~= "retime" then fails[#fails + 1] = "member not asked after a new dungeon" end
+        m.ns.Schedule:SignUp(id, { "HEALER" }, "PRIEST", 60)
+        w:Run(20)
+        lead.ns.Schedule:Update(id, { note = "bring water" })
+        w:Run(20)
+        local state = m.ns.Schedule:MyState(m.ns.Schedule:Get(id))
+        if state == "retime" then fails[#fails + 1] = "member asked again after a new note" end
+        return fails
     end }
 
 S[#S + 1] = { name = "sched: a login that's up to date gets no answer",
