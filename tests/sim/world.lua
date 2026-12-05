@@ -203,7 +203,7 @@ local function Strsplit(delim, str, limit)
 end
 
 -- Names a fake may leave nil (the addon checks them before use).
-local MAY_BE_NIL = { issecretvalue = true }
+local MAY_BE_NIL = { issecretvalue = true, C_RestrictedActions = true, Enum = true }
 
 -- A table that errors on a missing field: a fake that doesn't cover what the addon now calls
 -- says so, instead of the simulation quietly going wrong.

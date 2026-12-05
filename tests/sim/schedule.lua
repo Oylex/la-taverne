@@ -388,6 +388,85 @@ S[#S + 1] = { name = "sched: I'll be late reaches the leader",
         return fails
     end }
 
+S[#S + 1] = { name = "sched: a change during a boss fight reaches everyone after it",
+    about = "the chat lockdown drops what's sent or due meanwhile: the leader sends again a change "
+        .. "made in one, a player who was in one asks again after it",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, m = p[1], p[8]
+        local id = Post(lead, 5)
+        w:Run(30)
+        lead:Lockdown(90)
+        w:Run(5)
+        lead.ns.Schedule:Update(id, { note = "bring water" })
+        w:Run(150)
+        local fails = Expect({}, w, id, 2, true)
+        m:Lockdown(90)
+        w:Run(5)
+        lead.ns.Schedule:Update(id, { note = "bring food" })
+        w:Run(150)
+        local v = Cur(m, id)
+        if not (v and v.rev == 3) then fails[#fails + 1] = m.name .. ": missed the change made during its fight" end
+        return fails
+    end }
+
+S[#S + 1] = { name = "sched: taking the lead, one player at a time",
+    about = "players accepted get Take the lead a minute apart, in roster order, skipping those seen "
+        .. "offline; at the start when the leader is seen offline",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, a, b, c = p[1], p[2], p[3], p[6]
+        local id = Post(lead, 1)
+        w:Run(20)
+        for _, x in ipairs({ a, b, c }) do
+            x.ns.Schedule:SignUp(id, { "DAMAGER" }, "MAGE", 60)
+            w:Run(20)
+        end
+        for _, x in ipairs({ a, b, c }) do lead.ns.Schedule:Decide(id, x.name, "accepted", "DAMAGER") end
+        w:Run(30)
+        local fails = {}
+        local start = Cur(a, id).d.start
+        local function Off(set) return function(name) return set[name] or false end end
+        local function Want(x, offline, want, what)
+            local at = x.ns.Schedule:TakeLeadAt(x.ns.Schedule:Get(id), offline)
+            local d = at and at - start
+            if d ~= want then fails[#fails + 1] = string.format("%s, %s: %s, want %s", what, x.name, tostring(d), tostring(want)) end
+        end
+        local none = Off({})
+        Want(a, none, 300, "leader online")
+        Want(b, none, 360, "leader online")
+        Want(c, none, 420, "leader online")
+        Want(lead, none, nil, "the leader")
+        Want(c, Off({ [lead.name] = true, [a.name] = true }), 60, "leader and first offline")
+        return fails
+    end }
+
+S[#S + 1] = { name = "sched: overlapping groups and my other characters",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, m, alt = p[1], p[2], p[3]
+        local id = Post(lead, 30)
+        w:Run(20)
+        alt.ns.Schedule:SignUp(id, { "HEALER" }, "PRIEST", 60)
+        w:Run(30)
+        local fails = {}
+        local start = Cur(m, id).d.start
+        local S2 = m.ns.Schedule
+        if S2:Overlap(start + 3600) then fails[#fails + 1] = "an overlap with a group I'm not in" end
+        if S2:AltIn(S2:Get(id)) then fails[#fails + 1] = "an alt before it's mine" end
+        -- The other character is mine (same account).
+        m.ns.db.chars = m.ns.db.chars or {}
+        m.ns.db.chars[alt.name] = {}
+        local name, how = S2:AltIn(S2:Get(id))
+        if name ~= alt.name or how ~= "signed" then fails[#fails + 1] = "alt: " .. tostring(name) .. " " .. tostring(how) end
+        local rec, with = S2:Overlap(start + 3600)
+        if not rec or with ~= alt.name then fails[#fails + 1] = "no overlap through my other character" end
+        if lead.ns.Schedule:Overlap(start + 3 * 3600) then fails[#fails + 1] = "an overlap 3 h apart" end
+        if not lead.ns.Schedule:Overlap(start - 1800) then fails[#fails + 1] = "no overlap for the leader 30 min before" end
+        if lead.ns.Schedule:Overlap(start, id) then fails[#fails + 1] = "the group overlaps itself" end
+        return fails
+    end }
+
 S[#S + 1] = { name = "sched: a login that's up to date gets no answer",
     run = function(seed, opts)
         local w, p = Setup(seed, opts)

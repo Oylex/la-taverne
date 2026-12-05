@@ -46,11 +46,16 @@ local LEADER_RECHECK = 180        -- sign-ups not acknowledged: tried again this
 local REMIND_BEFORE = 600         -- the first reminder, this long before the start (s)
 local START_WINDOW = 1800         -- not started this long after its start: the group is over (s)
 local REMIND_EVERY = 20           -- reminders checked this often (s)
+local OVERLAP = 2 * 3600          -- two planned groups closer than this: asked before being in both
+local LEAD_WAIT = 300             -- the leader this late (and not seen offline): a player can take the lead
+local LEAD_STEP = 60              -- then one more minute per accepted player before me on the roster
+local RESYNC_MIN = 60             -- after a chat lockdown: asked again at most this often (s)
 
 Schedule.AHEAD_MAX = AHEAD_MAX
 Schedule.KEEP_AFTER = KEEP_AFTER
 Schedule.NOTE_MAX = NOTE_MAX
 Schedule.START_WINDOW = START_WINDOW
+Schedule.OVERLAP = OVERLAP
 
 local callbacks = {}
 function Schedule:OnChange(fn) callbacks[#callbacks + 1] = fn end
@@ -320,6 +325,27 @@ end
 
 -- Sending ----------------------------------------------------------------------------------------
 
+-- The game's chat lockdown (a boss encounter, Mythic+...): addon messages sent or due then can be
+-- lost. Plain combat doesn't count: messages go through.
+local function Locked()
+    local f = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
+    if f then
+        local ok, on = pcall(f)
+        if ok and on then return true end
+    end
+    local R, types = C_RestrictedActions, Enum and Enum.AddOnRestrictionType
+    if R and R.IsAddOnRestrictionActive and types then
+        for name, v in pairs(types) do
+            if name ~= "Combat" then
+                local ok, on = pcall(R.IsAddOnRestrictionActive, v)
+                if ok and on then return true end
+            end
+        end
+    end
+    return false
+end
+local owed = false -- one of my groups changed during a lockdown: sent again once it's over
+
 local function Broadcast(msgType, payload)
     ns.Comm:Send(msgType, payload)
     if ns.Alliance:IsActive() then
@@ -348,6 +374,7 @@ local function Publish(id, d)
     local hash = Hash(d)
     Take(id, rev, hash, d, ns.FullName("player"), true, true)
     SendVersion(w.recs[id])
+    if Locked() then owed = true end
     Changed()
     return w.recs[id]
 end
@@ -610,15 +637,92 @@ function Schedule:MyState(rec)
     return StateOf(rec, self:MySignup(rec.id))
 end
 
+-- My other characters ---------------------------------------------------------------------------
+
+-- The characters of this account that ran La Taverne (ns.db.chars), as { [name key] = name }.
+local function MyCharacters()
+    local out = {}
+    for name in pairs(ns.db.chars or {}) do
+        local k = ns.NameKey(name)
+        if k then out[k] = name end
+    end
+    return out
+end
+
+-- Another of my characters in this group: its name and "leader" (leads or co-leads it) or
+-- "signed" (signed up, not declined), or nil.
+local function AltIn(w, rec, chars)
+    local d = rec.cur.d
+    local me = MyKey()
+    for k, name in pairs(chars) do
+        if k ~= me then
+            if k == ns.NameKey(d.leader) or (d.co and k == ns.NameKey(d.co)) then return name, "leader" end
+            for _, e in ipairs(d.roster or {}) do
+                if ns.NameKey(e.n) == k and e.s ~= "declined" then return e.n, "signed" end
+            end
+            local s = w.signups[k] and w.signups[k][rec.id]
+            if s and s.op == "join" then return name, "signed" end
+        end
+    end
+    return nil
+end
+
+function Schedule:AltIn(rec)
+    local w = World()
+    if not w or not rec or not rec.cur then return nil end
+    return AltIn(w, rec, MyCharacters())
+end
+
+local IN_IT = { leader = true, accepted = true, backup = true, waiting = true, retime = true, sending = true }
+
+-- A planned group I'm in (or one of my characters is: its name second) starting less than
+-- OVERLAP from this time, not counting exceptId. nil when there's none.
+function Schedule:Overlap(start, exceptId)
+    local w = World()
+    if not w or not tonumber(start) then return nil end
+    local chars = MyCharacters()
+    local signups = w.signups[MyKey()] or {}
+    for _, rec in ipairs(self:List()) do
+        local d = rec.cur.d
+        if rec.id ~= exceptId and not d.cancelled and not d.started and math.abs(d.start - start) < OVERLAP
+            and GetServerTime() < d.start + START_WINDOW then
+            if IN_IT[StateOf(rec, signups[rec.id])] then return rec, nil end
+            local alt = AltIn(w, rec, chars)
+            if alt then return rec, alt end
+        end
+    end
+    return nil
+end
+
+-- When I may take the lead of a group its leader hasn't started (I'm accepted in it): LEAD_WAIT
+-- after the start (at the start when the leader and co-leader are seen offline), plus LEAD_STEP
+-- per accepted player before me on the roster who isn't seen offline, so two players rarely
+-- start it at once. offline(name): true when that player is known to be offline. nil: not me.
+function Schedule:TakeLeadAt(rec, offline)
+    local d = rec and rec.cur and rec.cur.d
+    if not d then return nil end
+    local gone = offline(d.leader) and (not d.co or offline(d.co))
+    local at = d.start + (gone and 0 or LEAD_WAIT)
+    local me, rank = MyKey(), 0
+    for _, e in ipairs(d.roster or {}) do
+        local k = ns.NameKey(e.n)
+        if k == me then return e.s == "accepted" and at + rank * LEAD_STEP or nil end
+        if e.s == "accepted" and not Leads(d, e.n) and not offline(e.n) then rank = rank + 1 end
+    end
+    return nil
+end
+
 -- Reminders --------------------------------------------------------------------------------------
 -- 10 min before the start ("soon") and at the start ("start", until START_WINDOW after it), once
 -- each per start time (a new time reminds again), for the leader and the players signed up.
--- fn(rec, stage, state, real): real = a real guild's group seen while in test mode.
+-- fn(rec, stage, state, real, alt): real = a real guild's group seen while in test mode; state
+-- "alt": I'm not in it, another of my characters is (alt: its name).
 
 local reminderFns = {}
 function Schedule:OnReminder(fn) reminderFns[#reminderFns + 1] = fn end
 
-local REMINDED = { leader = true, accepted = true, backup = true, waiting = true, retime = true, sending = true }
+local REMINDED = { leader = true, accepted = true, backup = true, waiting = true, retime = true, sending = true,
+    alt = true }
 
 local function RemindIn(w, real)
     local now = GetServerTime()
@@ -627,6 +731,7 @@ local function RemindIn(w, real)
     local done = w.reminded[me] or {}
     w.reminded[me] = done
     local signups = w.signups[me] or {}
+    local chars = MyCharacters()
     for id, rec in pairs(w.recs) do
         local d = rec.cur and rec.cur.d
         if d and not d.cancelled and not d.started then
@@ -637,13 +742,18 @@ local function RemindIn(w, real)
                 stage = "soon"
             end
             local state = stage and StateOf(rec, signups[id])
+            local alt
+            if stage and not state then
+                alt = AltIn(w, rec, chars)
+                if alt then state = "alt" end
+            end
             if state and REMINDED[state] then
                 local e = done[id] or {}
                 done[id] = e
                 if e[stage] ~= d.start then
                     e[stage] = d.start
                     if stage == "start" then e.soon = d.start end
-                    for _, fn in ipairs(reminderFns) do fn(rec, stage, state, real) end
+                    for _, fn in ipairs(reminderFns) do fn(rec, stage, state, real, alt) end
                 end
             end
         end
@@ -803,8 +913,33 @@ function Schedule:Sync(again)
     ResendTo(nil)
 end
 
+-- After a chat lockdown: what was sent meanwhile may be lost. I ask again (only what's newer
+-- comes back), send again my groups changed meanwhile, and my sign-ups not acknowledged.
+local wasLocked, lastResync = false, nil
+function Schedule:CheckLockdown()
+    if Locked() then
+        wasLocked = true
+        return
+    end
+    if not wasLocked then return end
+    if lastResync and GetTime() - lastResync < RESYNC_MIN then return end
+    wasLocked, lastResync = false, GetTime()
+    self:Sync(true)
+    ResendTo(nil)
+    if owed then
+        owed = false
+        local w = World()
+        for _, rec in pairs(w and w.recs or {}) do
+            if rec.cur and Leads(rec.cur.d, ns.FullName("player")) then SendVersion(rec) end
+        end
+    end
+end
+
 local syncPending = false
 function Schedule:OnLogin()
+    ns.db.chars = ns.db.chars or {}
+    local me = ns.FullName("player")
+    if me then ns.db.chars[me] = ns.db.chars[me] or {} end -- (my other characters see this one)
     Register("SCH", OnVersion)
     Register("SCH_SYNC", OnSync)
     Register("SCH_SIGN", OnSign)
@@ -827,7 +962,10 @@ function Schedule:OnLogin()
     end)
     C_Timer.NewTicker(300, function() Prune() end)
     C_Timer.After(15, function() Schedule:CheckReminders() end)
-    C_Timer.NewTicker(REMIND_EVERY, function() Schedule:CheckReminders() end)
+    C_Timer.NewTicker(REMIND_EVERY, function()
+        Schedule:CheckReminders()
+        Schedule:CheckLockdown()
+    end)
     C_Timer.NewTicker(LEADER_RECHECK, function()
         local mine = MySignups()
         if not mine then return end

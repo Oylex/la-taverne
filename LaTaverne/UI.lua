@@ -1868,6 +1868,28 @@ local function LeaderOffline(l)
     return m ~= nil and m.online == false
 end
 
+local function KnownOffline(name)
+    local m = ns.Guild:GetMember(name)
+    return m ~= nil and m.online == false
+end
+
+-- Already in a planned group close to this start (me, or one of my characters): asked first.
+local function AskOverlap(start, exceptId, go)
+    local other, alt = ns.Schedule:Overlap(start, exceptId)
+    if not other then
+        go()
+        return
+    end
+    local text = format(L["You're already in a planned group close to that time: %s, %s."],
+        ns.Groups:Title(ns.Schedule:AsListing(other)), ns.Clock.When(other.cur.d.start))
+    if alt then text = text .. " " .. format(L["(with %s)"], alt) end
+    ns.ConfirmDialog({ kind = "plannedOverlap", text = text .. "\n\n" .. L["Go on anyway?"],
+        buttons = {
+            { text = L["Go on"], onClick = go },
+            { text = L["Cancel"] },
+        } })
+end
+
 local function InitPlannedRow(row, l, rec)
     EnsureGroupRow(row)
     local S = ns.Schedule
@@ -1918,7 +1940,8 @@ local function InitPlannedRow(row, l, rec)
     -- late) a player accepted can take the lead.
     if due and (state == "accepted" or state == "retime") then
         Say("|cffff9900" .. L["Starts now: waiting for the leader"] .. "|r")
-        if LeaderOffline(l) or GetServerTime() >= l.start + 300 then
+        local at = S:TakeLeadAt(rec, KnownOffline)
+        if at and GetServerTime() >= at then
             row.button:SetText(L["Take the lead"])
             row.button.tooltip = { L["Take the lead"], L["The leader hasn't started it: list the group yourself and invite the accepted players."] }
             row.button:SetScript("OnClick", function()
@@ -1992,7 +2015,14 @@ local function InitPlannedRow(row, l, rec)
         return
     end
     row.button.tooltip = { L["Sign up"], L["The leader sees your roles and chooses who comes. Until it starts, you can still join other groups."] }
-    row.button:SetScript("OnClick", function() S:SignUp(rec.id, roles, MyClass(), UnitLevel("player")) end)
+    row.button:SetScript("OnClick", function()
+        AskOverlap(l.start, rec.id, function() S:SignUp(rec.id, roles, MyClass(), UnitLevel("player")) end)
+    end)
+    -- One of my other characters is in it.
+    local alt, how = S:AltIn(rec)
+    if alt then
+        Say("|cffb0b0b0" .. format(how == "leader" and L["Led by your character %s"] or L["Signed up with %s"], alt) .. "|r")
+    end
 end
 
 -- Browse list rows: a group, an invitation (gold frame), or a line that starts a part of the
@@ -3466,6 +3496,16 @@ local function BuildCreateForm(parent)
                 dc = f.discord:GetChecked() and strtrim(f.discordChannel:GetText() or "") or nil,
                 start = start, me = { r = f.myRole, c = MyClass(), l = UnitLevel("player") },
             }
+            local was = f.editing and ns.Schedule:Get(f.editing)
+            was = was and was.cur and was.cur.d.start
+            if start and start ~= was and not f.overlapOk then
+                AskOverlap(start, f.editing, function()
+                    f.overlapOk = true
+                    post:Click()
+                    f.overlapOk = nil
+                end)
+                return
+            end
             if f.editing then
                 local id = f.editing
                 fields = fields or {}
@@ -3863,12 +3903,20 @@ local heldPopups = {} -- start popups held back during a fight: shown when it en
 -- Schedule:OnReminder: 10 min before (chat line, sound), and at the start (chat line, sound, and
 -- the popup for the leader and the players accepted; after the fight if there's one). Demo mode
 -- and a real guild's group in test mode: the chat line only.
-local function OnPlannedReminder(rec, stage, state, real)
+local function OnPlannedReminder(rec, stage, state, real, alt)
     local d = rec.cur.d
     local name = PlannedName(rec)
     local tail = real and ("  |cff808080" .. L["(a real guild's group: leave test mode to manage it)"] .. "|r")
         or (" " .. PlannedLink(rec.id))
     local text
+    if state == "alt" then
+        -- (another of my characters is in it: I may be on the wrong one)
+        local minutes = math.max(1, math.ceil((d.start - GetServerTime()) / 60))
+        text = stage == "soon" and format(L["Your character %s is in a planned group that starts in %d min: %s."], alt, minutes, name)
+            or format(L["Your character %s is in a planned group that starts now: %s."], alt, name)
+        ns.Print(text .. tail)
+        return
+    end
     if stage == "soon" then
         local minutes = math.max(1, math.ceil((d.start - GetServerTime()) / 60))
         if state == "leader" then
@@ -3895,6 +3943,47 @@ local function OnPlannedReminder(rec, stage, state, real)
         return
     end
     ShowStartPopup(rec.id)
+end
+
+-- Two players started the same planned group (took the lead at the same moment, or a message
+-- lost): the one whose group comes second is asked once to remove theirs. First = started by the
+-- planned group's leader or co-leader, else listed first (then the name, so both sides agree).
+local clashAsked = {}
+local function CheckPlanClash()
+    local G = ns.Groups
+    local mine = G:GetMine()
+    if ns.demo or not mine or not mine.plan or clashAsked[mine.id] then return end
+    local rec = ns.Schedule:Get(mine.plan)
+    local d = rec and rec.cur and rec.cur.d
+    local function Rank(l)
+        local k = ns.NameKey(l.leader)
+        local planned = d and (k == ns.NameKey(d.leader) or (d.co and k == ns.NameKey(d.co)))
+        return planned and 0 or 1, l.created or 0, k or ""
+    end
+    local function Before(a, b)
+        local a1, a2, a3 = Rank(a)
+        local b1, b2, b3 = Rank(b)
+        if a1 ~= b1 then return a1 < b1 end
+        if a2 ~= b2 then return a2 < b2 end
+        return a3 < b3
+    end
+    for _, l in ipairs(G:GetListings()) do
+        if l.plan == mine.plan and l.id ~= mine.id and Before(l, mine) then
+            clashAsked[mine.id] = true
+            local theirs = l.id
+            ns.ConfirmDialog({ kind = "plannedClash",
+                text = format(L["%s also started this planned group: %s. Remove your group and join theirs?"],
+                    l.leader, G:Title(l)),
+                buttons = {
+                    { text = L["Remove mine"], onClick = function()
+                        G:Delist()
+                        UI:ShowGroup(theirs)
+                    end },
+                    { text = L["Keep both"] },
+                } })
+            return
+        end
+    end
 end
 
 -- A normal group posted shortly before a planned one I'm in: a reminder, never a block.
@@ -6966,7 +7055,10 @@ function LaTaverne_Toggle()
 end
 
 function UI:OnInit()
-    ns.Groups:OnChange(function() UI:Refresh() end)
+    ns.Groups:OnChange(function()
+        UI:Refresh()
+        CheckPlanClash()
+    end)
     ns.Schedule:OnChange(function() UI:Refresh() end)
     ns.Schedule:OnReminder(OnPlannedReminder)
     ns.On("PLAYER_REGEN_ENABLED", function()
