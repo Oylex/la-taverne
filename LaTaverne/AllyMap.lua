@@ -254,19 +254,150 @@ local function WorldPos(m, x, y)
     return cont, world
 end
 
--- The game's own map: through the world position, on a map of the same continent.
-local function GamePosition(e, shown)
-    local cont, world = WorldPos(e.m, e.x, e.y)
-    if not cont or WorldPos(shown, 0.5, 0.5) ~= cont or not C_Map.GetMapPosFromWorldPos then return nil end
-    local ok, _, pos = pcall(C_Map.GetMapPosFromWorldPos, cont, world, shown)
+-- A place in the world on one map (0..1 its own rectangle), nil when it isn't on it.
+local function OnMap(cont, world, mapID)
+    if not C_Map.GetMapPosFromWorldPos then return nil end
+    local ok, _, pos = pcall(C_Map.GetMapPosFromWorldPos, cont, world, mapID)
     if not ok then return nil end
     local x, y = XY(pos)
     if x and x >= 0 and x <= 1 and y >= 0 and y <= 1 then return x, y end
     return nil
 end
 
+-- A map's type (Enum.UIMapType: 0 cosmic, 1 world, 2 continent, 3 zone...), or false. Never
+-- changes: kept.
+local CONTINENT_TYPE = Enum and Enum.UIMapType and Enum.UIMapType.Continent or 2
+local kindOf = {}
+local function MapKind(mapID)
+    if kindOf[mapID] == nil then
+        local ok, info = pcall(C_Map.GetMapInfo, mapID)
+        kindOf[mapID] = ok and info and tonumber(info.mapType) or false
+    end
+    return kindOf[mapID]
+end
+
+-- The continent's own map a map belongs to (Kalimdor, Eastern Kingdoms), or false. Never changes:
+-- kept.
+local continentOf = {}
+local function ContinentMap(mapID)
+    if continentOf[mapID] ~= nil then return continentOf[mapID] end
+    local found, id = false, mapID
+    for _ = 1, 6 do
+        local ok, info = pcall(C_Map.GetMapInfo, id)
+        if not ok or not info then break end
+        local kind = tonumber(info.mapType)
+        if kind == CONTINENT_TYPE then found = id break end
+        if not kind or kind < CONTINENT_TYPE or not info.parentMapID or info.parentMapID == 0 then break end
+        id = info.parentMapID
+    end
+    continentOf[mapID] = found
+    return found
+end
+
+-- Where a continent's map sits on a bigger map (Azeroth, both continents): minX, maxX, minY, maxY
+-- (0..1 of the bigger map, a bit past it at the edges), or false. Never changes: kept.
+local rectOn = {}
+local function RectOn(continentMap, shown)
+    local k = continentMap .. ":" .. shown
+    if rectOn[k] == nil then
+        rectOn[k] = false
+        if C_Map.GetMapRectOnMap then
+            local ok, x1, x2, y1, y2 = pcall(C_Map.GetMapRectOnMap, continentMap, shown)
+            if ok and not IsSecret(x1) and type(x1) == "number" and type(x2) == "number" and type(y1) == "number"
+                and type(y2) == "number" and x2 > x1 and y2 > y1 then
+                rectOn[k] = { x1, x2, y1, y2 }
+            end
+        end
+    end
+    return rectOn[k]
+end
+
+-- The game's own map: through the world position, on a map of the same continent. On the world
+-- map (Azeroth, both continents): on its continent's map first, then where that continent sits
+-- on the world map.
+local function GamePosition(e, shown)
+    local cont, world = WorldPos(e.m, e.x, e.y)
+    if not cont then return nil end
+    local kind = MapKind(shown)
+    if not kind or kind >= CONTINENT_TYPE then
+        if WorldPos(shown, 0.5, 0.5) ~= cont then return nil end
+        return OnMap(cont, world, shown)
+    end
+    local cm = ContinentMap(e.m)
+    local r = cm and RectOn(cm, shown)
+    if not r then return nil end
+    local cx, cy = OnMap(cont, world, cm)
+    if not cx then return nil end
+    local x, y = r[1] + cx * (r[2] - r[1]), r[3] + cy * (r[4] - r[3])
+    if x >= 0 and x <= 1 and y >= 0 and y <= 1 then return x, y end
+    return nil
+end
+
+-- The world map a continent's map sits on (Azeroth), or false. Never changes: kept.
+local worldOf = {}
+local function WorldMapOf(continentMap)
+    if worldOf[continentMap] == nil then
+        local ok, info = pcall(C_Map.GetMapInfo, continentMap)
+        local parent = ok and info and info.parentMapID
+        local kind = parent and parent ~= 0 and MapKind(parent)
+        worldOf[continentMap] = kind and kind < CONTINENT_TYPE and parent or false
+    end
+    return worldOf[continentMap]
+end
+
+-- A map's rectangle on the world map: world map, minX, maxX, minY, maxY; nil when the game
+-- can't say. Never changes: kept.
+local onWorld = {}
+local function RectOnWorld(mapID)
+    if onWorld[mapID] == nil then
+        onWorld[mapID] = false
+        local kind = MapKind(mapID)
+        if kind and kind < CONTINENT_TYPE then
+            onWorld[mapID] = { mapID, 0, 1, 0, 1 }
+        else
+            local cm = ContinentMap(mapID)
+            local world = cm and WorldMapOf(cm)
+            local rc = world and RectOn(cm, world)
+            if rc and cm == mapID then
+                onWorld[mapID] = { world, rc[1], rc[2], rc[3], rc[4] }
+            elseif rc then
+                local rz = RectOn(mapID, cm)
+                if rz then
+                    local w, h = rc[2] - rc[1], rc[4] - rc[3]
+                    onWorld[mapID] = { world, rc[1] + rz[1] * w, rc[1] + rz[2] * w, rc[3] + rz[3] * h, rc[3] + rz[4] * h }
+                end
+            end
+        end
+    end
+    local r = onWorld[mapID]
+    if r then return r[1], r[2], r[3], r[4], r[5] end
+    return nil
+end
+
+-- MapWise widens the game's map past its own rectangle (zoomed out, its "seamless" view and its
+-- world atlas), without changing the map shown: its canvas reaches the next zones and the other
+-- continent. There, a dot outside the map shown is placed past its edges, on that same canvas,
+-- through the world map (the game's own map rectangles, as MapWise lays out its view). Without
+-- MapWise, the game's map shows nothing past its rectangle: no such dots.
+local REACH = 40 -- (past this many map widths, not drawn)
+local function WidePosition(e, shown)
+    if not MapWiseAPI then return nil end
+    local cont, world = WorldPos(e.m, e.x, e.y)
+    local cm = cont and ContinentMap(e.m)
+    local cx, cy
+    if cm then cx, cy = OnMap(cont, world, cm) end
+    if not cx then return nil end
+    local w1, ax1, ax2, ay1, ay2 = RectOnWorld(cm)
+    local w2, sx1, sx2, sy1, sy2 = RectOnWorld(shown)
+    if not w1 or w1 ~= w2 or sx2 <= sx1 or sy2 <= sy1 then return nil end
+    local ax, ay = ax1 + cx * (ax2 - ax1), ay1 + cy * (ay2 - ay1)
+    local x, y = (ax - sx1) / (sx2 - sx1), (ay - sy1) / (sy2 - sy1)
+    if x > -REACH and x < REACH + 1 and y > -REACH and y < REACH + 1 then return x, y end
+    return nil
+end
+
 -- Where a dot goes on the shown map's canvas (0..1 its own rectangle, past it on OpenMap's
--- stitched view, which shows beyond it); nil when it isn't on this map.
+-- stitched view and MapWise's wider one, which show beyond it); nil when it isn't on this map.
 local function PinPosition(e, shown)
     if e.m == shown then return e.x, e.y end
     if OpenMapStitched() then
@@ -277,7 +408,9 @@ local function PinPosition(e, shown)
             -- (OpenMap couldn't place it on this map: the game's own placement below)
         end
     end
-    return GamePosition(e, shown)
+    local x, y = GamePosition(e, shown)
+    if x then return x, y end
+    return WidePosition(e, shown)
 end
 
 -- Map pins ----------------------------------------------------------------------------------
