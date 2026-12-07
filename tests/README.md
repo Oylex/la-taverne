@@ -40,7 +40,10 @@ until it's understood.
 `sim/schedule.lua` plays scheduled groups (`LaTaverne/Schedule.lua`) the same way, the players
 loading `Schedule.lua` instead of the relay, their saved data kept across logins: a group posted
 while someone is offline, a cancel or a new time they missed, sign-ups while the leader is away,
-a player sending a made-up version, lost messages. Each must end with every player online holding
+a player sending a made-up version, lost messages; weekly groups moving on to their next date
+(and dropped when nobody moves them on), "not this week", a full group filling its backups, the
+co-leader taking sign-ups, leader and co-leader changing it at once, and what each player is told
+of the changes (as they come, or at once after login). Each must end with every player online holding
 the leader's version (confirmed, unless the scenario says otherwise), and logins must stay quiet
 (no answer when nothing is missing, a few when something is). Their names start with `sched:`
 (`--only sched`). Needed for any change to `Schedule.lua`; `--seeds 20` for a change to how

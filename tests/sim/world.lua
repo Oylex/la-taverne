@@ -393,6 +393,11 @@ local function NewNs(c)
         end,
         Mark = function() return "" end,
         HelloChanged = function() end,
+        -- (an allied player's La Taverne heard lately: online, on the alliance channel)
+        HeardFrom = function(_, name)
+            local o = w.clients[ns.NameKey(name)]
+            return o ~= nil and o.online and o.allyReady and not o.faults.allyOutLost or false
+        end,
     })
     ns.UI = Loose()
     return ns

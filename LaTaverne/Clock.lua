@@ -140,9 +140,59 @@ function Clock.Days(count, now)
     local list = {}
     for i = 0, count or 7 do
         local c = date("!*t", (base + i) * 86400 + 12 * 3600) -- noon UTC that day: only its calendar
-        list[#list + 1] = { year = c.year, month = c.month, day = c.day, text = DayLabel(i, c.wday, c.day) }
+        list[#list + 1] = { year = c.year, month = c.month, day = c.day, wday = c.wday, text = DayLabel(i, c.wday, c.day) }
     end
     return list
+end
+
+-- The weekdays, Monday first: { { wday (1 = Sunday), name ("Tuesday"), short ("Tue") }, ... }.
+local SHORT = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" }
+function Clock.Weekdays()
+    local list = {}
+    for _, wday in ipairs({ 2, 3, 4, 5, 6, 7, 1 }) do
+        list[#list + 1] = { wday = wday, name = L[WEEKDAYS[wday]], short = L[SHORT[wday]] }
+    end
+    return list
+end
+
+-- The weekday of server time t on the player's clock (1 = Sunday).
+function Clock.Wday(t) return Clock.Fields(t).wday end
+
+-- The next date on that weekday at h:m on the player's clock, later than a minute from now.
+function Clock.NextWeekday(wday, h, m, now)
+    now = now or GetServerTime()
+    for _, d in ipairs(Clock.Days(7, now)) do
+        if d.wday == wday then
+            local t = Clock.FromFields(d.year, d.month, d.day, h, m)
+            if t > now + 60 then return t end
+        end
+    end
+    return nil
+end
+
+-- "A and B", "A, B and C".
+local function JoinAnd(list)
+    if #list <= 1 then return list[1] or "" end
+    return format(L["%s and %s"], table.concat(list, ", ", 1, #list - 1), list[#list])
+end
+
+-- A weekly group's days, from one week's dates: "Every Tuesday and Thursday at 8:30 PM", or each
+-- day with its time when they differ ("Every Tuesday at 8:30 PM and Saturday at 2:00 PM").
+function Clock.Every(dates)
+    local order = { [2] = 1, [3] = 2, [4] = 3, [5] = 4, [6] = 5, [7] = 6, [1] = 7 }
+    local list = {}
+    for _, t in ipairs(dates) do list[#list + 1] = { t = t, wday = Clock.Wday(t), time = Clock.TimeText(t) } end
+    table.sort(list, function(a, b) return order[a.wday] < order[b.wday] end)
+    local same = true
+    for _, x in ipairs(list) do
+        if x.time ~= list[1].time then same = false end
+    end
+    local parts = {}
+    for _, x in ipairs(list) do
+        parts[#parts + 1] = same and L[WEEKDAYS[x.wday]] or format(L["%s at %s"], L[WEEKDAYS[x.wday]], x.time)
+    end
+    if same and list[1] then return format(L["Every %s at %s"], JoinAnd(parts), list[1].time) end
+    return format(L["Every %s"], JoinAnd(parts))
 end
 
 -- A typed time: "20:30", "20h30", "20.30", "2030", "20", "8:30 pm", "8pm", "8 a.m.".

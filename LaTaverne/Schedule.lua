@@ -1,6 +1,7 @@
 local ADDON, ns = ...
 
--- Scheduled groups: groups posted for later (up to a week ahead), with sign-ups.
+-- Scheduled groups: groups posted for later (up to a week ahead), with sign-ups. A group can
+-- repeat every week, on one or several weekdays.
 --
 -- There's no server: every La Taverne that saw a scheduled group keeps a copy (saved), and the
 -- copies are kept in step peer to peer, so a group stays listed while its leader is offline.
@@ -14,6 +15,12 @@ local ADDON, ns = ...
 --             sender's name), or when two different players say they got it from the leader
 --             directly (fl). Anything else is "last known": shown, marked not confirmed. A newer
 --             version that isn't confirmed never replaces a confirmed one (pend, shown aside).
+--   weekly    d.rep: the first week's dates, as offsets from d.start (0 first). Each date comes back
+--             every week; everyone works the next one out from these, so it goes on while the
+--             leader is offline. The leader's (or co-leader's) addon moves d.start on to the next
+--             week once a date is over; a group nobody moved for 4 weeks is dropped. Players stay
+--             from week to week: a player says "not this week" (out) or "late" for one date, and
+--             the leader can call off one date (off).
 --
 -- Messages (new types: older versions have no handler and drop them):
 --   SCH       a version: { id, rev, h, d, fl }. From the leader on every change; from others in
@@ -22,21 +29,25 @@ local ADDON, ns = ...
 --   SCH_SYNC  "I just logged in", with what I hold: { have = { "id:rev:hash", ... } }. Others
 --             answer only with what's newer or missing, after a random delay, and stay quiet once
 --             two answers for it came. Up to date = no answer at all.
---   SCH_SIGN  a sign-up or a withdrawal, addressed to the leader: { id, to, op, roles, c, l, late }.
---             Kept and sent again (when the leader is heard) until acknowledged.
---   SCH_ACK   the leader's receipt: { id, to, op }.
+--   SCH_SIGN  a sign-up or a withdrawal, addressed to the leader: { id, to, op, roles, c, l, late,
+--             out }. Kept and sent again (when the leader is heard) until acknowledged. The
+--             co-leader takes it when the leader is offline.
+--   SCH_ACK   the receipt: { id, to, op }.
 -- Everything goes to the guild and, when there is one, to the Guild Alliance (allied guilds count
 -- as the guild for groups). Test mode: Comm sends "guild" messages to the test channel instead.
 --
 -- Saved: ns.db.sched[world], world = my guild (with "test:" in test mode, so real and test never
--- mix): { recs = { [id] = rec }, signups = { [character] = { [id] = signup } } }.
+-- mix): { recs = { [id] = rec }, signups = { [character] = { [id] = signup } },
+-- reminded = { [character] = ... }, notes = { [character] = { [id] = what I last saw } } }.
 local Schedule = ns.NewModule("Schedule")
 
-local AHEAD_MAX = 7 * 24 * 3600   -- how far ahead a group can be planned
-Schedule.AHEAD_MAX = AHEAD_MAX
+local WEEK = 7 * 24 * 3600
+local AHEAD_MAX = WEEK            -- how far ahead a group can be planned
 local KEEP_AFTER = 2 * 3600       -- a group is dropped this long after its start time
+local ROLL_STOP = 4 * WEEK        -- a weekly group nobody moved on for this long is dropped
 local MAX_RECS = 300              -- copies kept at most (the oldest starts go first)
 local MAX_ROSTER = 60
+local MAX_DATES = 8               -- dates in a "not this week" or "called off" list
 local NOTE_MAX = 250
 local TITLE_BYTES = 80
 local WITNESSES = 2               -- players who saw it from the leader, to confirm a copy
@@ -44,22 +55,28 @@ local ANSWER_MIN, ANSWER_MAX = 1, 5     -- delay before answering a sync (s)
 local HEARD_FOR = 15              -- answers heard this recently count against answering again (s)
 local LEADER_RECHECK = 180        -- sign-ups not acknowledged: tried again this often while the leader is online
 local REMIND_BEFORE = 600         -- the first reminder, this long before the start (s)
-local START_WINDOW = 1800         -- not started this long after its start: the group is over (s)
+local START_WINDOW = 1800         -- not started this long after its start: the date is over (s)
 local REMIND_EVERY = 20           -- reminders checked this often (s)
 local OVERLAP = 2 * 3600          -- two planned groups closer than this: asked before being in both
 local LEAD_WAIT = 300             -- the leader this late (and not seen offline): a player can take the lead
 local LEAD_STEP = 60              -- then one more minute per accepted player before me on the roster
 local RESYNC_MIN = 60             -- after a chat lockdown: asked again at most this often (s)
+local CATCH_UP = 90               -- after login, changes are gathered this long, then shown at once (s)
 
+Schedule.WEEK = WEEK
 Schedule.AHEAD_MAX = AHEAD_MAX
 Schedule.KEEP_AFTER = KEEP_AFTER
 Schedule.NOTE_MAX = NOTE_MAX
 Schedule.START_WINDOW = START_WINDOW
 Schedule.OVERLAP = OVERLAP
 
+local floor = math.floor
+
 local callbacks = {}
 function Schedule:OnChange(fn) callbacks[#callbacks + 1] = fn end
+local Notice -- (below: what changed for me, told once)
 local function Changed()
+    Notice()
     for _, fn in ipairs(callbacks) do fn() end
 end
 
@@ -143,7 +160,7 @@ end
 
 local function Int(v, lo, hi)
     v = tonumber(v)
-    return v and v == math.floor(v) and v >= lo and v <= hi and v or nil
+    return v and v == floor(v) and v >= lo and v <= hi and v or nil
 end
 
 local ROLE_SET = { TANK = true, HEALER = true, DAMAGER = true }
@@ -162,6 +179,36 @@ local function CleanRoles(list)
     return #out > 0 and out or nil
 end
 
+-- A list of whole numbers in lo..hi: sorted, each once, at most max. nil when empty.
+local function CleanInts(list, lo, hi, max)
+    if type(list) ~= "table" then return nil end
+    local out, seen = {}, {}
+    for _, v in ipairs(list) do
+        v = Int(v, lo, hi)
+        if v and not seen[v] then
+            seen[v] = true
+            out[#out + 1] = v
+        end
+    end
+    table.sort(out)
+    while #out > max do table.remove(out, 1) end -- (the oldest dates go first)
+    return #out > 0 and out or nil
+end
+
+-- A weekly group's first-week offsets: 0 first, each under a week.
+local function CleanRep(list)
+    local rep = CleanInts(list, 0, WEEK - 1, 7)
+    if not rep or rep[1] ~= 0 then return nil end
+    return rep
+end
+
+local function Has(list, v)
+    for _, x in ipairs(list or {}) do
+        if x == v then return true end
+    end
+    return false
+end
+
 -- A version's data from the wire (or made here): known fields only, each checked. nil when it
 -- isn't a scheduled group at all. The hash is taken on what this returns.
 local function CleanData(d)
@@ -171,11 +218,14 @@ local function CleanData(d)
     if not leader or not start then return nil end
     if d.cancelled then
         return { leader = leader, start = start, cancelled = true, title = CleanText(d.title, TITLE_BYTES),
-            dungeon = type(d.dungeon) == "string" and #d.dungeon <= 20 and d.dungeon or nil }
+            dungeon = type(d.dungeon) == "string" and #d.dungeon <= 20 and d.dungeon or nil,
+            rep = CleanRep(d.rep) }
     end
     local out = {
         leader = leader,
         start = start,
+        rep = CleanRep(d.rep),
+        off = CleanInts(d.off, 1, 4e9, MAX_DATES),
         co = Name(d.co),
         dungeon = type(d.dungeon) == "string" and #d.dungeon <= 20 and d.dungeon or nil,
         title = CleanText(d.title, TITLE_BYTES),
@@ -183,12 +233,13 @@ local function CleanData(d)
         note = CleanText(d.note, NOTE_MAX),
         size = Int(d.size, 2, 40),
         timeRev = Int(d.timeRev, 0, 1000) or 0,
-        started = d.started and true or nil,
+        started = Int(d.started, 1, 4e9),
         newbies = d.newbies and true or nil,
         discord = d.discord and true or nil,
         dc = CleanText(d.dc, 40),
     }
     if not out.dungeon then return nil end
+    if not out.rep then out.off = nil end
     if type(d.comp) == "table" then
         out.comp = { TANK = Int(d.comp.TANK, 0, 40) or 0, HEALER = Int(d.comp.HEALER, 0, 40) or 0,
             DAMAGER = Int(d.comp.DAMAGER, 0, 40) or 0 }
@@ -202,7 +253,8 @@ local function CleanData(d)
                 n = n + 1
                 roster[n] = { n = name, s = e.s, r = ROLE_SET[e.r] and e.r or nil, roles = CleanRoles(e.roles),
                     c = type(e.c) == "string" and #e.c <= 16 and e.c or nil, l = Int(e.l, 1, 100),
-                    t = Int(e.t, 0, 1000), late = e.late and true or nil }
+                    t = Int(e.t, 0, 1000), late = Int(e.late, 1, 4e9),
+                    out = CleanInts(e.out, 1, 4e9, MAX_DATES) }
             end
         end
     end
@@ -210,9 +262,77 @@ local function CleanData(d)
     return out
 end
 
+-- Dates ----------------------------------------------------------------------------------------
+
+-- The group's places: its size, or its dungeon's.
+local function Size(d)
+    return d.size or (ns.DungeonSize and ns.DungeonSize(d.dungeon)) or 5
+end
+Schedule.Size = Size
+
+-- The first date of each weekday, at or after now - START_WINDOW (a date counts until it's over).
+local function Upcoming(d, now)
+    local list = {}
+    for _, off in ipairs(d.rep or { 0 }) do
+        local o = d.start + off
+        if d.rep and o + START_WINDOW <= now then
+            o = o + (floor((now - START_WINDOW - o) / WEEK) + 1) * WEEK
+        end
+        list[#list + 1] = o
+    end
+    table.sort(list)
+    return list
+end
+
+-- The date the group is about now: a one-off group's start; a weekly group's next date not over,
+-- not started, not called off. ignoreLive: a date started by a player taking the lead still counts.
+local function NextDate(rec, now, ignoreLive)
+    local d = rec.cur.d
+    if not d.rep then return d.start end
+    now = now or GetServerTime()
+    local best
+    for _, o in ipairs(Upcoming(d, now)) do
+        for _ = 1, 5 do
+            if o == d.started or Has(d.off, o) or (not ignoreLive and o == rec.liveSeen) then
+                o = o + WEEK
+            else
+                break
+            end
+        end
+        if not best or o < best then best = o end
+    end
+    return best
+end
+
+function Schedule:When(rec, now)
+    return rec and rec.cur and NextDate(rec, now) or nil
+end
+
+function Schedule:IsWeekly(rec)
+    return rec and rec.cur and rec.cur.d.rep ~= nil or false
+end
+
+-- A weekly group's dates of one week, the next first (for "every Tuesday and Thursday").
+function Schedule:WeekDates(rec)
+    local d = rec and rec.cur and rec.cur.d
+    if not d then return {} end
+    return Upcoming(d, GetServerTime())
+end
+
+-- Over: a one-off group started, or past its time. A weekly group is never over (its next date
+-- comes), until it's dropped.
+function Schedule:IsOver(rec, now)
+    local d = rec and rec.cur and rec.cur.d
+    if not d then return true end
+    if d.rep then return false end
+    now = now or GetServerTime()
+    return d.started ~= nil or rec.liveSeen ~= nil or now >= d.start + START_WINDOW
+end
+
 -- Versions and trust ---------------------------------------------------------------------------
 
--- rec = { id, cur = version, pend = version or nil, heard = { [rev..hash] = { at, n } } }
+-- rec = { id, cur = version, pend = version or nil, heard = { [rev..hash] = { at, n } },
+--         liveSeen = a date I saw started (a live group listed for it) }
 -- version = { rev, hash, d, conf = true when confirmed, fl = I got it from the leader myself,
 --             wit = { [sender key] = true } (players who said they got it from the leader) }
 
@@ -293,8 +413,9 @@ local function Take(id, rev, hash, d, sender, fl, isSelf)
         return cur.conf ~= was
     end
     if rev == cur.rev then
-        -- Same number, other content: only the leader's settles it.
-        if fromLeader then
+        -- Same number, other content: only the leader's settles it. The leader and the co-leader
+        -- both changed it at once: the higher hash wins everywhere, so every copy ends the same.
+        if fromLeader and (not cur.conf or isSelf or hash > cur.hash) then
             rec.cur, rec.pend = NewVersion(rev, hash, d), nil
             Witness(rec.cur, sender, fl, true)
             return true
@@ -346,6 +467,15 @@ local function Locked()
 end
 local owed = false -- one of my groups changed during a lockdown: sent again once it's over
 
+-- Is this player online? A guildmate: the guild roster says. An allied player: heard from their
+-- La Taverne lately.
+local function Online(name)
+    if not name then return false end
+    local m = ns.Guild:GetMember(name)
+    if m then return m.online and true or false end
+    return ns.Vouch and ns.Vouch:HeardFrom(name) or false
+end
+
 local function Broadcast(msgType, payload)
     ns.Comm:Send(msgType, payload)
     if ns.Alliance:IsActive() then
@@ -363,16 +493,21 @@ local function SendVersion(rec, v)
     Broadcast("SCH", { id = rec.id, rev = v.rev, h = v.hash, d = v.d, fl = (leading or v.fl) and true or nil })
 end
 
--- Leader side: a new version of my group, kept and sent.
-local function Publish(id, d)
+local Settle -- (below: what I made myself isn't told back to me)
+
+-- Leader side: a new version of my group, kept and sent. mine: a change I made myself (not one a
+-- player asked for: those are told to me, like to the co-leader).
+local function Publish(id, d, mine)
     local w = World()
     if not w then return nil end
     d = CleanData(d)
     if not d then return nil end
+    if mine then Notice() end -- (what came before it is told first)
     local rec = w.recs[id]
     local rev = rec and rec.cur and rec.cur.rev + 1 or 1
     local hash = Hash(d)
     Take(id, rev, hash, d, ns.FullName("player"), true, true)
+    if mine then Settle(w, w.recs[id]) end
     SendVersion(w.recs[id])
     if Locked() then owed = true end
     Changed()
@@ -388,7 +523,7 @@ local function Prune()
     local list = {}
     for id, rec in pairs(w.recs) do
         local d = rec.cur and rec.cur.d
-        if not d or now > d.start + KEEP_AFTER then
+        if not d or now > d.start + (d.rep and not d.cancelled and ROLL_STOP or 0) + KEEP_AFTER then
             w.recs[id] = nil
         else
             list[#list + 1] = rec
@@ -414,12 +549,14 @@ local function NewId()
 end
 
 -- Posts a new scheduled group. fields: dungeon, title, zone, note, size, comp, start (server
--- time), co, newbies, discord, dc (Discord channel), me = { r = my role, c = class, l = level }
--- (the leader takes a place, accepted). Returns its id, or nil and why.
+-- time), rep (weekly: the week's dates as offsets from start, 0 first), co, newbies, discord, dc
+-- (Discord channel), me = { r = my role, c = class, l = level } (the leader takes a place,
+-- accepted). Returns its id, or nil and why.
 function Schedule:Create(fields)
     local now = GetServerTime()
     if type(fields) ~= "table" or not tonumber(fields.start) then return nil, "start" end
     if fields.start <= now or fields.start > now + AHEAD_MAX then return nil, "start" end
+    if fields.rep ~= nil and not CleanRep(fields.rep) then return nil, "rep" end
     local d = {}
     for k, v in pairs(fields) do d[k] = v end
     d.me = nil
@@ -429,7 +566,7 @@ function Schedule:Create(fields)
         d.roster[1] = { n = d.leader, s = "accepted", r = me.r, roles = { me.r }, c = me.c, l = me.l, t = 0 }
     end
     local id = NewId()
-    if not Publish(id, d) then return nil, "data" end
+    if not Publish(id, d, true) then return nil, "data" end
     return id
 end
 
@@ -450,23 +587,69 @@ local function MineToChange(id)
     return d, rec
 end
 
+local function Accepted(d)
+    local n = 0
+    for _, e in ipairs(d.roster or {}) do
+        if e.s == "accepted" then n = n + 1 end
+    end
+    return n
+end
+Schedule.Accepted = Accepted
+
+-- The co-leader is one of the accepted players: anything else ends it.
+local function KeepCo(d)
+    if not d.co then return end
+    local k = ns.NameKey(d.co)
+    for _, e in ipairs(d.roster or {}) do
+        if ns.NameKey(e.n) == k and e.s == "accepted" then return end
+    end
+    d.co = nil
+end
+
+local function Joined(list) return table.concat(list or {}, ",") end
+
+local function Split(text)
+    local out = {}
+    for x in (text or ""):gmatch("[^,]+") do out[#out + 1] = tonumber(x) or x end
+    return out
+end
+
+-- Two weekly schedules with the same days and times (whatever week each starts on).
+local function SameWeek(startA, repA, startB, repB)
+    local function Key(start, rep)
+        local list = {}
+        for _, off in ipairs(rep) do list[#list + 1] = (start + off) % WEEK end
+        table.sort(list)
+        return table.concat(list, ",")
+    end
+    return Key(startA, repA) == Key(startB, repB)
+end
+
 -- What the leader sets (Create's fields, me apart): all of them replaced by Update's all.
-local SETTINGS = { "dungeon", "title", "zone", "note", "size", "comp", "newbies", "discord", "dc", "start" }
+local SETTINGS = { "dungeon", "title", "zone", "note", "size", "comp", "newbies", "discord", "dc", "start", "rep" }
 
 -- Changes my group: fields as for Create. Only the fields given change, unless fields.all: then
 -- every setting is the one given (a missing one cleared). me: my new role (and class, level).
--- A new start time or dungeon (activity type) raises timeRev: members confirm again.
+-- co = false: no co-leader. A new day, time or dungeon (activity type) raises timeRev: members
+-- confirm again.
 function Schedule:Update(id, fields)
     local d = MineToChange(id)
     if not d then return false end
-    local oldStart, oldDungeon = d.start, d.dungeon
+    local oldStart, oldDungeon, oldRep = d.start, d.dungeon, Joined(d.rep)
     if fields.all then
         for _, k in ipairs(SETTINGS) do d[k] = fields[k] end
         d.start = fields.start or oldStart
     else
         for k, v in pairs(fields) do d[k] = v end
     end
+    if d.co == false then d.co = nil end
+    if d.rep == false then d.rep = nil end -- (rep = false: once, not every week any more)
     d.all, d.me = nil, nil
+    if d.rep ~= nil and not CleanRep(d.rep) then return false end
+    -- (weekly, the same days and times as before, typed again from another week: not a new time)
+    if d.rep and oldRep ~= "" and SameWeek(oldStart, Split(oldRep), d.start, d.rep) then
+        d.start, d.rep = oldStart, Split(oldRep)
+    end
     local me = fields.me
     if type(me) == "table" and ROLE_SET[me.r] then
         local myKey = MyKey()
@@ -477,11 +660,16 @@ function Schedule:Update(id, fields)
             end
         end
     end
-    if d.start ~= oldStart then
+    KeepCo(d)
+    local retimed = d.start ~= oldStart or Joined(d.rep) ~= oldRep
+    if retimed then
         local now = GetServerTime()
         if d.start <= now or d.start > now + AHEAD_MAX then return false end
+        -- (a new time: the old dates' marks mean nothing any more)
+        d.off, d.started = nil, nil
+        for _, e in ipairs(d.roster) do e.late, e.out = nil, nil end
     end
-    if d.start ~= oldStart or d.dungeon ~= oldDungeon then
+    if retimed or d.dungeon ~= oldDungeon then
         d.timeRev = (d.timeRev or 0) + 1
         -- (the leader keeps up with their own new time)
         local myKey = MyKey()
@@ -489,44 +677,126 @@ function Schedule:Update(id, fields)
             if ns.NameKey(e.n) == myKey then e.t = d.timeRev end
         end
     end
-    return Publish(id, d) ~= nil
+    return Publish(id, d, true) ~= nil
 end
 
 function Schedule:Cancel(id)
     local d = MineToChange(id)
     if not d then return false end
-    return Publish(id, { leader = d.leader, start = d.start, cancelled = true, title = d.title, dungeon = d.dungeon }) ~= nil
+    return Publish(id, { leader = d.leader, start = d.start, cancelled = true, title = d.title, dungeon = d.dungeon,
+        rep = d.rep }, true) ~= nil
 end
 
--- Started: it's a normal group now (Groups.lua, its plan field), so the copies leave the planned list.
-function Schedule:MarkStarted(id)
+-- Started: it's a normal group now (Groups.lua, its plan field), so the copies leave the planned
+-- list (a weekly group: until its next date). date: the date started (default: the next one).
+function Schedule:MarkStarted(id, date)
+    local d, rec = MineToChange(id)
+    if not d then return false end
+    date = date or NextDate(rec, nil, true)
+    if d.started == date then return false end
+    d.started = date
+    return Publish(id, d, true) ~= nil
+end
+
+-- A weekly group: call off one date (on), or bring it back.
+function Schedule:SetDateOff(id, date, on)
     local d = MineToChange(id)
-    if not d or d.started then return false end
-    d.started = true
-    return Publish(id, d) ~= nil
+    if not d or not d.rep or not tonumber(date) then return false end
+    local list = {}
+    for _, x in ipairs(d.off or {}) do
+        if x ~= date then list[#list + 1] = x end
+    end
+    if on then list[#list + 1] = date end
+    d.off = list
+    return Publish(id, d, true) ~= nil
 end
 
 -- Accept, set as backup or decline someone who signed up; role: the one I give them (accepted).
+-- A group full already: accepted goes to the backups. Returns the status given, or false.
 function Schedule:Decide(id, name, status, role)
     local d = MineToChange(id)
     if not d or not STATUS_SET[status] then return false end
     local key = ns.NameKey(name)
     for _, e in ipairs(d.roster) do
         if ns.NameKey(e.n) == key then
+            if status == "accepted" and e.s ~= "accepted" and Accepted(d) >= Size(d) then status = "backup" end
             e.s = status
             e.r = role or e.r
-            return Publish(id, d) ~= nil
+            KeepCo(d)
+            return Publish(id, d, true) ~= nil and status
         end
     end
     return false
 end
 
+-- A weekly group, once a date is over: d.start moves on to the next week (the old dates' marks
+-- dropped). Only the leader's or co-leader's addon does it; it also tells everyone they're around.
+local function MoveOn(id)
+    local d, rec = MineToChange(id)
+    if not d or not d.rep then return end
+    local now = GetServerTime()
+    if d.start + START_WINDOW > now then return end
+    local dates = Upcoming(d, now)
+    local start = dates[1]
+    if start == d.start then return end
+    d.start = start
+    d.rep = {}
+    for i, o in ipairs(dates) do d.rep[i] = o - start end
+    local function Recent(list)
+        local out = {}
+        for _, x in ipairs(list or {}) do
+            if x >= start then out[#out + 1] = x end
+        end
+        return #out > 0 and out or nil
+    end
+    d.off = Recent(d.off)
+    if d.started and d.started < start then d.started = nil end
+    for _, e in ipairs(d.roster) do
+        if e.late and e.late < start then e.late = nil end
+        e.out = Recent(e.out)
+    end
+    Publish(rec.id, d, true)
+end
+
+-- My weekly groups: moved on. A date started by someone taking the lead: marked started.
+local function LeaderChores()
+    local w = World()
+    if not w then return end
+    local me = ns.FullName("player")
+    local ids = {}
+    for id, rec in pairs(w.recs) do
+        if rec.cur and not rec.cur.d.cancelled and Leads(rec.cur.d, me) then ids[#ids + 1] = id end
+    end
+    for _, id in ipairs(ids) do
+        MoveOn(id)
+        local rec = w.recs[id]
+        local d = rec and rec.cur and rec.cur.d
+        if d and rec.liveSeen and d.started ~= rec.liveSeen and rec.liveSeen + START_WINDOW > GetServerTime() then
+            Schedule:MarkStarted(id, rec.liveSeen)
+        end
+    end
+end
+
+-- A live group was listed for this planned group (Groups.lua, its plan field): that date has
+-- started, whoever started it.
+function Schedule:NoteLive(id)
+    local rec = self:Get(id)
+    if not rec or not rec.cur or rec.cur.d.cancelled then return end
+    local now = GetServerTime()
+    if rec.liveSeen and rec.liveSeen + START_WINDOW > now then return end
+    local date = NextDate(rec, now, true)
+    if rec.liveSeen == date then return end
+    rec.liveSeen = date
+    Changed()
+end
+
 -- Member API -------------------------------------------------------------------------------------
 
--- signup = { leader, op = "join" | "leave", roles, c, l, sent (time), acked }
+-- signup = { leader, op = "join" | "leave", roles, c, l, late (a date), out (dates), sent, acked }
 local function SendSign(id, s)
     s.sent = GetServerTime()
-    Broadcast("SCH_SIGN", { id = id, to = s.leader, op = s.op, roles = s.roles, c = s.c, l = s.l, late = s.late })
+    Broadcast("SCH_SIGN", { id = id, to = s.leader, op = s.op, roles = s.roles, c = s.c, l = s.l, late = s.late,
+        out = s.out })
 end
 
 function Schedule:SignUp(id, roles, class, level)
@@ -536,7 +806,10 @@ function Schedule:SignUp(id, roles, class, level)
     roles = CleanRoles(roles)
     if not v or v.d.cancelled or not roles then return false end
     local mine = MySignups()
-    mine[id] = { leader = v.d.leader, op = "join", roles = roles, c = class, l = level }
+    local was = mine[id]
+    local keep = was and was.op == "join"
+    mine[id] = { leader = v.d.leader, op = "join", roles = roles, c = class, l = level,
+        late = keep and was.late or nil, out = keep and was.out or nil }
     SendSign(id, mine[id])
     Changed()
     return true
@@ -552,12 +825,33 @@ function Schedule:Withdraw(id)
     return true
 end
 
--- "I'll be late" (or not any more): the leader sees it on the roster. Goes like a sign-up.
+-- "I'll be late" (or not any more) for the next date: the leader sees it on the roster. Goes
+-- like a sign-up.
 function Schedule:SetLate(id, on)
     local mine = MySignups()
     local s = mine and mine[id]
-    if not s or s.op ~= "join" then return false end
-    s.late, s.acked = on and true or nil, nil
+    local rec = self:Get(id)
+    if not s or s.op ~= "join" or not rec or not rec.cur then return false end
+    s.late, s.acked = on and NextDate(rec) or nil, nil
+    SendSign(id, s)
+    Changed()
+    return true
+end
+
+-- A weekly group: "not this week" for one date (on), or coming after all.
+function Schedule:SetOut(id, date, on)
+    local mine = MySignups()
+    local s = mine and mine[id]
+    if not s or s.op ~= "join" or not tonumber(date) then return false end
+    local now = GetServerTime()
+    local list = {}
+    for _, x in ipairs(s.out or {}) do
+        if x ~= date and x + START_WINDOW > now then list[#list + 1] = x end
+    end
+    if on then list[#list + 1] = date end
+    table.sort(list)
+    s.out, s.acked = #list > 0 and list or nil, nil
+    if s.late == date and on then s.late = nil end
     SendSign(id, s)
     Changed()
     return true
@@ -569,28 +863,56 @@ function Schedule:MySignup(id)
     return mine and mine[id]
 end
 
--- Sign-ups not acknowledged yet, sent again (the leader was just heard, or a periodic check while
--- the roster says they're online).
-local function ResendTo(leaderKey)
+-- Am I out ("not this week") for this date? (What I said, even before the leader has it.)
+function Schedule:IsOut(rec, date)
+    local s = rec and self:MySignup(rec.id)
+    return s ~= nil and s.op == "join" and Has(s.out, date)
+end
+
+-- Late for this date?
+function Schedule:IsLate(rec, date)
+    local s = rec and self:MySignup(rec.id)
+    return s ~= nil and s.op == "join" and s.late == date
+end
+
+-- Who takes my sign-ups for this group: its leader, or the co-leader while the leader is away.
+local function Takers(id, s)
+    local rec = World() and World().recs[id]
+    local d = rec and rec.cur and rec.cur.d
+    local keys = { [ns.NameKey(s.leader)] = true }
+    if d and d.co then keys[ns.NameKey(d.co)] = true end
+    return keys
+end
+
+-- Sign-ups not acknowledged yet, sent again (the leader or co-leader was just heard).
+local function ResendTo(key)
     local mine = MySignups()
     if not mine then return end
     for id, s in pairs(mine) do
-        if not s.acked and (not leaderKey or ns.NameKey(s.leader) == leaderKey) then SendSign(id, s) end
+        if not s.acked and (not key or Takers(id, s)[key]) then SendSign(id, s) end
     end
 end
 
 -- Lists ----------------------------------------------------------------------------------------------
 
--- Every scheduled group I know, not expired: { rec, ... } sorted by start time. Cancelled and
+-- Every scheduled group I know, not expired: { rec, ... } sorted by the next date. Cancelled and
 -- started ones included (the UI says so).
 function Schedule:List()
     local w = World()
     local out = {}
     if not w then return out end
+    local now = GetServerTime()
+    local at = {}
     for _, rec in pairs(w.recs) do
-        if rec.cur then out[#out + 1] = rec end
+        if rec.cur then
+            out[#out + 1] = rec
+            at[rec] = NextDate(rec, now)
+        end
     end
-    table.sort(out, function(a, b) return a.cur.d.start < b.cur.d.start end)
+    table.sort(out, function(a, b)
+        if at[a] ~= at[b] then return at[a] < at[b] end
+        return a.id < b.id
+    end)
     return out
 end
 
@@ -637,6 +959,24 @@ function Schedule:MyState(rec)
     return StateOf(rec, self:MySignup(rec.id))
 end
 
+-- The roster as the next date sees it: players accepted and not out that day ("going"), and the
+-- counts of backups and sign-ups waiting.
+function Schedule:Counts(rec, date)
+    local d = rec.cur.d
+    date = date or NextDate(rec)
+    local c = { going = 0, out = 0, backup = 0, waiting = 0, size = Size(d) }
+    for _, e in ipairs(d.roster or {}) do
+        if e.s == "accepted" then
+            if Has(e.out, date) then c.out = c.out + 1 else c.going = c.going + 1 end
+        elseif e.s == "backup" then
+            c.backup = c.backup + 1
+        elseif e.s == "waiting" then
+            c.waiting = c.waiting + 1
+        end
+    end
+    return c
+end
+
 -- My other characters ---------------------------------------------------------------------------
 
 -- The characters of this account that ran La Taverne (ns.db.chars), as { [name key] = name }.
@@ -675,48 +1015,74 @@ end
 
 local IN_IT = { leader = true, accepted = true, backup = true, waiting = true, retime = true, sending = true }
 
--- A planned group I'm in (or one of my characters is: its name second) starting less than
--- OVERLAP from this time, not counting exceptId. nil when there's none.
-function Schedule:Overlap(start, exceptId)
+-- How far apart two dates are; weekly: the closest they come in any week.
+local function Apart(a, b, weekly)
+    local x = math.abs(a - b)
+    if weekly then
+        x = x % WEEK
+        x = math.min(x, WEEK - x)
+    end
+    return x
+end
+
+-- A planned group I'm in (or one of my characters is: its name second) closer than OVERLAP to
+-- this start, not counting exceptId. rep: the new group's weekly offsets (it repeats every
+-- week). nil when there's none.
+function Schedule:Overlap(start, exceptId, rep)
     local w = World()
     if not w or not tonumber(start) then return nil end
     local chars = MyCharacters()
     local signups = w.signups[MyKey()] or {}
+    local mine = {}
+    for _, off in ipairs(rep or { 0 }) do mine[#mine + 1] = start + off end
     for _, rec in ipairs(self:List()) do
         local d = rec.cur.d
-        if rec.id ~= exceptId and not d.cancelled and not d.started and math.abs(d.start - start) < OVERLAP
-            and GetServerTime() < d.start + START_WINDOW then
-            if IN_IT[StateOf(rec, signups[rec.id])] then return rec, nil end
-            local alt = AltIn(w, rec, chars)
-            if alt then return rec, alt end
+        if rec.id ~= exceptId and not d.cancelled and not self:IsOver(rec) then
+            local weekly = rep ~= nil or d.rep ~= nil
+            local theirs = d.rep and Upcoming(d, GetServerTime()) or { d.start }
+            local near = false
+            for _, a in ipairs(mine) do
+                for _, b in ipairs(theirs) do
+                    if Apart(a, b, weekly) < OVERLAP then near = true end
+                end
+            end
+            if near then
+                if IN_IT[StateOf(rec, signups[rec.id])] then return rec, nil end
+                local alt = AltIn(w, rec, chars)
+                if alt then return rec, alt end
+            end
         end
     end
     return nil
 end
 
--- When I may take the lead of a group its leader hasn't started (I'm accepted in it): LEAD_WAIT
--- after the start (at the start when the leader and co-leader are seen offline), plus LEAD_STEP
--- per accepted player before me on the roster who isn't seen offline, so two players rarely
--- start it at once. offline(name): true when that player is known to be offline. nil: not me.
+-- When I may take the lead of a group its leader hasn't started (I'm accepted in it, and coming
+-- that date): LEAD_WAIT after the start (at the start when the leader and co-leader are seen
+-- offline), plus LEAD_STEP per accepted player before me on the roster who isn't seen offline (nor
+-- out that date), so two players rarely start it at once. offline(name): true when that player is
+-- known to be offline. nil: not me.
 function Schedule:TakeLeadAt(rec, offline)
     local d = rec and rec.cur and rec.cur.d
     if not d then return nil end
+    local date = NextDate(rec)
     local gone = offline(d.leader) and (not d.co or offline(d.co))
-    local at = d.start + (gone and 0 or LEAD_WAIT)
+    local at = date + (gone and 0 or LEAD_WAIT)
     local me, rank = MyKey(), 0
     for _, e in ipairs(d.roster or {}) do
         local k = ns.NameKey(e.n)
-        if k == me then return e.s == "accepted" and at + rank * LEAD_STEP or nil end
-        if e.s == "accepted" and not Leads(d, e.n) and not offline(e.n) then rank = rank + 1 end
+        if k == me then
+            return e.s == "accepted" and not Has(e.out, date) and not self:IsOut(rec, date) and at + rank * LEAD_STEP or nil
+        end
+        if e.s == "accepted" and not Leads(d, e.n) and not offline(e.n) and not Has(e.out, date) then rank = rank + 1 end
     end
     return nil
 end
 
 -- Reminders --------------------------------------------------------------------------------------
--- 10 min before the start ("soon") and at the start ("start", until START_WINDOW after it), once
--- each per start time (a new time reminds again), for the leader and the players signed up.
--- fn(rec, stage, state, real, alt): real = a real guild's group seen while in test mode; state
--- "alt": I'm not in it, another of my characters is (alt: its name).
+-- 10 min before the date ("soon") and at it ("start", until START_WINDOW after it), once each per
+-- date (a new time reminds again), for the leader and the players signed up (not out that date).
+-- fn(rec, stage, state, real, alt, date): real = a real guild's group seen while in test mode;
+-- state "alt": I'm not in it, another of my characters is (alt: its name).
 
 local reminderFns = {}
 function Schedule:OnReminder(fn) reminderFns[#reminderFns + 1] = fn end
@@ -734,14 +1100,17 @@ local function RemindIn(w, real)
     local chars = MyCharacters()
     for id, rec in pairs(w.recs) do
         local d = rec.cur and rec.cur.d
-        if d and not d.cancelled and not d.started then
+        if d and not d.cancelled and not Schedule:IsOver(rec, now) then
+            local date = NextDate(rec, now)
             local stage
-            if now >= d.start and now < d.start + START_WINDOW then
+            if now >= date and now < date + START_WINDOW then
                 stage = "start"
-            elseif now >= d.start - REMIND_BEFORE and now < d.start then
+            elseif now >= date - REMIND_BEFORE and now < date then
                 stage = "soon"
             end
-            local state = stage and StateOf(rec, signups[id])
+            local s = signups[id]
+            local state = stage and StateOf(rec, s)
+            if state and state ~= "leader" and s and s.op == "join" and Has(s.out, date) then state = nil end
             local alt
             if stage and not state then
                 alt = AltIn(w, rec, chars)
@@ -750,10 +1119,10 @@ local function RemindIn(w, real)
             if state and REMINDED[state] then
                 local e = done[id] or {}
                 done[id] = e
-                if e[stage] ~= d.start then
-                    e[stage] = d.start
-                    if stage == "start" then e.soon = d.start end
-                    for _, fn in ipairs(reminderFns) do fn(rec, stage, state, real, alt) end
+                if e[stage] ~= date then
+                    e[stage] = date
+                    if stage == "start" then e.soon = date end
+                    for _, fn in ipairs(reminderFns) do fn(rec, stage, state, real, alt, date) end
                 end
             end
         end
@@ -772,22 +1141,169 @@ function Schedule:CheckReminders()
     end
 end
 
--- A group as the group list reads one (Groups.lua listing fields): accepted players are its
--- members. Read only: made again each time.
+-- A group as the group list reads one (Groups.lua listing fields): the players accepted and not
+-- out on its next date are its members. Read only: made again each time.
 function Schedule:AsListing(rec)
     local d = rec.cur.d
+    local date = NextDate(rec)
     local members = {}
     for _, e in ipairs(d.roster or {}) do
-        if e.s == "accepted" then
+        if e.s == "accepted" and not Has(e.out, date) then
             local key = ns.NameKey(e.n)
             members[key] = { key = key, name = e.n, class = e.c, role = e.r, level = e.l }
         end
     end
-    local tag = ns.Groups and ns.Groups.TagFor(d.leader) -- (an allied guild's leader: their guild's tag)
+    local tag = ns.Groups and ns.Groups.TagFor(d.leader) -- (an allied leader: their guild's tag)
     return { id = rec.id, scheduled = rec, dungeon = d.dungeon, leader = d.leader, tag = tag, shared = tag and true or nil,
-        size = d.size or ns.DungeonSize(d.dungeon), composition = d.comp, members = members, pending = {},
+        size = Size(d), composition = d.comp, members = members, pending = {},
         title = d.title, zone = d.zone, note = d.note, newbies = d.newbies, discord = d.discord,
-        discordChannel = d.dc, start = d.start, cancelled = d.cancelled }
+        discordChannel = d.dc, start = date, weekly = d.rep ~= nil, cancelled = d.cancelled }
+end
+
+-- What changed for me -----------------------------------------------------------------------------
+-- What I last saw of each group (saved, per character) against what it is now: a player signed
+-- up or left my group, the leader accepted me, a new time, a cancel... Each change is told once.
+-- After login (CATCH_UP), what changed while I was offline is gathered and told at once;
+-- later, each as it comes. What I did myself isn't told back.
+-- fn(list, offline): list = { { id, kind, name, roles, role, date, title }, ... }
+--   kinds, for a leader or co-leader: "signup" (name, roles), "withdrew" (name), "out" (name,
+--   date), "late" (name, date), "confirmed" (name: still coming after a new time).
+--   For a player in it: "accepted" (role), "backup", "declined", "role" (role), "retime" (date),
+--   "cancelled", "dateoff" (date), "co" (I'm the co-leader now).
+
+local noticeFns = {}
+function Schedule:OnNotice(fn) noticeFns[#noticeFns + 1] = fn end
+
+local live = false   -- after the login's catch-up: told at once
+local held = {}      -- during it: gathered
+
+local function Snap(rec)
+    local d = rec.cur.d
+    local me = MyKey()
+    local s = { tr = d.timeRev or 0, cx = d.cancelled or nil, off = Joined(d.off) }
+    if not d.cancelled and Leads(d, me) then
+        s.lead = true
+        s.co = (d.co and ns.NameKey(d.co) == me) or nil
+        s.roster = {}
+        for _, e in ipairs(d.roster or {}) do
+            local k = ns.NameKey(e.n)
+            if k ~= me then
+                s.roster[k] = { n = e.n, s = e.s, roles = Joined(e.roles), late = e.late, out = Joined(e.out), t = e.t or 0 }
+            end
+        end
+    else
+        for _, e in ipairs(d.roster or {}) do
+            if ns.NameKey(e.n) == me then s.st, s.r = e.s, e.r end
+        end
+    end
+    return s
+end
+
+local WAS_IN = { accepted = true, backup = true, waiting = true }
+
+local function Diff(rec, old, new, out)
+    local d = rec.cur.d
+    local function Add(kind, extra)
+        local e = { id = rec.id, kind = kind, title = d.title, dungeon = d.dungeon }
+        for k, v in pairs(extra or {}) do e[k] = v end
+        out[#out + 1] = e
+    end
+    local wasIn = old.lead or WAS_IN[old.st]
+    if new.cx then
+        if not old.cx and wasIn then Add("cancelled") end
+        return
+    end
+    if new.co and not old.co then Add("co") end
+    if new.tr > old.tr and (new.lead or WAS_IN[new.st]) then Add("retime", { date = NextDate(rec) }) end
+    if new.off ~= old.off and (new.lead or WAS_IN[new.st]) then
+        local before = {}
+        for _, x in ipairs(Split(old.off)) do before[x] = true end
+        for _, x in ipairs(Split(new.off)) do
+            if not before[x] then Add("dateoff", { date = x }) end
+        end
+    end
+    if new.lead and old.lead then
+        for k, e in pairs(new.roster) do
+            local o = old.roster[k]
+            if not o then
+                if e.s == "waiting" then Add("signup", { name = e.n, roles = Split(e.roles) }) end
+            elseif e.s ~= "declined" then
+                if e.out ~= o.out then
+                    local before = {}
+                    for _, x in ipairs(Split(o.out)) do before[x] = true end
+                    for _, x in ipairs(Split(e.out)) do
+                        if not before[x] then Add("out", { name = e.n, date = x }) end
+                    end
+                end
+                if e.late and e.late ~= o.late then Add("late", { name = e.n, date = e.late }) end
+                if e.t > o.t and e.t >= new.tr and o.t < old.tr then Add("confirmed", { name = e.n }) end
+            end
+        end
+        for k, o in pairs(old.roster) do
+            if not new.roster[k] and o.s ~= "declined" then Add("withdrew", { name = o.n, accepted = o.s == "accepted" }) end
+        end
+    elseif not new.lead then
+        if new.st ~= old.st then
+            if new.st == "accepted" then
+                Add("accepted", { role = new.r })
+            elseif new.st == "backup" then
+                Add("backup")
+            elseif new.st == "declined" then
+                Add("declined")
+            end
+        elseif new.st == "accepted" and new.r ~= old.r and new.r then
+            Add("role", { role = new.r })
+        end
+    end
+end
+
+local function Fire(list, offline)
+    if #list == 0 then return end
+    for _, fn in ipairs(noticeFns) do fn(list, offline) end
+end
+
+-- Compares every group with what I last saw, keeps what I see now, and tells the changes.
+function Notice()
+    local w = World()
+    if not w then return end
+    local me = MyKey()
+    w.notes = w.notes or {}
+    local notes = w.notes[me] or {}
+    w.notes[me] = notes
+    local list = {}
+    for id, rec in pairs(w.recs) do
+        if rec.cur then
+            local new = Snap(rec)
+            local old = notes[id]
+            if old then Diff(rec, old, new, list) end
+            notes[id] = new
+        end
+    end
+    for id in pairs(notes) do
+        if not w.recs[id] then notes[id] = nil end
+    end
+    if live then
+        Fire(list, false)
+    else
+        -- (gathered: the same change twice, the last one kept)
+        for _, e in ipairs(list) do
+            local key = e.id .. ":" .. e.kind .. ":" .. (e.name or "") .. ":" .. tostring(e.date or "")
+            for i = #held, 1, -1 do
+                local h = held[i]
+                if h.id .. ":" .. h.kind .. ":" .. (h.name or "") .. ":" .. tostring(h.date or "") == key then table.remove(held, i) end
+            end
+            held[#held + 1] = e
+        end
+    end
+end
+
+-- What I just did to my group isn't told back to me.
+function Settle(w, rec)
+    if not rec or not rec.cur then return end
+    local me = MyKey()
+    w.notes = w.notes or {}
+    w.notes[me] = w.notes[me] or {}
+    w.notes[me][rec.id] = Snap(rec)
 end
 
 -- Handlers ---------------------------------------------------------------------------------------
@@ -841,38 +1357,45 @@ local function OnSync(sender, p, isSelf)
 end
 
 local function OnSign(sender, p, isSelf)
-    if isSelf or type(p) ~= "table" or type(p.id) ~= "string" or not ns.IsMe(p.to) then return end
+    if isSelf or type(p) ~= "table" or type(p.id) ~= "string" or not Name(p.to) then return end
     local d = MineToChange(p.id)
-    if not d then return end
+    if not d or ns.NameKey(p.to) ~= ns.NameKey(d.leader) then return end
+    -- (to the leader: the co-leader takes it while the leader is away)
+    if not ns.IsMe(p.to) and Online(d.leader) then return end
     local key = ns.NameKey(sender)
     local entry, index
     for i, e in ipairs(d.roster) do
         if ns.NameKey(e.n) == key then entry, index = e, i end
     end
+    local now = GetServerTime()
     local changed = false
     if p.op == "join" then
         local roles = CleanRoles(p.roles)
+        local late = Int(p.late, 1, 4e9)
+        if late and late + START_WINDOW <= now then late = nil end
+        local out = CleanInts(p.out, now - START_WINDOW, 4e9, MAX_DATES)
+        if not d.rep then out = nil end
         if roles then
             if not entry then
                 if #d.roster < MAX_ROSTER then
                     d.roster[#d.roster + 1] = { n = sender, s = "waiting", roles = roles,
                         c = type(p.c) == "string" and p.c or nil, l = Int(p.l, 1, 100), t = d.timeRev,
-                        late = p.late and true or nil }
+                        late = late, out = out }
                     changed = true
                 end
             elseif entry.s == "declined" then
                 -- (declined stays declined: signing up again doesn't undo it)
             else
-                local same = table.concat(entry.roles or {}, ",") == table.concat(roles, ",")
-                local late = p.late and true or nil
-                if not same or entry.t ~= d.timeRev or entry.late ~= late then
-                    entry.roles, entry.t, entry.late = roles, d.timeRev, late
+                if Joined(entry.roles) ~= Joined(roles) or entry.t ~= d.timeRev or entry.late ~= late
+                    or Joined(entry.out) ~= Joined(out) then
+                    entry.roles, entry.t, entry.late, entry.out = roles, d.timeRev, late, out
                     changed = true
                 end
             end
         end
     elseif p.op == "leave" and entry then
         table.remove(d.roster, index)
+        KeepCo(d)
         changed = true
     end
     if changed then Publish(p.id, d) end
@@ -883,7 +1406,7 @@ local function OnAck(sender, p, isSelf)
     if isSelf or type(p) ~= "table" or type(p.id) ~= "string" or not ns.IsMe(p.to) then return end
     local mine = MySignups()
     local s = mine and mine[p.id]
-    if not s or ns.NameKey(s.leader) ~= ns.NameKey(sender) or s.op ~= p.op then return end
+    if not s or not Takers(p.id, s)[ns.NameKey(sender)] or s.op ~= p.op then return end
     if s.op == "leave" then mine[p.id] = nil else s.acked = true end
     Changed()
 end
@@ -911,6 +1434,7 @@ function Schedule:Sync(again)
         if v and Leads(v.d, ns.FullName("player")) and not v.d.cancelled then SendVersion(rec, v) end
     end
     ResendTo(nil)
+    LeaderChores()
 end
 
 -- After a chat lockdown: what was sent meanwhile may be lost. I ask again (only what's newer
@@ -960,18 +1484,44 @@ function Schedule:OnLogin()
     ns.Comm:OnReady(function(role)
         if role == "sandbox" or role == "ally" then SyncSoon(3) end
     end)
+    -- What changed while I was offline: told once the first answers are in.
+    C_Timer.After(CATCH_UP, function()
+        Notice()
+        live = true
+        local list = held
+        held = {}
+        Fire(list, true)
+    end)
+    -- A live group listed for a planned one: that date started (Groups.lua's plan field).
+    if ns.Groups and ns.Groups.OnChange then
+        ns.Groups:OnChange(function()
+            local mine = ns.Groups:GetMine()
+            if mine and mine.plan then Schedule:NoteLive(mine.plan) end
+            for _, l in ipairs(ns.Groups:GetListings()) do
+                if l.plan then Schedule:NoteLive(l.plan) end
+            end
+        end)
+    end
     C_Timer.NewTicker(300, function() Prune() end)
     C_Timer.After(15, function() Schedule:CheckReminders() end)
     C_Timer.NewTicker(REMIND_EVERY, function()
         Schedule:CheckReminders()
         Schedule:CheckLockdown()
+        LeaderChores()
     end)
+    -- Sign-ups not acknowledged: sent again while the leader (or the co-leader) is online.
     C_Timer.NewTicker(LEADER_RECHECK, function()
         local mine = MySignups()
         if not mine then return end
-        for _, s in pairs(mine) do
-            local m = not s.acked and ns.Guild:GetMember(s.leader)
-            if m and m.online then ResendTo(ns.NameKey(s.leader)) end
+        for id, s in pairs(mine) do
+            if not s.acked then
+                for key in pairs(Takers(id, s)) do
+                    if Online(key) then
+                        SendSign(id, s)
+                        break
+                    end
+                end
+            end
         end
     end)
 end
@@ -979,7 +1529,7 @@ end
 -- For the Debug page: copies held (not confirmed, cancelled, mine) and my sign-ups the leader's
 -- addon hasn't acknowledged.
 function Schedule:Stats()
-    local st = { held = 0, unconfirmed = 0, cancelled = 0, mine = 0, unacked = 0 }
+    local st = { held = 0, unconfirmed = 0, cancelled = 0, mine = 0, unacked = 0, weekly = 0 }
     local w = World()
     if not w then return st end
     local me = ns.FullName("player")
@@ -988,6 +1538,7 @@ function Schedule:Stats()
             st.held = st.held + 1
             if not rec.cur.conf or rec.pend then st.unconfirmed = st.unconfirmed + 1 end
             if rec.cur.d.cancelled then st.cancelled = st.cancelled + 1 end
+            if rec.cur.d.rep then st.weekly = st.weekly + 1 end
             if Leads(rec.cur.d, me) then st.mine = st.mine + 1 end
         end
     end
@@ -999,3 +1550,4 @@ end
 
 -- For the simulator.
 Schedule._Take = Take
+Schedule._Notice = function() Notice() end

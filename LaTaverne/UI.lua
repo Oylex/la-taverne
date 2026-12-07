@@ -124,24 +124,44 @@ local function FlagLines(l)
     return lines
 end
 
+-- Planned groups' helpers (Schedule.lua), in one table: the file is at Lua's limit of 200 locals.
+local Planned = {}
+
 -- A planned group (Schedule.lua): when it starts, in the player's clock, and how sure that is.
-local function PlannedWhen(l)
+function Planned.PlannedWhen(l)
     if l.cancelled then return "|cffff4040" .. L["Cancelled"] .. "|r" end
     local mark = ns.Schedule:Mark(l.scheduled)
     return "|cff9fdfff" .. ns.Clock.When(l.start) .. "|r |cff808080(" .. ns.Clock.Until(l.start) .. ")|r"
+        .. (l.weekly and ("  |cffb0b0b0" .. L["every week"] .. "|r") or "")
         .. (mark == "unconfirmed" and ("  |cff808080" .. L["not confirmed"] .. "|r") or "")
         .. (mark == "changed" and ("  |cffff9900" .. L["may have changed"] .. "|r") or "")
 end
 
--- Its tooltip lines: when, who signed up, and what the marks mean.
-local function PlannedLines(l)
+-- A weekly group's days: "Every Tuesday and Thursday at 8:30 PM".
+function Planned.PlannedEvery(rec)
+    return ns.Clock.Every(ns.Schedule:WeekDates(rec))
+end
+
+-- How many are coming on its next date, as everyone sees it (names are for the leader):
+-- "Going: 4/5 · Backups: 2 · Waiting: 1".
+function Planned.PlannedCounts(rec, date)
+    local c = ns.Schedule:Counts(rec, date)
+    local parts = { format(L["Going: %d/%d"], c.going, c.size) }
+    if c.backup > 0 then parts[#parts + 1] = format(L["Backups: %d"], c.backup) end
+    if c.waiting > 0 then parts[#parts + 1] = format(L["Waiting: %d"], c.waiting) end
+    if c.out > 0 then parts[#parts + 1] = format(L["Not this week: %d"], c.out) end
+    return table.concat(parts, "  \194\183  ")
+end
+
+-- Its tooltip lines: when, how many signed up, and what the marks mean.
+function Planned.PlannedLines(l)
     local lines = { "|cffffd100" .. L["Starts"] .. ":|r " .. ns.Clock.When(l.start) .. " |cff808080("
         .. ns.Clock.Name() .. ")|r" }
-    local count = { accepted = 0, backup = 0, waiting = 0 }
-    for _, e in ipairs(l.scheduled.cur.d.roster or {}) do
-        if count[e.s] then count[e.s] = count[e.s] + 1 end
+    if l.weekly then lines[#lines + 1] = "|cff9fdfff" .. Planned.PlannedEvery(l.scheduled) .. "|r" end
+    lines[#lines + 1] = Planned.PlannedCounts(l.scheduled, l.start)
+    if l.weekly and ns.Schedule:IsOut(l.scheduled, l.start) then
+        lines[#lines + 1] = "|cffff9900" .. L["You: not this week."] .. "|r"
     end
-    lines[#lines + 1] = format(L["Signed up: %d accepted, %d backup, %d waiting"], count.accepted, count.backup, count.waiting)
     local mark = ns.Schedule:Mark(l.scheduled)
     if mark == "unconfirmed" then
         lines[#lines + 1] = "|cff808080" .. L["Not confirmed: seen from other players, not from the leader yet."] .. "|r"
@@ -159,9 +179,9 @@ local function DungeonTitle(l)
         if ns.Groups:IsActivity(l) then
             local zone = ns.Groups:ZoneName(l)
             return ns.ActivityIcon(l.dungeon) .. " " .. ns.Groups:Title(l) .. sizeText
-                .. (zone and ("  |cffbfbfbf" .. zone .. "|r") or "") .. "  " .. PlannedWhen(l)
+                .. (zone and ("  |cffbfbfbf" .. zone .. "|r") or "") .. "  " .. Planned.PlannedWhen(l)
         end
-        return ns.Groups:Title(l) .. sizeText .. (range ~= "" and (" " .. range) or "") .. "  " .. PlannedWhen(l)
+        return ns.Groups:Title(l) .. sizeText .. (range ~= "" and (" " .. range) or "") .. "  " .. Planned.PlannedWhen(l)
     end
     local state = StateTag(l)
     if ns.Groups:IsActivity(l) then
@@ -1490,7 +1510,7 @@ local function FillListingRow(row, l)
     if l.note and l.note ~= "" then tip[#tip + 1] = "|cffffd100" .. L["Note"] .. ":|r " .. l.note end
     for _, line in ipairs(FlagLines(l)) do tip[#tip + 1] = line end
     if l.scheduled then
-        for _, line in ipairs(PlannedLines(l)) do tip[#tip + 1] = line end
+        for _, line in ipairs(Planned.PlannedLines(l)) do tip[#tip + 1] = line end
     end
     row.leaderHit.tooltip = tip
     -- As wide as the text (cut at the line's width when the note is shortened).
@@ -1868,20 +1888,21 @@ local function LeaderOffline(l)
     return m ~= nil and m.online == false
 end
 
-local function KnownOffline(name)
+function Planned.KnownOffline(name)
     local m = ns.Guild:GetMember(name)
     return m ~= nil and m.online == false
 end
 
 -- Already in a planned group close to this start (me, or one of my characters): asked first.
-local function AskOverlap(start, exceptId, go)
-    local other, alt = ns.Schedule:Overlap(start, exceptId)
+function Planned.AskOverlap(start, exceptId, go, rep)
+    local other, alt = ns.Schedule:Overlap(start, exceptId, rep)
     if not other then
         go()
         return
     end
     local text = format(L["You're already in a planned group close to that time: %s, %s."],
-        ns.Groups:Title(ns.Schedule:AsListing(other)), ns.Clock.When(other.cur.d.start))
+        ns.Groups:Title(ns.Schedule:AsListing(other)),
+        ns.Schedule:IsWeekly(other) and Planned.PlannedEvery(other) or ns.Clock.When(ns.Schedule:When(other)))
     if alt then text = text .. " " .. format(L["(with %s)"], alt) end
     ns.ConfirmDialog({ kind = "plannedOverlap", text = text .. "\n\n" .. L["Go on anyway?"],
         buttons = {
@@ -1890,13 +1911,16 @@ local function AskOverlap(start, exceptId, go)
         } })
 end
 
-local function InitPlannedRow(row, l, rec)
+function Planned.InitPlannedRow(row, l, rec)
     EnsureGroupRow(row)
     local S = ns.Schedule
     local state = S:MyState(rec)
     local mine = S:MySignup(rec.id)
     local resent = state == "retime" and mine and mine.op == "join" and not mine.acked
-    local two = state == "retime" and not resent and not l.cancelled
+    local due = not l.cancelled and GetServerTime() >= l.start
+    -- (two buttons: "I'm coming" and Withdraw after a new time; a weekly group's "Not this week")
+    local weeklyIn = state == "accepted" and l.weekly and not l.cancelled and not due
+    local two = (state == "retime" and not resent and not l.cancelled) or weeklyIn
     row.rightMargin = two and 216 or 116
     row.button:ClearAllPoints()
     if two then row.button:SetPoint("RIGHT", row.decline, "LEFT", -6, 0) else row.button:SetPoint("RIGHT", -8, 0) end
@@ -1912,7 +1936,6 @@ local function InitPlannedRow(row, l, rec)
     local function Say(text) row.status:SetText(text) end
     local function Withdraw() S:Withdraw(rec.id) end
 
-    local due = not l.cancelled and GetServerTime() >= l.start
     if state == "leader" then
         if l.cancelled then
             Say("|cffff4040" .. L["Cancelled"] .. "|r")
@@ -1940,7 +1963,7 @@ local function InitPlannedRow(row, l, rec)
     -- late) a player accepted can take the lead.
     if due and (state == "accepted" or state == "retime") then
         Say("|cffff9900" .. L["Starts now: waiting for the leader"] .. "|r")
-        local at = S:TakeLeadAt(rec, KnownOffline)
+        local at = S:TakeLeadAt(rec, Planned.KnownOffline)
         if at and GetServerTime() >= at then
             row.button:SetText(L["Take the lead"])
             row.button.tooltip = { L["Take the lead"], L["The leader hasn't started it: list the group yourself and invite the accepted players."] }
@@ -1992,6 +2015,19 @@ local function InitPlannedRow(row, l, rec)
         else
             Say("|cffb0b0b0" .. (LeaderOffline(l) and L["Sign-up waiting: leader offline"] or L["Sign-up sent"]) .. "|r")
         end
+        if weeklyIn then
+            -- A regular of a weekly group: out for the next date only, or coming after all.
+            local out = S:IsOut(rec, l.start)
+            if out then Say("|cffff9900" .. format(L["Not coming %s"], ns.Clock.DayText(l.start)) .. "|r") end
+            row.button:SetText(out and L["I'm coming"] or L["Not this week"])
+            row.button.tooltip = out and { L["I'm coming"], L["Tell the leader you're coming on this date after all."] }
+                or { L["Not this week"], L["You can't come on this date only: you stay in the group for the next ones."] }
+            row.button:SetScript("OnClick", function() S:SetOut(rec.id, l.start, not out) end)
+            row.decline:SetText(L["Withdraw"])
+            row.decline:SetScript("OnClick", Withdraw)
+            row.decline:Show()
+            return
+        end
         row.button:SetText(L["Withdraw"])
         row.button:SetScript("OnClick", Withdraw)
         return
@@ -2016,7 +2052,9 @@ local function InitPlannedRow(row, l, rec)
     end
     row.button.tooltip = { L["Sign up"], L["The leader sees your roles and chooses who comes. Until it starts, you can still join other groups."] }
     row.button:SetScript("OnClick", function()
-        AskOverlap(l.start, rec.id, function() S:SignUp(rec.id, roles, MyClass(), UnitLevel("player")) end)
+        local d = rec.cur.d
+        Planned.AskOverlap(d.rep and d.start or l.start, rec.id, function() S:SignUp(rec.id, roles, MyClass(), UnitLevel("player")) end,
+            d.rep)
     end)
     -- One of my other characters is in it.
     local alt, how = S:AltIn(rec)
@@ -2075,7 +2113,7 @@ local function InitBrowseRow(row, data)
     row.body:Show()
     row.gold:SetShown(data.invite == true)
     if data.planned then
-        InitPlannedRow(row.body, data.listing, data.planned)
+        Planned.InitPlannedRow(row.body, data.listing, data.planned)
     else
         InitGroupRow(row.body, data.listing, data.invite)
     end
@@ -2675,8 +2713,9 @@ local function BuildGroupsPanel()
         for _, rec in ipairs(ns.Schedule:List()) do
             local l = ns.Schedule:AsListing(rec)
             local entry = { listing = l, planned = rec, dim = l.cancelled }
-            -- (Started: it's in the open groups now. Not started long after its time: over.)
-            if rec.cur.d.started or ns.Groups:ForPlan(rec.id) or nowTime >= l.start + ns.Schedule.START_WINDOW then
+            -- (Started: it's in the open groups now. Not started long after its time: over. A
+            -- weekly group shows its next date.)
+            if ns.Schedule:IsOver(rec, nowTime) or ns.Groups:ForPlan(rec.id) then
                 -- (not listed)
             elseif ns.Schedule:MyState(rec) then
                 planned[#planned + 1] = entry
@@ -2760,19 +2799,38 @@ local COL = 140        -- x of the input column
 local MEMBER_ROW = 30  -- member rows height
 local VISIBLE_MEMBERS = 5
 
--- Day and time of a planned group, read and typed on the player's own game clock (Clock.lua): a
--- day (today and the next 7), a time box, AM / PM on a 12 h clock, which clock that is, and the
--- result ("Tomorrow at 8:30 PM (in 21 h)") or what's wrong. picker:Start() gives the server time,
--- or nil and why; picker:Set(t) shows a time. onChange() after each change.
+-- Day and time of a planned group, read and typed on the player's own game clock (Clock.lua):
+-- once (a day: today and the next 7) or every week (one or more weekdays), a time box, AM / PM on
+-- a 12 h clock, which clock that is, and the result ("Tomorrow at 8:30 PM (in 21 h)") or what's
+-- wrong. picker:Get() gives the server time of the first date and, every week, the week's dates
+-- as offsets from it (Schedule.lua's rep), or nil and why; picker:Set(t, rep) shows a group's.
+-- onChange() after each change.
 local function NewWhenPicker(parent, onChange)
     local C = ns.Clock
     local w = CreateFrame("Frame", nil, parent)
-    w:SetHeight(56)
+    w:SetHeight(84)
     w.dayIndex = 1
-    NewLabel(w, L["Day"]):SetPoint("TOPLEFT", 8, -8)
+    w.wdays = {}
+    NewLabel(w, L["Repeat"]):SetPoint("TOPLEFT", 8, -8)
+    w.repeatSwitch = NewSwitch(w, 110, {
+        { text = L["Once"], value = "once" },
+        { text = L["Every week"], value = "weekly",
+            tip = L["The group comes back every week on the days you tick. Players stay from week to week, and can say they can't come on one date."] },
+    }, function() return w.weekly and "weekly" or "once" end, function(v)
+        w.weekly = v == "weekly" or nil
+        if w.weekly and not next(w.wdays) then
+            -- (starts on the day chosen for once)
+            local d = C.Days()[w.dayIndex]
+            if d then w.wdays[d.wday] = true end
+        end
+        onChange()
+    end)
+    w.repeatSwitch:SetPoint("TOPLEFT", COL, -2)
+    w.dayLabel = NewLabel(w, L["Day"])
+    w.dayLabel:SetPoint("TOPLEFT", 8, -36)
     w.day = ns.NewDropdown(w)
     w.day:SetWidth(170)
-    w.day:SetPoint("TOPLEFT", COL, -2)
+    w.day:SetPoint("TOPLEFT", COL, -30)
     w.day:SetupMenu(function(_, root)
         for i, d in ipairs(C.Days()) do
             root:CreateRadio(d.text, function() return w.dayIndex == i end, function()
@@ -2781,8 +2839,21 @@ local function NewWhenPicker(parent, onChange)
             end)
         end
     end)
+    -- Every week: a button per weekday, Monday first, lit when ticked.
+    w.wdayButtons = {}
+    for i, wd in ipairs(C.Weekdays()) do
+        local b = NewButton(w, wd.short, 36, 22)
+        b:SetPoint("TOPLEFT", COL + (i - 1) * 36, -30)
+        b:SetScript("OnClick", function()
+            w.wdays[wd.wday] = not w.wdays[wd.wday] or nil
+            onChange()
+        end)
+        b:SetScript("OnEnter", function(self) ShowTooltip(self, { wd.name }) end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        b.wday = wd.wday
+        w.wdayButtons[i] = b
+    end
     local timeLabel = NewLabel(w, L["Time"])
-    timeLabel:SetPoint("LEFT", w.day, "RIGHT", 18, 0)
     w.time = NewInput(w, 70, 10)
     w.time:SetPoint("LEFT", timeLabel, "RIGHT", 12, 0)
     SetPlaceholder(w.time, C.TwelveHour() and "8:30" or "20:30")
@@ -2799,32 +2870,63 @@ local function NewWhenPicker(parent, onChange)
     w.info = NewInfoIcon(w, { L["Day and time"],
         L["In your game clock's time (the clock by the minimap: realm or local time, 24 h or AM/PM). Everyone sees it in their own clock."] })
     w.result = NewLabel(w, "", "GameFontHighlightSmall")
-    w.result:SetPoint("TOPLEFT", COL + 4, -36)
+    w.result:SetPoint("TOPLEFT", COL + 4, -64)
+    w.result:SetPoint("RIGHT", w, "RIGHT", -8, 0)
+    w.result:SetJustifyH("LEFT")
 
-    function w:Start()
-        local days = C.Days()
-        local d = days[self.dayIndex] or days[1]
-        local text = strtrim(self.time:GetText() or "")
-        if text == "" then return nil, L["Type the time it starts."] end
+    -- The typed time: hour and minute, or nil and why.
+    local function Typed()
+        local text = strtrim(w.time:GetText() or "")
+        if text == "" then return nil, nil, L["Type the time it starts."] end
         local pm
-        if C.TwelveHour() then pm = self.pm == true end
+        if C.TwelveHour() then pm = w.pm == true end
         local h, m = C.ParseTime(text, pm)
         if not h then
-            return nil, format(L["That's not a time: type it like %s."], C.TwelveHour() and "8:30" or "20:30")
+            return nil, nil, format(L["That's not a time: type it like %s."], C.TwelveHour() and "8:30" or "20:30")
         end
-        local t = C.FromFields(d.year, d.month, d.day, h, m)
+        return h, m
+    end
+
+    -- First date, week offsets (every week) or nil, and why when there's no date.
+    function w:Get()
+        local h, m, why = Typed()
+        if not h then return nil, nil, why end
         local now = GetServerTime()
-        if t <= now + 60 then return nil, L["That time has already passed."] end
-        if t > now + ns.Schedule.AHEAD_MAX then return nil, L["A group can be planned up to a week ahead."] end
+        if self.weekly then
+            local dates = {}
+            for wday in pairs(self.wdays) do
+                local t = C.NextWeekday(wday, h, m, now)
+                if t then dates[#dates + 1] = t end
+            end
+            if #dates == 0 then return nil, nil, L["Tick the days it comes back on."] end
+            table.sort(dates)
+            local rep = {}
+            for i, t in ipairs(dates) do rep[i] = t - dates[1] end
+            return dates[1], rep
+        end
+        local days = C.Days()
+        local d = days[self.dayIndex] or days[1]
+        local t = C.FromFields(d.year, d.month, d.day, h, m)
+        if t <= now + 60 then return nil, nil, L["That time has already passed."] end
+        if t > now + ns.Schedule.AHEAD_MAX then return nil, nil, L["A group can be planned up to a week ahead."] end
         return t
     end
 
-    function w:Set(t)
+    -- The first date (or nil and why), for what only needs it.
+    function w:Start()
+        local t, _, why = self:Get()
+        return t, why
+    end
+
+    function w:Set(t, rep)
         local f = C.Fields(t)
         self.dayIndex = 1
         for i, d in ipairs(C.Days()) do
             if d.year == f.year and d.month == f.month and d.day == f.day then self.dayIndex = i end
         end
+        self.weekly = rep and true or nil
+        wipe(self.wdays)
+        for _, off in ipairs(rep or { 0 }) do self.wdays[C.Wday(t + off)] = true end
         if C.TwelveHour() then
             self.pm = f.hour >= 12
             local h = f.hour % 12
@@ -2835,14 +2937,31 @@ local function NewWhenPicker(parent, onChange)
     end
 
     function w:Clear()
-        self.dayIndex, self.pm = 1, nil
+        self.dayIndex, self.pm, self.weekly = 1, nil, nil
+        wipe(self.wdays)
         self.time:SetText("")
         self.time:ClearFocus()
     end
 
-    -- Returns what Start() does.
+    -- Returns what Get() does.
     function w:Refresh()
         local twelve = C.TwelveHour()
+        local weekly = self.weekly == true
+        self.repeatSwitch:Update()
+        self.dayLabel:SetText(weekly and L["Days"] or L["Day"])
+        self.day:SetShown(not weekly)
+        for _, b in ipairs(self.wdayButtons) do
+            b:SetShown(weekly)
+            if self.wdays[b.wday] then
+                b:LockHighlight()
+                b:GetFontString():SetTextColor(1, 1, 1)
+            else
+                b:UnlockHighlight()
+                b:GetFontString():SetTextColor(1, 0.82, 0)
+            end
+        end
+        timeLabel:ClearAllPoints()
+        timeLabel:SetPoint("LEFT", weekly and self.wdayButtons[#self.wdayButtons] or self.day, "RIGHT", 18, 0)
         self.ampm:SetShown(twelve)
         if twelve then self.ampm:Update() end
         self.clock:ClearAllPoints()
@@ -2851,20 +2970,45 @@ local function NewWhenPicker(parent, onChange)
         self.info:ClearAllPoints()
         self.info:SetPoint("LEFT", self.clock, "RIGHT", 6, 0)
         self.day:GenerateMenu()
-        local t, why = self:Start()
+        local t, rep, why = self:Get()
         if t then
-            self.result:SetText("|cff9fdfff" .. C.When(t) .. "|r  |cff808080(" .. C.Until(t) .. ")|r")
+            local text = "|cff9fdfff" .. C.When(t) .. "|r  |cff808080(" .. C.Until(t) .. ")|r"
+            if rep then
+                local dates = {}
+                for i, off in ipairs(rep) do dates[i] = t + off end
+                text = "|cff9fdfff" .. C.Every(dates) .. "|r  |cff808080" .. L["first:"] .. "|r " .. text
+            end
+            self.result:SetText(text)
         elseif strtrim(self.time:GetText() or "") ~= "" then
             self.result:SetText("|cffff4040" .. why .. "|r")
         else
             self.result:SetText("")
         end
-        return t, why
+        return t, rep, why
     end
     return w
 end
 
-local PlannedSoonNote -- (below: a planned group of mine starting soon, when I post one now)
+
+-- "Every Tuesday and Thursday at 8:30 PM" from a first date and its week's offsets.
+function Planned.WhenText(start, rep)
+    local dates = {}
+    for i, off in ipairs(rep) do dates[i] = start + off end
+    return ns.Clock.Every(dates)
+end
+
+-- The same day and time as a planned group's data d (weekly: the same days and times, whatever
+-- week the dates fall in).
+function Planned.SameWhen(start, rep, d)
+    if not rep or not d.rep then return not rep and not d.rep and start == d.start end
+    local function Key(s, list)
+        local out = {}
+        for _, off in ipairs(list) do out[#out + 1] = (s + off) % ns.Schedule.WEEK end
+        table.sort(out)
+        return table.concat(out, ",")
+    end
+    return Key(start, rep) == Key(d.start, d.rep)
+end
 
 local function BuildCreateForm(parent)
     local f = CreateFrame("Frame", nil, parent)
@@ -3154,7 +3298,7 @@ local function BuildCreateForm(parent)
     f.picker:SetPoint("TOPLEFT", 0, Y - 136)
     f.picker:SetPoint("RIGHT", f, "RIGHT", -8, 0)
     f.laterHint = NewLabel(lower, "", "GameFontDisableSmall")
-    f.laterHint:SetPoint("TOPLEFT", 8, Y - 204)
+    f.laterHint:SetPoint("TOPLEFT", 8, Y - 232)
     f.laterHint:SetPoint("RIGHT", f, "RIGHT", -24, 0)
     f.laterHint:SetJustifyH("LEFT")
 
@@ -3263,7 +3407,7 @@ local function BuildCreateForm(parent)
         self.discordChannel:SetText(d.dc or "")
         note:SetText(d.note or "")
         note:ClearFocus()
-        self.picker:Set(d.start)
+        self.picker:Set(d.start, d.rep)
         self.error = nil
         return true
     end
@@ -3421,7 +3565,8 @@ local function BuildCreateForm(parent)
         local start, startWhy
         if later then
             canPost = true
-            start, startWhy = self.picker:Refresh()
+            local _
+            start, _, startWhy = self.picker:Refresh()
         end
         if not canPost then
             err = why
@@ -3486,7 +3631,7 @@ local function BuildCreateForm(parent)
         if f.zone:HasFocus() then f.zone:ClearFocus() end -- (takes a zone being typed)
         f.zone:Commit()
         if f.later then
-            local start = f.picker:Start()
+            local start, rep = f.picker:Get()
             local fields = start and {
                 dungeon = activity and f.activityKey or f.dungeon,
                 title = activity and ns.Groups.CleanTitle(f.title:GetText()) or nil,
@@ -3494,16 +3639,16 @@ local function BuildCreateForm(parent)
                 size = Size(), comp = composition, note = strtrim(note:GetText() or ""),
                 newbies = f.newbies:GetChecked() or nil, discord = f.discord:GetChecked() or nil,
                 dc = f.discord:GetChecked() and strtrim(f.discordChannel:GetText() or "") or nil,
-                start = start, me = { r = f.myRole, c = MyClass(), l = UnitLevel("player") },
+                start = start, rep = rep, me = { r = f.myRole, c = MyClass(), l = UnitLevel("player") },
             }
             local was = f.editing and ns.Schedule:Get(f.editing)
-            was = was and was.cur and was.cur.d.start
-            if start and start ~= was and not f.overlapOk then
-                AskOverlap(start, f.editing, function()
+            was = was and was.cur and was.cur.d
+            if start and not (was and Planned.SameWhen(start, rep, was)) and not f.overlapOk then
+                Planned.AskOverlap(start, f.editing, function()
                     f.overlapOk = true
                     post:Click()
                     f.overlapOk = nil
-                end)
+                end, rep)
                 return
             end
             if f.editing then
@@ -3528,7 +3673,7 @@ local function BuildCreateForm(parent)
                 return
             end
             ns.Groups:SetLastRole(f.myRole)
-            ns.Print(format(L["Group planned: %s."], ns.Clock.When(start)))
+            ns.Print(format(L["Group planned: %s."], rep and Planned.WhenText(start, rep) or ns.Clock.When(start)))
             f.later = nil
             f.picker:Clear()
             f.error = nil
@@ -3550,7 +3695,7 @@ local function BuildCreateForm(parent)
             size = activity and Size() or nil,
         })
         if not posted then return end
-        PlannedSoonNote()
+        Planned.PlannedSoonNote()
         ns.Groups:SetLastRole(f.myRole) -- the next form starts with it
         -- My group says it went out (see BuildManageView).
         UI.justPosted = GetTime()
@@ -3564,11 +3709,14 @@ local function BuildCreateForm(parent)
     return f
 end
 
--- Planned group page (its leader's) -------------------------------------------------------------
--- When it starts and a new day or time, the players who signed up with Accept / Backup /
--- Decline, and Cancel. Others see a planned group in Browse only.
+-- Planned group page (its leader's and co-leader's) -----------------------------------------------
+-- When it starts and a new day or time; a weekly group's next date, which can be called off. The
+-- players who signed up, in lists: Going (accepted: they're invited at the start), Backups
+-- (invited by hand from the group once it's up), Signed up (waiting for an answer), Declined.
+-- Each row moves the player from list to list. Others see a planned group in Browse only, with
+-- counts, no names.
 
-local ROSTER_ORDER = { accepted = 1, waiting = 2, backup = 3, declined = 4 }
+local ROSTER_ORDER = { accepted = 1, backup = 2, waiting = 3, declined = 4 }
 
 local function BuildPlannedPanel()
     local p = NewPanel()
@@ -3604,7 +3752,7 @@ local function BuildPlannedPanel()
     p.start = NewButton(p, L["Start now"], 120)
     p.start:SetPoint("RIGHT", p.edit, "LEFT", -6, 0)
     p.start:SetScript("OnEnter", function(self)
-        ShowTooltip(self, { L["Start now"], L["Lists the group now and invites the accepted players."] })
+        ShowTooltip(self, { L["Start now"], L["Lists the group now and invites the players going."] })
     end)
     p.start:SetScript("OnLeave", function() GameTooltip:Hide() end)
     p.start:SetScript("OnClick", function() UI:StartPlanned(UI.plannedId) end)
@@ -3630,42 +3778,52 @@ local function BuildPlannedPanel()
     end)
     local coLabel = NewLabel(p, L["Co-leader"])
     coLabel:SetPoint("RIGHT", p.co, "LEFT", -8, 0)
-    local coInfo = NewInfoIcon(p, { L["Co-leader"], L["One of the accepted players. They can start the group, and change it, if you're away at the start."] })
+    local coInfo = NewInfoIcon(p, { L["Co-leader"], L["One of the accepted players. They can start the group, change it, and answer sign-ups while you're away."] })
     coInfo:SetPoint("RIGHT", coLabel, "LEFT", -6, 0)
     p.when = NewLabel(p, "", "GameFontHighlight")
     p.when:SetPoint("TOPLEFT", 8, -38)
     p.when:SetPoint("RIGHT", coInfo, "LEFT", -8, 0)
     p.when:SetJustifyH("LEFT")
+    p.when:SetWordWrap(false)
 
     -- A new day or time: players who signed up are asked if they still come.
     local timeHeader = NewSectionHeader(p, L["New day or time"])
     timeHeader:SetPoint("TOPLEFT", 8, -66)
+    -- A weekly group: call off its next date (or bring back a date called off).
+    p.dateOff = NewButton(p, "", 200, 20)
+    p.dateOff:SetPoint("TOPRIGHT", -8, -62)
+    p.dateOff:SetScript("OnLeave", function() GameTooltip:Hide() end)
     p.picker = NewWhenPicker(p, function() p:Refresh() end)
     p.picker:SetPoint("TOPLEFT", 0, -88)
     p.picker:SetPoint("RIGHT", p, "RIGHT", -8, 0)
     p.save = NewButton(p, L["Change the time"], 150, 22)
-    p.save:SetPoint("TOPRIGHT", -8, -116)
+    p.save:SetPoint("TOPRIGHT", -8, -144)
     p.save:SetMotionScriptsWhileDisabled(true)
     p.save:SetScript("OnEnter", function(self)
         ShowTooltip(self, { L["Change the time"], L["Players who signed up are asked if they still come (a new dungeon too)."] })
     end)
     p.save:SetScript("OnLeave", function() GameTooltip:Hide() end)
     p.save:SetScript("OnClick", function()
-        local t = p.picker:Start()
-        if t and S:Update(UI.plannedId, { start = t }) then
-            ns.Print(format(L["New time: %s."], ns.Clock.When(t)))
-            p.loaded = nil
-            p:Refresh()
+        local t, rep = p.picker:Get()
+        local id = UI.plannedId
+        if not t then return end
+        local function Save()
+            if S:Update(id, { start = t, rep = rep or false }) then
+                ns.Print(format(L["New time: %s."], rep and Planned.WhenText(t, rep) or ns.Clock.When(t)))
+                p.loaded = nil
+                p:Refresh()
+            end
         end
+        Planned.AskOverlap(t, id, Save, rep)
     end)
 
-    -- Who signed up.
+    -- Who signed up, list by list.
     p.rosterHeader = NewSectionHeader(p, "")
-    p.rosterHeader:SetPoint("TOPLEFT", 8, -154)
+    p.rosterHeader:SetPoint("TOPLEFT", 8, -182)
     p.missing = NewLabel(p, "", "GameFontHighlightSmall")
     p.missing:SetPoint("BOTTOMRIGHT", p.rosterHeader.line, "TOPRIGHT", 0, 4)
     p.empty = NewLabel(p, L["Nobody has signed up yet."], "GameFontDisable")
-    p.empty:SetPoint("TOP", 0, -220)
+    p.empty:SetPoint("TOP", 0, -248)
     p.list = NewScrollList(p, 36, function(row, e)
         if not row.built then
             RowBackground(row)
@@ -3683,9 +3841,24 @@ local function BuildPlannedPanel()
             row.backup:SetPoint("RIGHT", row.decline, "LEFT", -4, 0)
             row.accept = NewButton(row, L["Accept"], 84)
             row.accept:SetPoint("RIGHT", row.backup, "LEFT", -4, 0)
+            row.accept:SetMotionScriptsWhileDisabled(true)
+            row.accept:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            row.title = NewLabel(row, nil, "GameFontNormal")
+            row.title:SetPoint("BOTTOMLEFT", 8, 6)
             row.built = true
         end
+        -- A list's title line.
+        local header = e.header ~= nil
+        row.title:SetShown(header)
+        for _, x in ipairs({ row.name, row.detail, row.roles, row.status }) do x:SetShown(not header) end
+        if header then
+            row.title:SetText(e.header)
+            for _, b in ipairs({ row.accept, row.backup, row.decline }) do b:Hide() end
+            return
+        end
         local id = UI.plannedId
+        local rec = S:Get(id)
+        local d = rec and rec.cur and rec.cur.d
         row.name:SetText(NameText(e.n, e.c))
         row.detail:SetText(e.l and format(L["Level %d"], e.l) or "")
         local icons = {}
@@ -3702,27 +3875,39 @@ local function BuildPlannedPanel()
             text = "|cffffffff" .. L["Signed up"] .. "|r"
         end
         if e.s ~= "declined" and e.stale then text = text .. "  |cffff9900" .. L["(change not confirmed)"] .. "|r" end
-        if e.s ~= "declined" and e.late then text = text .. "  |cffff9900" .. L["Late"] .. "|r" end
+        if e.s ~= "declined" and e.outNext then text = text .. "  |cffff9900" .. L["Not this week"] .. "|r" end
+        if e.s ~= "declined" and e.lateNext then text = text .. "  |cffff9900" .. L["Late"] .. "|r" end
         local me = ns.IsMe(e.n)
         if me then text = "|cff20ff20" .. L["You"] .. "|r" .. (e.r and ("  " .. RoleText(e.r)) or "") end
         row.status:SetText(text)
         for _, b in ipairs({ row.accept, row.backup, row.decline }) do b:SetShown(not me) end
         if me then return end
-        row.accept:SetEnabled(e.s ~= "accepted")
+        -- Going full: Accept puts them in the backups instead (said in its tooltip and in chat).
+        local full = d and e.s ~= "accepted" and S.Accepted(d) >= S.Size(d)
+        row.accept:SetText(e.s == "backup" and L["Going"] or L["Accept"])
+        row.accept:SetEnabled(e.s ~= "accepted" and not (full and e.s == "backup"))
+        row.accept:SetScript("OnEnter", function(self)
+            if full then ShowTooltip(self, { self:GetText(), L["The group is full: they go to the backups. Move someone to the backups first to make room."] }) end
+        end)
         row.backup:SetEnabled(e.s ~= "backup")
         row.decline:SetEnabled(e.s ~= "declined")
+        local function Decided(got)
+            if got == "backup" and e.s ~= "backup" then
+                ns.Print(format(L["The group is full: %s is a backup."], e.n))
+            end
+        end
         row.accept:SetScript("OnClick", function(button)
             local roles = e.roles or {}
             if #roles == 1 then
-                S:Decide(id, e.n, "accepted", roles[1])
+                Decided(S:Decide(id, e.n, "accepted", roles[1]))
             elseif #roles > 1 then
-                RoleMenu(button, L["Accept as..."], roles, function(role) S:Decide(id, e.n, "accepted", role) end)
+                RoleMenu(button, L["Accept as..."], roles, function(role) Decided(S:Decide(id, e.n, "accepted", role)) end)
             end
         end)
         row.backup:SetScript("OnClick", function() S:Decide(id, e.n, "backup") end)
         row.decline:SetScript("OnClick", function() S:Decide(id, e.n, "declined") end)
     end)
-    p.list:SetPoint("TOPLEFT", 0, -184)
+    p.list:SetPoint("TOPLEFT", 0, -212)
     p.list:SetPoint("BOTTOMRIGHT", -20, 0)
 
     function p:Refresh()
@@ -3734,39 +3919,78 @@ local function BuildPlannedPanel()
         end
         local d = rec.cur.d
         local l = S:AsListing(rec)
+        local nextDate = l.start
         local size = ns.Groups:GetSize(l)
         self.header:SetText(ns.Groups:Title(l) .. (size ~= 5 and (" |cffffd100(" .. size .. ")|r") or ""))
-        self.when:SetText("|cff9fdfff" .. ns.Clock.When(d.start) .. "|r  |cff808080(" .. ns.Clock.Until(d.start)
-            .. ", " .. ns.Clock.Name() .. ")|r")
-        -- The picker starts on the group's time (again after a change).
+        local whenText = "|cff9fdfff" .. ns.Clock.When(nextDate) .. "|r  |cff808080(" .. ns.Clock.Until(nextDate)
+            .. ", " .. ns.Clock.Name() .. ")|r"
+        if d.rep then whenText = "|cff9fdfff" .. Planned.PlannedEvery(rec) .. "|r  |cff808080" .. L["next:"] .. "|r " .. whenText end
+        self.when:SetText(whenText)
         self.co:GenerateMenu()
         self.co:SetDefaultText(d.co and NameText(d.co) or L["Nobody"])
         self.start:SetEnabled(not ns.Groups:ForPlan(rec.id))
-        local key = rec.id .. ":" .. d.start
+        -- Weekly: call off the next date, or bring back the first one called off.
+        local now = GetServerTime()
+        local offDate
+        for _, x in ipairs(d.off or {}) do
+            if x + S.START_WINDOW > now and (not offDate or x < offDate) then offDate = x end
+        end
+        self.dateOff:SetShown(d.rep ~= nil)
+        if d.rep then
+            local target = offDate or nextDate
+            self.dateOff:SetText(format(offDate and L["Bring back %s"] or L["Call off %s"], ns.Clock.DayText(target)))
+            self.dateOff:SetScript("OnEnter", function(b)
+                ShowTooltip(b, { b:GetText(), offDate and L["This date was called off: it's on again, for everyone in the group."]
+                    or L["Only this date: the group comes back the next time. Everyone in it is told."] })
+            end)
+            self.dateOff:SetScript("OnClick", function() S:SetDateOff(rec.id, target, not offDate) end)
+        end
+        -- The picker starts on the group's time (again after a change).
+        local key = rec.id .. ":" .. d.start .. ":" .. table.concat(d.rep or {}, ",")
         if self.loaded ~= key then
             self.loaded = key
-            self.picker:Set(d.start)
+            self.picker:Set(d.start, d.rep)
         end
-        local t = self.picker:Refresh()
-        self.save:SetEnabled(t ~= nil and t ~= d.start)
-        local entries = {}
+        local t, rep = self.picker:Refresh()
+        self.save:SetEnabled(t ~= nil and not Planned.SameWhen(t, rep, d))
+        -- The lists, each under its title; the next date's "not this week" and "late" said.
+        local entries, counts = {}, { accepted = 0, backup = 0, waiting = 0, declined = 0 }
         for _, e in ipairs(d.roster or {}) do
             local copy = {}
             for k, v in pairs(e) do copy[k] = v end
             copy.stale = (e.t or 0) < (d.timeRev or 0)
+            for _, x in ipairs(e.out or {}) do
+                if x == nextDate then copy.outNext = true end
+            end
+            copy.lateNext = e.late == nextDate or nil
             entries[#entries + 1] = copy
+            counts[e.s] = (counts[e.s] or 0) + 1
         end
         table.sort(entries, function(a, b)
-            local la, lb = ns.IsMe(a.n), ns.IsMe(b.n)
-            if la ~= lb then return la end
             local oa, ob = ROSTER_ORDER[a.s] or 9, ROSTER_ORDER[b.s] or 9
             if oa ~= ob then return oa < ob end
+            local la, lb = ns.IsMe(a.n), ns.IsMe(b.n)
+            if la ~= lb then return la end
             return a.n < b.n
         end)
+        local TITLES = {
+            accepted = format(L["Going (%d/%d)"], counts.accepted, size),
+            backup = format(L["Backups (%d)"], counts.backup),
+            waiting = format(L["Signed up, to answer (%d)"], counts.waiting),
+            declined = format(L["Declined (%d)"], counts.declined),
+        }
+        local list, last = {}, nil
+        for _, e in ipairs(entries) do
+            if e.s ~= last then
+                last = e.s
+                list[#list + 1] = { header = TITLES[e.s] or "" }
+            end
+            list[#list + 1] = e
+        end
         self.rosterHeader:SetText(format(L["Signed up (%d)"], #entries))
-        self.missing:SetText(MissingLine(l))
+        self.missing:SetText(MissingLine(l) .. "   |cffb0b0b0" .. Planned.PlannedCounts(rec, nextDate) .. "|r")
         self.empty:SetShown(#entries <= 1)
-        SetListData(self.list, entries)
+        SetListData(self.list, list)
     end
     return p
 end
@@ -3797,9 +4021,10 @@ function UI:OpenPlanned(id)
     self:Refresh()
 end
 
--- Lists it as a normal group: me (my role on its roster), my party, and the accepted players
--- invited with the role they were accepted as. The leader (or co-leader) marks it started; a
--- player taking the lead doesn't (the group's plan field tells the others).
+-- Lists it as a normal group: me (my role on its roster), my party, and the players going that
+-- date (accepted, not out) invited with the role they were accepted as; the backups are invited
+-- by hand from the group's page. The leader (or co-leader) marks the date started; for a player
+-- taking the lead, the leader's addon does when it sees the group (its plan field).
 function UI:StartPlanned(id)
     local S, G = ns.Schedule, ns.Groups
     local rec = S:Get(id)
@@ -3828,10 +4053,15 @@ function UI:StartPlanned(id)
         if e and e.r then roles[key] = e.r end
     end
     roles[myKey] = roles[myKey] or G:GetLastRole()
+    local date = S:When(rec)
     local invites = {}
     for _, e in ipairs(d.roster or {}) do
         local key = ns.NameKey(e.n)
-        if e.s == "accepted" and not party[key] and key ~= myKey then
+        local out = false
+        for _, x in ipairs(e.out or {}) do
+            if x == date then out = true end
+        end
+        if e.s == "accepted" and not out and not party[key] and key ~= myKey then
             invites[#invites + 1] = { name = e.n, class = e.c, level = e.l, role = e.r }
         end
     end
@@ -3840,28 +4070,28 @@ function UI:StartPlanned(id)
         title = d.title, zone = d.zone, size = d.size, plan = id,
     })
     if not posted then return false end
-    if S:IsMine(rec) then S:MarkStarted(id) end
+    if S:IsMine(rec) then S:MarkStarted(id, date) end
     self:Open()
     self:ShowPage("mygroup")
     return true
 end
 
-local function PlannedName(rec)
+function Planned.PlannedName(rec)
     return ns.Groups:Title(ns.Schedule:AsListing(rec))
 end
 
-local function PlannedLink(id)
+function Planned.PlannedLink(id)
     return "|Haddon:LaTaverne:planned:" .. id .. "|h|cff71d5ff[" .. L["View"] .. "]|r|h"
 end
 
 -- At the start: the leader is asked to start it, a player accepted is told the invite is coming.
-local function ShowStartPopup(id)
+function Planned.ShowStartPopup(id)
     local S, G = ns.Schedule, ns.Groups
     local rec = S:Get(id)
     local d = rec and rec.cur and rec.cur.d
-    if not d or d.cancelled or d.started or G:ForPlan(id) then return end
-    if GetServerTime() >= d.start + S.START_WINDOW then return end
-    local name = PlannedName(rec)
+    if not d or d.cancelled or S:IsOver(rec) or G:ForPlan(id) then return end
+    if GetServerTime() >= S:When(rec) + S.START_WINDOW then return end
+    local name = Planned.PlannedName(rec)
     local state = S:MyState(rec)
     if state == "leader" then
         local text = format(L["Your planned group starts now: %s."], name) .. "\n\n"
@@ -3893,32 +4123,38 @@ local function ShowStartPopup(id)
                 { text = L["I'll be late"], onClick = function()
                     if S:SetLate(id, true) then ns.Print(L["The leader sees that you'll be late."]) end
                 end },
-                { text = L["I can't come"], onClick = function() S:Withdraw(id) end },
+                { text = L["I can't come"], onClick = function()
+                    -- (weekly: this date only, still in the group for the next ones)
+                    if S:IsWeekly(rec) then
+                        if S:SetOut(id, S:When(rec), true) then ns.Print(L["The leader sees you can't come this time."]) end
+                    else
+                        S:Withdraw(id)
+                    end
+                end },
             } })
     end
 end
 
-local heldPopups = {} -- start popups held back during a fight: shown when it ends
+Planned.heldPopups = {} -- start popups held back during a fight: shown when it ends
 
 -- Schedule:OnReminder: 10 min before (chat line, sound), and at the start (chat line, sound, and
 -- the popup for the leader and the players accepted; after the fight if there's one). Demo mode
 -- and a real guild's group in test mode: the chat line only.
-local function OnPlannedReminder(rec, stage, state, real, alt)
-    local d = rec.cur.d
-    local name = PlannedName(rec)
+function Planned.OnPlannedReminder(rec, stage, state, real, alt, date)
+    local name = Planned.PlannedName(rec)
     local tail = real and ("  |cff808080" .. L["(a real guild's group: leave test mode to manage it)"] .. "|r")
-        or (" " .. PlannedLink(rec.id))
+        or (" " .. Planned.PlannedLink(rec.id))
     local text
     if state == "alt" then
         -- (another of my characters is in it: I may be on the wrong one)
-        local minutes = math.max(1, math.ceil((d.start - GetServerTime()) / 60))
+        local minutes = math.max(1, math.ceil((date - GetServerTime()) / 60))
         text = stage == "soon" and format(L["Your character %s is in a planned group that starts in %d min: %s."], alt, minutes, name)
             or format(L["Your character %s is in a planned group that starts now: %s."], alt, name)
         ns.Print(text .. tail)
         return
     end
     if stage == "soon" then
-        local minutes = math.max(1, math.ceil((d.start - GetServerTime()) / 60))
+        local minutes = math.max(1, math.ceil((date - GetServerTime()) / 60))
         if state == "leader" then
             text = format(L["Your planned group starts in %d min: %s."], minutes, name)
         else
@@ -3939,20 +4175,20 @@ local function OnPlannedReminder(rec, stage, state, real, alt)
     if stage ~= "start" or real or ns.demo then return end
     if state ~= "leader" and state ~= "accepted" and state ~= "retime" then return end
     if InCombatLockdown() then
-        heldPopups[rec.id] = true
+        Planned.heldPopups[rec.id] = true
         return
     end
-    ShowStartPopup(rec.id)
+    Planned.ShowStartPopup(rec.id)
 end
 
 -- Two players started the same planned group (took the lead at the same moment, or a message
 -- lost): the one whose group comes second is asked once to remove theirs. First = started by the
 -- planned group's leader or co-leader, else listed first (then the name, so both sides agree).
-local clashAsked = {}
-local function CheckPlanClash()
+Planned.clashAsked = {}
+function Planned.CheckPlanClash()
     local G = ns.Groups
     local mine = G:GetMine()
-    if ns.demo or not mine or not mine.plan or clashAsked[mine.id] then return end
+    if ns.demo or not mine or not mine.plan or Planned.clashAsked[mine.id] then return end
     local rec = ns.Schedule:Get(mine.plan)
     local d = rec and rec.cur and rec.cur.d
     local function Rank(l)
@@ -3969,7 +4205,7 @@ local function CheckPlanClash()
     end
     for _, l in ipairs(G:GetListings()) do
         if l.plan == mine.plan and l.id ~= mine.id and Before(l, mine) then
-            clashAsked[mine.id] = true
+            Planned.clashAsked[mine.id] = true
             local theirs = l.id
             ns.ConfirmDialog({ kind = "plannedClash",
                 text = format(L["%s also started this planned group: %s. Remove your group and join theirs?"],
@@ -3986,23 +4222,177 @@ local function CheckPlanClash()
     end
 end
 
+-- What changed in my planned groups (Schedule:OnNotice): a chat line each as it comes; what
+-- changed while I was offline, gathered in a small window in the middle of the screen
+-- (movable, the place kept), shown once after login, only when there's something.
+
+function Planned.RolesText(roles)
+    local parts = {}
+    for _, role in ipairs(roles or {}) do parts[#parts + 1] = ns.RoleLabel(role) end
+    return table.concat(parts, ", ")
+end
+
+function Planned.NoticeText(e, rec)
+    local name = e.name and NameText(e.name) or ""
+    local when = e.date and ns.Clock.When(e.date) or ""
+    local k = e.kind
+    if k == "signup" then return format(L["%s signed up (%s)."], name, Planned.RolesText(e.roles)) end
+    if k == "withdrew" then return format(e.accepted and L["%s withdrew: a place is free."] or L["%s withdrew."], name) end
+    if k == "out" then return format(L["%s can't come on %s."], name, when) end
+    if k == "late" then return format(L["%s will be late on %s."], name, when) end
+    if k == "confirmed" then return format(L["%s is still coming at the new time."], name) end
+    if k == "accepted" then return e.role and format(L["You're going, as %s."], ns.RoleLabel(e.role)) or L["You're going."] end
+    if k == "backup" then return L["You're a backup: the leader may invite you if a place is free."] end
+    if k == "declined" then return L["The leader declined your sign-up."] end
+    if k == "role" then return format(L["Your role is now %s."], ns.RoleLabel(e.role)) end
+    if k == "retime" then
+        if rec and ns.Schedule:IsMine(rec) then return format(L["New day or time: %s."], when) end
+        return format(L["New day or time: %s. Still coming? Say so on its row."], when)
+    end
+    if k == "cancelled" then return "|cffff4040" .. L["Cancelled."] .. "|r" end
+    if k == "dateoff" then return format(L["%s is called off."], when) end
+    if k == "co" then return L["You're the co-leader: you can start it, change it and answer sign-ups while the leader is away."] end
+    return nil
+end
+
+function Planned.NoticeGroup(e, rec)
+    if rec and rec.cur then return Planned.PlannedName(rec) end
+    return ns.Groups:Title({ dungeon = e.dungeon, title = e.title })
+end
+
+
+function Planned.ShowNoticeSummary(list)
+    if InCombatLockdown() then
+        Planned.heldNotices = Planned.heldNotices or {}
+        for _, e in ipairs(list) do Planned.heldNotices[#Planned.heldNotices + 1] = e end
+        return
+    end
+    local f = Planned.noticeFrame
+    if not f then
+        f = CreateFrame("Frame", "LaTaverneNotices", UIParent, "BackdropTemplate")
+        f:SetSize(460, 200)
+        f:SetFrameStrata("DIALOG")
+        f:SetClampedToScreen(true)
+        f:SetMovable(true)
+        f:EnableMouse(true)
+        f:RegisterForDrag("LeftButton")
+        f:SetScript("OnDragStart", f.StartMoving)
+        f:SetScript("OnDragStop", function(self)
+            self:StopMovingOrSizing()
+            local point, _, relPoint, x, y = self:GetPoint()
+            ns.db.noticePos = { point, relPoint, x, y }
+        end)
+        f:SetBackdrop({
+            bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
+            edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+            tile = true, tileSize = 32, edgeSize = 24,
+            insets = { left = 6, right = 6, top = 6, bottom = 6 },
+        })
+        tinsert(UISpecialFrames, "LaTaverneNotices")
+        local title = NewLabel(f, L["Planned groups: while you were away"], "GameFontNormalLarge")
+        title:SetPoint("TOPLEFT", 18, -16)
+        local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+        close:SetPoint("TOPRIGHT", -4, -4)
+        f.text = NewLabel(f, "", "GameFontHighlight")
+        f.text:SetPoint("TOPLEFT", 18, -44)
+        f.text:SetWidth(424)
+        f.text:SetJustifyH("LEFT")
+        f.text:SetSpacing(3)
+        f.ok = NewButton(f, L["OK"], 100)
+        f.ok:SetPoint("BOTTOMRIGHT", -16, 14)
+        f.ok:SetScript("OnClick", function() f:Hide() end)
+        f.open = NewButton(f, L["Open La Taverne"], 160)
+        f.open:SetPoint("RIGHT", f.ok, "LEFT", -6, 0)
+        f.open:SetScript("OnClick", function()
+            f:Hide()
+            if f.firstId then UI:OpenPlanned(f.firstId) else UI:Open() end
+        end)
+        Planned.noticeFrame = f
+    end
+    f:ClearAllPoints()
+    local pos = ns.db.noticePos
+    if pos then f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) else f:SetPoint("CENTER", 0, 120) end
+    -- One part per group: its name, then a line per change.
+    local order, byId = {}, {}
+    for _, e in ipairs(list) do
+        if not byId[e.id] then
+            byId[e.id] = {}
+            order[#order + 1] = e.id
+        end
+        table.insert(byId[e.id], e)
+    end
+    local lines, shown, MAX = {}, 0, 16
+    f.firstId = order[1]
+    for _, id in ipairs(order) do
+        local rec = ns.Schedule:Get(id)
+        local items = byId[id]
+        if shown < MAX then
+            local whenText = rec and rec.cur and not rec.cur.d.cancelled and ("  |cff9fdfff" .. ns.Clock.When(ns.Schedule:When(rec)) .. "|r") or ""
+            lines[#lines + 1] = "|cffffd100" .. Planned.NoticeGroup(items[1], rec) .. "|r" .. whenText
+            shown = shown + 1
+        end
+        for _, e in ipairs(items) do
+            local text = Planned.NoticeText(e, rec)
+            if text and shown < MAX then
+                lines[#lines + 1] = "   \194\183 " .. text
+                shown = shown + 1
+            end
+        end
+    end
+    local total = 0
+    for _, id in ipairs(order) do total = total + 1 + #byId[id] end
+    if total > shown then lines[#lines + 1] = "|cff808080" .. format(L["And %d more: see them in La Taverne."], total - shown) .. "|r" end
+    f.text:SetText(table.concat(lines, "\n"))
+    f:SetHeight(math.max(120, (f.text:GetStringHeight() or 0) + 96))
+    f:Show()
+end
+
+function Planned.OnPlannedNotice(list, offline)
+    -- (demo mode: chat lines only, no window in the screenshots)
+    if offline and not ns.demo then
+        Planned.ShowNoticeSummary(list)
+        return
+    end
+    for _, e in ipairs(list) do
+        local rec = ns.Schedule:Get(e.id)
+        local text = Planned.NoticeText(e, rec)
+        if text then
+            local link = (rec and rec.cur and not rec.cur.d.cancelled) and (" " .. Planned.PlannedLink(e.id)) or ""
+            ns.Print("|cffffd100" .. Planned.NoticeGroup(e, rec) .. ":|r " .. text .. link)
+        end
+    end
+end
+
 -- A normal group posted shortly before a planned one I'm in: a reminder, never a block.
-function PlannedSoonNote()
+function Planned.PlannedSoonNote()
     local now = GetServerTime()
     for _, rec in ipairs(ns.Schedule:List()) do
         local d = rec.cur.d
         local state = ns.Schedule:MyState(rec)
-        if not d.cancelled and not d.started and d.start > now and d.start - now <= 1800
-            and (state == "leader" or state == "accepted" or state == "backup") then
-            local minutes = math.ceil((d.start - now) / 60)
-            ns.Print((state == "leader" and format(L["Your planned group starts in %d min: %s."], minutes, PlannedName(rec))
-                or format(L["A planned group you signed up for starts in %d min: %s."], minutes, PlannedName(rec)))
-                .. " " .. PlannedLink(rec.id))
+        local date = ns.Schedule:When(rec, now)
+        if not d.cancelled and not ns.Schedule:IsOver(rec, now) and date > now and date - now <= 1800
+            and (state == "leader" or state == "accepted" or state == "backup") and not ns.Schedule:IsOut(rec, date) then
+            local minutes = math.ceil((date - now) / 60)
+            ns.Print((state == "leader" and format(L["Your planned group starts in %d min: %s."], minutes, Planned.PlannedName(rec))
+                or format(L["A planned group you signed up for starts in %d min: %s."], minutes, Planned.PlannedName(rec)))
+                .. " " .. Planned.PlannedLink(rec.id))
         end
     end
 end
 
 -- My group tab: leader view -----------------------------------------------------------------
+
+-- The backups of the planned group my live group was started from, not in it or invited yet.
+function Planned.PlanBackups(mine)
+    local rec = ns.Schedule:Get(mine.plan)
+    local d = rec and rec.cur and rec.cur.d
+    local out = {}
+    for _, e in ipairs(d and d.roster or {}) do
+        local key = ns.NameKey(e.n)
+        if e.s == "backup" and not mine.members[key] and not mine.pending[key] then out[#out + 1] = e end
+    end
+    return out
+end
 
 local function MemberEntries(l)
     local leaderKey = ns.NameKey(l.leader)
@@ -4066,6 +4456,31 @@ local function BuildManageView(parent)
         ShowTooltip(self, lines)
     end)
     m.guildPost:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+    -- Started from a planned group: its backups, invited by hand (a place free, someone missing).
+    m.backups = NewButton(m, "", 150)
+    m.backups:SetPoint("BOTTOMRIGHT", -2, 2)
+    m.backups:SetScript("OnEnter", function(self)
+        ShowTooltip(self, { self:GetText(), L["The planned group's backups: click to invite one, with the role you accepted them as."] })
+    end)
+    m.backups:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    m.backups:SetScript("OnClick", function(self)
+        GameTooltip:Hide()
+        local mine = ns.Groups:GetMine()
+        local list = mine and Planned.PlanBackups(mine) or {}
+        ns.ContextMenu(self, function(_, root)
+            root:CreateTitle(L["Invite a backup"])
+            for _, e in ipairs(list) do
+                local icons = {}
+                for _, role in ipairs(e.roles or {}) do icons[#icons + 1] = ns.RoleIcon(role, 16) end
+                root:CreateButton(NameText(e.n, e.c) .. "  " .. table.concat(icons, " "), function()
+                    if not ns.Groups:InviteMember(e.n, e.c, e.l, e.r or (e.roles and e.roles[1])) then
+                        ns.Print(L["The group is full."])
+                    end
+                end)
+            end
+        end)
+    end)
 
     m.title = NewLabel(m, nil, "GameFontNormalLarge")
     m.titleHit = NewDungeonHover(m, m.title)
@@ -4318,6 +4733,10 @@ local function BuildManageView(parent)
 
         local full = ns.Groups:CountTaken(mine) >= size
         self.nameInput:SetShown(not full)
+        local backups = mine.plan and Planned.PlanBackups(mine) or {}
+        self.backups:SetShown(#backups > 0)
+        self.backups:SetText(format(L["Backups (%d)"], #backups))
+        self.message:SetPoint("RIGHT", #backups > 0 and self.backups or self, #backups > 0 and "LEFT" or "RIGHT", -8, 0)
         self.guildPost:SetEnabled(ns.Groups:CanPostInGuild())
         -- Greyed for a while (the group's first 5 minutes, or since the last announce): back on
         -- by itself.
@@ -7057,14 +7476,20 @@ end
 function UI:OnInit()
     ns.Groups:OnChange(function()
         UI:Refresh()
-        CheckPlanClash()
+        Planned.CheckPlanClash()
     end)
     ns.Schedule:OnChange(function() UI:Refresh() end)
-    ns.Schedule:OnReminder(OnPlannedReminder)
+    ns.Schedule:OnReminder(Planned.OnPlannedReminder)
+    ns.Schedule:OnNotice(Planned.OnPlannedNotice)
     ns.On("PLAYER_REGEN_ENABLED", function()
-        for id in pairs(heldPopups) do
-            heldPopups[id] = nil
-            ShowStartPopup(id)
+        for id in pairs(Planned.heldPopups) do
+            Planned.heldPopups[id] = nil
+            Planned.ShowStartPopup(id)
+        end
+        if Planned.heldNotices then
+            local list = Planned.heldNotices
+            Planned.heldNotices = nil
+            Planned.ShowNoticeSummary(list)
         end
     end)
     ns.Players:OnChange(function() UI:Refresh() end)

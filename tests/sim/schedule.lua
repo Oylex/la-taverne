@@ -374,7 +374,8 @@ S[#S + 1] = { name = "sched: I'll be late reaches the leader",
             local entry
             for _, e in ipairs(d.roster) do if e.n == m.name then entry = e end end
             if not entry then fails[#fails + 1] = what .. ": not on the roster" return end
-            if (entry.late or false) ~= want then fails[#fails + 1] = what .. ": late " .. tostring(entry.late) end
+            if (entry.late ~= nil) ~= want then fails[#fails + 1] = what .. ": late " .. tostring(entry.late) end
+            if want and entry.late ~= d.start then fails[#fails + 1] = what .. ": late for " .. tostring(entry.late) .. ", not its date" end
             if entry.s ~= "accepted" then fails[#fails + 1] = what .. ": status " .. tostring(entry.s) end
         end
         if not m.ns.Schedule:SetLate(id, true) then fails[#fails + 1] = "SetLate refused" end
@@ -533,6 +534,319 @@ S[#S + 1] = { name = "sched: expired groups are dropped",
         for _, c in ipairs(w:Online()) do
             if c.ns.Schedule:Get(id) then fails[#fails + 1] = c.name .. ": still holds it 3 h after the start" end
         end
+        return fails
+    end }
+
+-- Signs up, then the leader accepts (as DAMAGER unless said).
+local function Join(w, lead, id, m, role)
+    m.ns.Schedule:SignUp(id, { role or "DAMAGER" }, "MAGE", 60)
+    w:Run(20)
+    local got = lead.ns.Schedule:Decide(id, m.name, "accepted", role or "DAMAGER")
+    w:Run(20)
+    return got
+end
+
+local function Entry(c, id, name)
+    local v = Cur(c, id)
+    for _, e in ipairs(v and v.d.roster or {}) do
+        if e.n == name then return e end
+    end
+    return nil
+end
+
+S[#S + 1] = { name = "sched: a weekly group comes back every week",
+    about = "Tuesday and Thursday: after the first date, everyone's next date is the second one, then the "
+        .. "next week's; the leader's addon moves the group on, its marks of past dates dropped",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, m = p[1], p[7]
+        local id = Post(lead, 2, { rep = { 0, 2 * DAY }, me = { r = "TANK", c = "WARRIOR", l = 60 } })
+        w:Run(20)
+        local first = Cur(m, id).d.start
+        local fails = {}
+        local function Next(c, want, what)
+            local got = c.ns.Schedule:When(c.ns.Schedule:Get(id))
+            if got ~= want then fails[#fails + 1] = string.format("%s, %s: next %s, want +%s h", what, c.name,
+                tostring(got and (got - first) / 3600), tostring((want - first) / 3600)) end
+        end
+        Next(m, first, "before")
+        if not m.ns.Schedule:IsWeekly(m.ns.Schedule:Get(id)) then fails[#fails + 1] = "not weekly" end
+        Join(w, lead, id, m)
+        m.ns.Schedule:SetLate(id, true)
+        w:Run(20)
+        w:Run(3 * 3600) -- the first date is over
+        Next(m, first + 2 * DAY, "after the first date")
+        Next(lead, first + 2 * DAY, "after the first date")
+        local v = Cur(m, id)
+        if v.d.start ~= first + 2 * DAY then fails[#fails + 1] = "the leader didn't move it on: start +" .. (v.d.start - first) / 3600 .. " h" end
+        if not (v.d.rep and v.d.rep[2] == 5 * DAY) then fails[#fails + 1] = "week dates not moved on" end
+        local e = Entry(m, id, m.name)
+        if not e or e.s ~= "accepted" then fails[#fails + 1] = "the player didn't stay accepted" end
+        if e and e.late then fails[#fails + 1] = "late for a past date kept" end
+        w:Run(2 * DAY)
+        Next(m, first + 7 * DAY, "after the second date")
+        if m.ns.Schedule:IsOver(m.ns.Schedule:Get(id)) then fails[#fails + 1] = "a weekly group is over" end
+        return fails
+    end }
+
+S[#S + 1] = { name = "sched: a weekly group nobody moves on is dropped",
+    about = "its leader (and co-leader) gone for 4 weeks: everyone drops it; until then it stays",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, m = p[1], p[6]
+        local id = Post(lead, 2, { rep = { 0 } })
+        w:Run(20)
+        lead:Logout()
+        w:Run(3 * 7 * DAY)
+        local fails = {}
+        if not m.ns.Schedule:Get(id) then fails[#fails + 1] = "dropped after 3 weeks" end
+        w:Run(8 * DAY)
+        if m.ns.Schedule:Get(id) then fails[#fails + 1] = "still held after 4 weeks without the leader" end
+        return fails
+    end }
+
+S[#S + 1] = { name = "sched: not this week",
+    about = "an accepted player is out for the next date only: not counted, not reminded, can't take the "
+        .. "lead; the date after, they're back",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, m, other = p[1], p[2], p[3]
+        local id = Post(lead, 1, { rep = { 0 }, me = { r = "TANK", c = "WARRIOR", l = 60 } })
+        w:Run(20)
+        Join(w, lead, id, m)
+        Join(w, lead, id, other)
+        local S2 = m.ns.Schedule
+        local rec = S2:Get(id)
+        local date = S2:When(rec)
+        local reminded = {}
+        S2:OnReminder(function(_, stage, _, _, _, at) reminded[#reminded + 1] = stage .. "@" .. (at - date) end)
+        S2:SetOut(id, date, true)
+        w:Run(30)
+        local fails = {}
+        local e = Entry(lead, id, m.name)
+        if not (e and e.out and e.out[1] == date) then fails[#fails + 1] = "the leader doesn't see the player out" end
+        local c = lead.ns.Schedule:Counts(lead.ns.Schedule:Get(id), date)
+        if c.going ~= 2 or c.out ~= 1 then fails[#fails + 1] = string.format("counts: %d going, %d out", c.going, c.out) end
+        if S2:TakeLeadAt(rec, function() return true end) then fails[#fails + 1] = "out, and may take the lead" end
+        w:Run(3600 + 1800)
+        if #reminded > 0 then fails[#fails + 1] = "reminded while out: " .. table.concat(reminded, ",") end
+        w:Run(7 * DAY - 1800) -- (past the next date: both reminders)
+        if table.concat(reminded, ",") ~= "soon@" .. 7 * DAY .. ",start@" .. 7 * DAY then
+            fails[#fails + 1] = "the next week: " .. table.concat(reminded, ",")
+        end
+        return fails
+    end }
+
+S[#S + 1] = { name = "sched: a full group fills its backups",
+    about = "size 3 with the leader: two players accepted, the third goes to the backups; one moved "
+        .. "to the backups makes room",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead = p[1]
+        local id = Post(lead, 3, { size = 3, me = { r = "TANK", c = "WARRIOR", l = 60 } })
+        w:Run(20)
+        local fails = {}
+        local got = { Join(w, lead, id, p[2]), Join(w, lead, id, p[3]), Join(w, lead, id, p[6]) }
+        if table.concat(got, ",") ~= "accepted,accepted,backup" then fails[#fails + 1] = "decided: " .. table.concat(got, ",") end
+        lead.ns.Schedule:Decide(id, p[3].name, "backup")
+        w:Run(20)
+        local again = lead.ns.Schedule:Decide(id, p[6].name, "accepted", "DAMAGER")
+        if again ~= "accepted" then fails[#fails + 1] = "no room after one moved to the backups: " .. tostring(again) end
+        w:Run(20)
+        local c = p[8].ns.Schedule:Counts(p[8].ns.Schedule:Get(id))
+        if c.going ~= 3 or c.backup ~= 1 then fails[#fails + 1] = string.format("others see %d going, %d backups", c.going, c.backup) end
+        return fails
+    end }
+
+S[#S + 1] = { name = "sched: the co-leader takes sign-ups while the leader is away",
+    about = "a co-leader named, the leader logs out: a sign-up is taken and acknowledged by the "
+        .. "co-leader; the leader back holds it; the co-leader moved to the backups isn't co-leader any more",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, co, m = p[1], p[2], p[7]
+        local id = Post(lead, 20)
+        w:Run(20)
+        Join(w, lead, id, co)
+        lead.ns.Schedule:Update(id, { co = co.name })
+        w:Run(20)
+        lead:Logout()
+        w:Run(60)
+        m.ns.Schedule:SignUp(id, { "HEALER" }, "PRIEST", 60)
+        w:Run(30)
+        local fails = {}
+        local s = m.ns.Schedule:MySignup(id)
+        if not (s and s.acked) then fails[#fails + 1] = "the co-leader didn't acknowledge it" end
+        if not Entry(m, id, m.name) then fails[#fails + 1] = "not on the roster" end
+        lead:Login(2)
+        w:Run(60)
+        if not Entry(lead, id, m.name) then fails[#fails + 1] = "the leader back doesn't hold it" end
+        lead.ns.Schedule:Decide(id, co.name, "backup")
+        w:Run(20)
+        Expect(fails, w, id, Cur(lead, id).rev, true, function(v) return v.d.co and "still co-leader as a backup" or nil end)
+        -- Named again, then withdraws: not co-leader either.
+        lead.ns.Schedule:Decide(id, co.name, "accepted", "DAMAGER")
+        lead.ns.Schedule:Update(id, { co = co.name })
+        w:Run(20)
+        co.ns.Schedule:Withdraw(id)
+        w:Run(30)
+        Expect(fails, w, id, Cur(lead, id).rev, true, function(v) return v.d.co and "still co-leader after leaving" or nil end)
+        return fails
+    end }
+
+S[#S + 1] = { name = "sched: a sign-up to an allied leader is sent again",
+    about = "the allied leader's addon misses the sign-up; it's sent again while the leader is heard "
+        .. "on the alliance channel, and acknowledged",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, m = p[6], p[2] -- (Beta leads, Alpha signs up)
+        local id = Post(lead, 20)
+        w:Run(150) -- (past the leader's second sync, which would send it again too)
+        lead.faults.allyInLost = true
+        m.ns.Schedule:SignUp(id, { "HEALER" }, "PRIEST", 60)
+        w:Run(20)
+        lead.faults.allyInLost = nil
+        local fails = {}
+        if m.ns.Schedule:MySignup(id).acked then fails[#fails + 1] = "acknowledged though it was lost" end
+        w:Run(200)
+        local s = m.ns.Schedule:MySignup(id)
+        if not (s and s.acked) then fails[#fails + 1] = "not sent again to the allied leader" end
+        return fails
+    end }
+
+S[#S + 1] = { name = "sched: leader and co-leader change it at once",
+    about = "both make the next version at the same moment: every copy ends on the same one",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, co = p[1], p[2]
+        local id = Post(lead, 20)
+        w:Run(20)
+        Join(w, lead, id, co)
+        lead.ns.Schedule:Update(id, { co = co.name })
+        w:Run(20)
+        lead.ns.Schedule:Update(id, { note = "from the leader" })
+        co.ns.Schedule:Update(id, { note = "from the co-leader" })
+        w:Run(60)
+        local rev, hash = Cur(lead, id).rev, Cur(lead, id).hash
+        return Expect({}, w, id, rev, false, function(v) return v.hash ~= hash and ("other content: " .. tostring(v.d.note)) or nil end)
+    end }
+
+-- Notices told to c: { "kind:name" or "kind", ... } and whether they came as the login's summary.
+local function Listen(c)
+    local got = { live = {}, offline = {} }
+    c.ns.Schedule:OnNotice(function(list, offline)
+        local into = offline and got.offline or got.live
+        for _, e in ipairs(list) do into[#into + 1] = e.kind .. (e.name and (":" .. e.name) or "") end
+    end)
+    return got
+end
+
+S[#S + 1] = { name = "sched: what changed is told once, to whom it concerns",
+    about = "the leader is told of a sign-up, the player of being accepted; nobody of what they did "
+        .. "themselves; a player offline gets the changes at once after login",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, m, other = p[1], p[6], p[3]
+        w:Run(100) -- (past the login's catch-up)
+        local gl, gm, go = Listen(lead), Listen(m), Listen(other)
+        local id = Post(lead, 20, { me = { r = "TANK", c = "WARRIOR", l = 60 } })
+        w:Run(20)
+        m.ns.Schedule:SignUp(id, { "HEALER" }, "PRIEST", 60)
+        w:Run(20)
+        lead.ns.Schedule:Decide(id, m.name, "accepted", "HEALER")
+        w:Run(20)
+        local fails = {}
+        local function Want(got, which, want, what)
+            local have = table.concat(got[which], ",")
+            if have ~= want then fails[#fails + 1] = string.format("%s (%s): %q, want %q", what, which, have, want) end
+        end
+        Want(gl, "live", "signup:" .. m.name, "leader")
+        Want(gm, "live", "accepted", "player")
+        Want(go, "live", "", "not in it")
+        -- Offline: the group moved (told), another group cancelled (not theirs: not told).
+        local id2 = Post(lead, 30)
+        w:Run(20)
+        m:Logout()
+        w:Run(30)
+        lead.ns.Schedule:Update(id, { start = Now(w) + 40 * 3600 })
+        w:Run(20)
+        lead.ns.Schedule:Cancel(id2)
+        w:Run(20)
+        m:Login(2)
+        gm = Listen(m)
+        w:Run(60)
+        Want(gm, "offline", "", "player, during the catch-up")
+        w:Run(60)
+        Want(gm, "offline", "retime", "player, after login")
+        Want(gm, "live", "", "player, after login")
+        if #gl.live ~= 1 then fails[#fails + 1] = "the leader was told of their own changes: " .. table.concat(gl.live, ",") end
+        return fails
+    end }
+
+S[#S + 1] = { name = "sched: a weekly group edited, same days and time",
+    about = "the leader saves the edit form of a weekly group (its dates typed again, now in another "
+        .. "week): not a new time, nobody asked again; new days are",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, m = p[1], p[6]
+        local id = Post(lead, 2, { rep = { 0, 2 * DAY } })
+        w:Run(20)
+        Join(w, lead, id, m)
+        local d = Cur(lead, id).d
+        -- The same Tuesday and Thursday, typed from the Thursday: the Thursday first.
+        lead.ns.Schedule:Update(id, { all = true, dungeon = d.dungeon, start = d.start + 2 * DAY, rep = { 0, 5 * DAY } })
+        w:Run(20)
+        local fails = {}
+        local v = Cur(m, id)
+        if v.d.timeRev ~= 0 then fails[#fails + 1] = "same days: timeRev " .. v.d.timeRev end
+        if v.d.start ~= d.start then fails[#fails + 1] = "same days: the start moved" end
+        lead.ns.Schedule:Update(id, { start = d.start + DAY, rep = { 0 } })
+        w:Run(20)
+        if m.ns.Schedule:MyState(m.ns.Schedule:Get(id)) ~= "retime" then fails[#fails + 1] = "new days: not asked again" end
+        return fails
+    end }
+
+S[#S + 1] = { name = "sched: a regular out and a date called off are told",
+    about = "the leader is told a regular can't come on a date; the regular is told the leader called "
+        .. "a date off; that date is skipped",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, m = p[1], p[6]
+        w:Run(100)
+        local id = Post(lead, 2, { rep = { 0, 2 * DAY } })
+        w:Run(20)
+        Join(w, lead, id, m)
+        local gl, gm = Listen(lead), Listen(m)
+        local S2 = m.ns.Schedule
+        local first = S2:When(S2:Get(id))
+        S2:SetOut(id, first + 2 * DAY, true)
+        w:Run(20)
+        lead.ns.Schedule:SetDateOff(id, first, true)
+        w:Run(20)
+        local fails = {}
+        if table.concat(gl.live, ",") ~= "out:" .. m.name then fails[#fails + 1] = "leader told: " .. table.concat(gl.live, ",") end
+        if table.concat(gm.live, ",") ~= "dateoff" then fails[#fails + 1] = "player told: " .. table.concat(gm.live, ",") end
+        local nextDate = S2:When(S2:Get(id))
+        if nextDate ~= first + 2 * DAY then fails[#fails + 1] = "the date called off isn't skipped" end
+        return fails
+    end }
+
+S[#S + 1] = { name = "sched: a date started by a player taking the lead",
+    about = "a live group is seen for the planned group: the leader's addon marks that date started; "
+        .. "a weekly group goes on to its next date",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, m = p[1], p[6]
+        local id = Post(lead, 1, { rep = { 0 } })
+        w:Run(20)
+        local date = m.ns.Schedule:When(m.ns.Schedule:Get(id))
+        w:Run(3600 + 400)
+        for _, c in ipairs(w:Online()) do c.ns.Schedule:NoteLive(id) end
+        w:Run(40)
+        local fails = {}
+        local v = Cur(m, id)
+        if not (v and v.d.started == date) then fails[#fails + 1] = "not marked started: " .. tostring(v and v.d.started) end
+        local nextDate = m.ns.Schedule:When(m.ns.Schedule:Get(id))
+        if nextDate ~= date + 7 * DAY then fails[#fails + 1] = "next date +" .. tostring(nextDate and (nextDate - date) / 3600) .. " h" end
         return fails
     end }
 

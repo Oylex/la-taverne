@@ -1502,14 +1502,15 @@ function Groups:SetMemberRole(key, role)
 end
 
 -- Invite a guild member after the group is posted.
-function Groups:InviteMember(name, class, level)
+function Groups:InviteMember(name, class, level, role)
     local l = self:GetMine()
     if not l then return false end
     local key = ns.NameKey(name)
     if l.members[key] or self:CountTaken(l) >= self:GetSize(l) then return false end
     local existing = l.pending[key]
     if existing and existing.status ~= "request" then return false end
-    l.pending[key] = NewPending(name, class, level, existing and existing.role, "invited", nil, nil, existing and existing.tag)
+    l.pending[key] = NewPending(name, class, level, role or (existing and existing.role), "invited", nil, nil,
+        existing and existing.tag)
     self:Broadcast()
     Changed()
     return true

@@ -658,6 +658,13 @@ function Vouch:HeardRecently(name, guild)
         and GetServerTime() - entry.seen < ONLINE
 end
 
+-- Heard from their La Taverne on the alliance channel lately, whatever their guild: they're
+-- online (Schedule.lua: an allied leader who can take a sign-up).
+function Vouch:HeardFrom(name)
+    local entry = players[ns.NameKey(name) or ""]
+    return entry ~= nil and entry.seen ~= nil and GetServerTime() - entry.seen < ONLINE
+end
+
 -- Confirmed (not "not checked yet", "disputed", or anything else): auto-invite may invite them
 -- without a click.
 function Vouch:IsConfirmed(name)

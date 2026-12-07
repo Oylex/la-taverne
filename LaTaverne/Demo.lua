@@ -174,8 +174,8 @@ local function Build()
         { { lead5, "TANK" }, { Person(), "HEALER" }, { Person(), "DAMAGER" }, { Person(), "DAMAGER" }, { Person(), "DAMAGER" } })
 
     -- Planned groups (Schedule.lua): mine tomorrow evening (sign-ups to answer), an allied one
-    -- tonight I'm accepted in, a world boss in two days and an allied group not confirmed yet
-    -- (both to sign up to). Times on my own clock, like the real ones.
+    -- tonight I'm accepted in, a weekly one I'm a regular of, a world boss in two days and an
+    -- allied group not confirmed yet (both to sign up to). Times on my own clock, like the real ones.
     local planned, signups, plannedTags = {}, {}, {}
     local C = ns.Clock
     local days = C.Days()
@@ -216,6 +216,12 @@ local function Build()
         Entry(Person(ALLY_TAG), "accepted", "HEALER"), Entry(Person(), "waiting", nil, { "DAMAGER" }),
     }, { discord = true, dc = "Donjons" })
     signups[id2] = { leader = pl2.name, op = "join", acked = true }
+    local pl5 = Person()
+    local id5 = Planned(pl5, dungeons[5] or dungeons[1], At(2, 20, 0), Note("Demo: every week, same team"), {
+        Entry(pl5, "accepted", RoleFor(pl5.class)), Me(myPlannedRole), Entry(Person(), "accepted", "TANK"),
+        Entry(Person(ALLY_TAG), "accepted", "DAMAGER"), Entry(Person(), "backup", nil, { "DAMAGER" }),
+    }, { rep = { 0, 2 * 24 * 3600 } })
+    signups[id5] = { leader = pl5.name, op = "join", acked = true }
     local pl3 = Person()
     Planned(pl3, "WORLDBOSS", At(3, 21, 0), "", {
         Entry(pl3, "accepted", "TANK"), Entry(Person(), "accepted", "TANK"), Entry(Person(ALLY_TAG), "accepted", "HEALER"),
@@ -600,7 +606,8 @@ local function PatchAll()
             return l
         end)
         local function No() return false end
-        for _, name in ipairs({ "Create", "Update", "Cancel", "Decide", "SignUp", "Withdraw", "SetLate", "MarkStarted", "Sync" }) do
+        for _, name in ipairs({ "Create", "Update", "Cancel", "Decide", "SignUp", "Withdraw", "SetLate", "SetOut",
+            "SetDateOff", "MarkStarted", "NoteLive", "Sync" }) do
             Patch(S, name, No)
         end
     end
