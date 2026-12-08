@@ -59,7 +59,7 @@ Everything works inside your own guild right away. Linking allied guilds is done
 
 ### Availability
 
-- **I'm available:** your roles, any dungeon at your level or the dungeons, raids, battlegrounds and activities you choose (mix them as you like) and the zones for those activities, for how long, and a note. A `/reload` keeps it; a logout ends it, and the note and choices start empty again.
+- **I'm available:** your roles; for dungeons, raids, battlegrounds and activities, each its own choice: none, any (at your level), or the ones you tick (mix them as you like); the zones for those activities, for how long, and a note. A `/reload` keeps it; a logout ends it, and the note and choices start over.
 - Leaders see you right away and can invite you in one click.
 - Shortly before it ends, a window offers **+15 min**, **+1 h** or **Stop**.
 - The **Availability** tab lists who's free: **Available players** first, with their roles, dungeons and note. With your group open, **Only those who fit my group** keeps the others under **Available, but not for your group**.
@@ -217,7 +217,7 @@ Tout marche tout de suite dans votre guilde. Le lien avec les guildes alliées s
 
 ### Disponibilités
 
-- **Je suis disponible :** vos rôles, n'importe quel donjon à votre niveau ou les donjons, raids, champs de bataille et activités que vous choisissez (mélangés à votre guise) et les zones de ces activités, pour combien de temps, et une note. Un `/reload` la garde ; une déconnexion y met fin, et la note et les choix repartent à zéro.
+- **Je suis disponible :** vos rôles ; pour les donjons, raids, champs de bataille et activités, chacun son choix : aucun, n'importe lequel (à votre niveau) ou ceux que vous cochez (mélangés à votre guise) ; les zones de ces activités, pour combien de temps, et une note. Un `/reload` la garde ; une déconnexion y met fin, et la note et les choix repartent à zéro.
 - Les chefs vous voient tout de suite et peuvent vous inviter en un clic.
 - Peu avant la fin, une fenêtre propose **+15 min**, **+1 h** ou **Arrêter**.
 - L'onglet **Disponibilités** liste qui est libre : les **Joueurs disponibles** d'abord, avec leurs rôles, leurs donjons et leur note. Avec votre groupe ouvert, **Seulement ceux qui conviennent à mon groupe** range les autres sous **Disponibles, mais pas pour votre groupe**.

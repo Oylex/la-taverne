@@ -2242,23 +2242,35 @@ end
 -- a list), duration, note, and a preview of my row. Already available: the same page saves
 -- the changes, or stops.
 
--- Dungeons an available player asked for, short enough for one line: two names, then "+2".
--- dungeons: a set; empty or nil means any dungeon at their level (anyText).
-local function DungeonsShort(dungeons, anyText)
-    if not dungeons or not next(dungeons) then return anyText end
-    local names = {}
-    for key in pairs(dungeons) do names[#names + 1] = ns.KindName(key) end
-    table.sort(names)
+-- What an available player wants, by name: "any" of each kind they want any of ("any dungeon",
+-- at their level), then the ones they chose, by name. dungeons: a set of keys; any: a set of
+-- kinds (Players.AnyOf).
+local AVAIL_ANY = { dungeons = L["any dungeon"], raids = L["any raid"], battlegrounds = L["any battleground"],
+    activities = L["any activity"] }
+local function WantedNames(dungeons, any)
+    local names, chosen = {}, {}
+    for _, kind in ipairs(ns.Players.KINDS) do
+        if any and any[kind] then names[#names + 1] = AVAIL_ANY[kind] end
+    end
+    for key in pairs(dungeons or {}) do chosen[#chosen + 1] = ns.KindName(key) end
+    table.sort(chosen)
+    for _, name in ipairs(chosen) do names[#names + 1] = name end
+    return names
+end
+
+-- The same, short enough for one line: two names, then "+2".
+local function DungeonsShort(dungeons, any)
+    local names = WantedNames(dungeons, any)
     if #names <= 2 then return table.concat(names, ", ") end
     return names[1] .. ", " .. names[2] .. " " .. format(L["+%d more"], #names - 2)
 end
 
 -- The zones a player chose for their activities, by name: a list, or nil when they chose none
 -- (or no activity: the zones are only for activities).
-local function ZoneNames(dungeons, zones)
-    if not zones or not next(zones) or not dungeons then return nil end
-    local activity = false
-    for key in pairs(dungeons) do if ns.IsActivity(key) then activity = true break end end
+local function ZoneNames(dungeons, any, zones)
+    if not zones or not next(zones) then return nil end
+    local activity = any ~= nil and any.activities == true
+    for key in pairs(dungeons or {}) do if ns.IsActivity(key) then activity = true break end end
     if not activity then return nil end
     local names = {}
     for id in pairs(zones) do names[#names + 1] = ns.ZoneName(id) or tostring(id) end
@@ -2267,20 +2279,20 @@ local function ZoneNames(dungeons, zones)
 end
 
 -- The second line of a player in the Players list: roles, dungeons (short), zones, note.
-local function AvailDetail(roles, dungeons, note, anyText, zones)
+local function AvailDetail(roles, dungeons, any, note, zones)
     local icons = ""
     for _, role in ipairs(ns.Groups.ROLES) do
         if roles and roles[role] then icons = icons .. ns.RoleIcon(role) .. " " end
     end
     note = note and strtrim(note) ~= "" and ("  |cffffffff\"" .. strtrim(note) .. "\"|r") or ""
-    local names = ZoneNames(dungeons, zones)
+    local names = ZoneNames(dungeons, any, zones)
     local where = ""
     if names then
         where = #names <= 2 and table.concat(names, ", ")
             or (names[1] .. ", " .. names[2] .. " " .. format(L["+%d more"], #names - 2))
         where = " |cffbfbfbf" .. format(L["(zones: %s)"], where) .. "|r"
     end
-    return icons .. "|cff9fdf7f" .. DungeonsShort(dungeons, anyText) .. "|r" .. where .. note
+    return icons .. "|cff9fdf7f" .. DungeonsShort(dungeons, any) .. "|r" .. where .. note
 end
 
 -- Why I can't be available while in a party, said for where I am: leading my posted group,
@@ -2300,18 +2312,21 @@ local function InPartyText(onList)
 end
 
 -- Tooltip lines with everything: roles, every dungeon, the note.
-local function AvailTooltip(title, roles, dungeons, note, anyText, zones)
+local function AvailTooltip(title, roles, dungeons, any, note, zones)
     local lines = { title }
     local roleNames = {}
     for _, role in ipairs(ns.Groups.ROLES) do
         if roles and roles[role] then roleNames[#roleNames + 1] = ns.RoleIcon(role) .. " " .. ns.RoleLabel(role) end
     end
     if #roleNames > 0 then lines[#lines + 1] = table.concat(roleNames, "   ") end
-    if dungeons and next(dungeons) then
+    lines[#lines + 1] = "|cffffd100" .. L["Looking for"] .. ":|r"
+    for _, kind in ipairs(ns.Players.KINDS) do
+        if any and any[kind] then lines[#lines + 1] = "|cff9fdf7f" .. AVAIL_ANY[kind] .. "|r" end
+    end
+    do
         local keys = {}
-        for key in pairs(dungeons) do keys[#keys + 1] = key end
+        for key in pairs(dungeons or {}) do keys[#keys + 1] = key end
         table.sort(keys, function(a, b) return ns.KindName(a) < ns.KindName(b) end)
-        lines[#lines + 1] = "|cffffd100" .. L["Looking for"] .. ":|r"
         for _, key in ipairs(keys) do
             -- With the name in the other languages switched on in Options, in grey.
             local others = {}
@@ -2325,10 +2340,8 @@ local function AvailTooltip(title, roles, dungeons, note, anyText, zones)
             lines[#lines + 1] = "|cff9fdf7f" .. ns.KindName(key) .. "|r"
                 .. (#others > 0 and ("  |cff808080(" .. table.concat(others, ", ") .. ")|r") or "")
         end
-    else
-        lines[#lines + 1] = "|cff9fdf7f" .. anyText .. "|r"
     end
-    local names = ZoneNames(dungeons, zones)
+    local names = ZoneNames(dungeons, any, zones)
     if names then
         lines[#lines + 1] = "|cffffd100" .. L["Activity zones"] .. ":|r " .. table.concat(names, ", ")
     end
@@ -2388,27 +2401,72 @@ local function BuildAvailabilityForm(parent, onDone)
     local rolesHint = NewLabel(inner, L["The same as the roles bar of the Groups tab."], "GameFontDisableSmall")
     rolesHint:SetPoint("TOPLEFT", LEFT + 6 + 3 * 52 + 8, TOP - 20)
 
-    -- Type: any dungeon at my level, or the ones ticked in the list (ticking one picks "chosen"):
-    -- dungeons, raids, battlegrounds and activity types, as many of each as I like. A switch
-    -- above the list shows one kind at a time, each button with how many of its kind are ticked
-    -- ("Raids (1)"), so the four kinds show at a glance. Each button as wide as its text.
+    -- Type: dungeons, raids, battlegrounds and activity types, each kind on its own (any mix of
+    -- them): none, any (at my level: Players.AnyFitsKind), or the ones ticked in its list. A
+    -- switch shows one kind at a time, each button saying its choice ("Raids (1)", "Donjons
+    -- (tous)"), so the four show at a glance; under it, the kind's three choices, then its list.
+    -- "Any" shows in the list what it takes (ticked, faded); ticking one there starts a list from
+    -- that. draft.mode[kind]: "none", "any" or "list"; draft.dungeons keeps the ticks of every
+    -- kind (only the "list" kinds' count).
+    local KindOf = ns.Groups.KindOf
+    local KIND_TEXT = {
+        dungeons = { name = L["Dungeons"], anyName = L["Dungeons (any)"], none = L["None"], any = L["Any"],
+            tip = L["Any dungeon at your level (not grey or red): the ones ticked in the list."] },
+        raids = { name = L["Raids"], anyName = L["Raids (any)"], none = L["None"], any = L["Any"],
+            tip = L["Any raid you can enter (level 60): the ones ticked in the list."] },
+        battlegrounds = { name = L["Battlegrounds"], anyName = L["Battlegrounds (any)"], none = L["None"], any = L["Any"],
+            tip = L["Any battleground open at your level: the ones ticked in the list."] },
+        activities = { name = L["Activities"], anyName = L["Activities (any)"], none = L["None (activities)"],
+            any = L["Any (activities)"], tip = L["Any type of activity, in the zones below (none: anywhere)."] },
+    }
     NewLabel(inner, L["Type"]):SetPoint("TOPLEFT", 8, TOP - 62)
-    f.any = NewRadio(inner, L["Any dungeon at my level"], function() draft.any = true f:Refresh() end)
-    f.any:SetPoint("TOPLEFT", LEFT, TOP - 60)
-    f.chosen = NewRadio(inner, L["Chosen in the list"], function() draft.any = false f:Refresh() end)
-    f.chosen:SetPoint("TOPLEFT", LEFT, TOP - 84)
-    local KIND_NAMES = { dungeons = L["Dungeons"], raids = L["Raids"], battlegrounds = L["Battlegrounds"],
-        activities = L["Activities"] }
     f.kind = NewSwitch(inner, nil, {
-        { text = KIND_NAMES.dungeons, value = "dungeons" },
-        { text = KIND_NAMES.raids, value = "raids" },
-        { text = KIND_NAMES.battlegrounds, value = "battlegrounds" },
-        { text = KIND_NAMES.activities, value = "activities" },
+        { text = KIND_TEXT.dungeons.name, value = "dungeons" },
+        { text = KIND_TEXT.raids.name, value = "raids" },
+        { text = KIND_TEXT.battlegrounds.name, value = "battlegrounds" },
+        { text = KIND_TEXT.activities.name, value = "activities" },
     }, function() return f.tab end, function(kind) f.tab = kind f.rescroll = true f:Refresh() end)
-    f.kind:SetPoint("TOPRIGHT", inner, "TOPRIGHT", -24, TOP - 82)
-    -- Above it: the kinds mix (it isn't one or the other).
-    f.mixHint = NewLabel(inner, L["Tick as many as you like, of every kind at once."], "GameFontHighlightSmall")
-    f.mixHint:SetPoint("BOTTOMRIGHT", f.kind, "TOPRIGHT", 0, 6)
+    f.kind:SetPoint("TOPLEFT", LEFT, TOP - 58)
+
+    -- The shown kind's choice: none, any, or the list.
+    local function SetMode(mode)
+        draft.mode[f.tab] = mode
+        f:Refresh()
+    end
+    f.modes = {
+        NewRadio(inner, "", function() SetMode("none") end),
+        NewRadio(inner, "", function() SetMode("any") end),
+        NewRadio(inner, L["Chosen in the list"], function() SetMode("list") end),
+    }
+    f.modes[1].value, f.modes[2].value, f.modes[3].value = "none", "any", "list"
+    f.modes[2]:SetScript("OnEnter", function(self) ShowTooltip(self, { self.label:GetText(), KIND_TEXT[f.tab].tip }) end)
+    f.modes[2]:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    function f:LayoutModes()
+        local x = LEFT
+        for i, b in ipairs(self.modes) do
+            if i == 1 then b.label:SetText(KIND_TEXT[self.tab].none) end
+            if i == 2 then b.label:SetText(KIND_TEXT[self.tab].any) end
+            local w = math.ceil(b.label:GetStringWidth() or 0)
+            b:SetHitRectInsets(0, -(w + 6), 0, 0)
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", x, TOP - 86)
+            b:SetChecked(draft.mode[self.tab] == b.value)
+            x = x + 18 + 4 + w + 22
+        end
+    end
+    -- On the right: the kinds mix (each its own choice).
+    f.mixHint = NewLabel(inner, L["Each kind has its own choice: mix them as you like."], "GameFontDisableSmall")
+    f.mixHint:SetPoint("TOPRIGHT", inner, "TOPRIGHT", -24, TOP - 84)
+    f.mixHint:SetWidth(210)
+    f.mixHint:SetJustifyH("RIGHT")
+
+    -- Is this one ticked: chosen in the list, or taken by "any" (at my level)?
+    local function Ticked(key)
+        local kind = KindOf(key)
+        local mode = draft.mode[kind]
+        if mode == "any" then return ns.CanEnter(key) and P.AnyFitsKind(kind, key, UnitLevel("player")) end
+        return mode == "list" and draft.dungeons[key] == true
+    end
     f.list = NewScrollList(inner, 22, function(row, d)
         if not row.built then
             row.check = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
@@ -2420,11 +2478,12 @@ local function BuildAvailabilityForm(parent, onDone)
         end
         SetDungeonLine(row, d)
         if d.activity then row.name:SetText(ns.KindName(d.key)) end
-        row.check:SetChecked(draft.dungeons[d.key] == true)
+        local ticked = Ticked(d.key)
+        row.check:SetChecked(ticked)
         -- A raid or a battleground below its level: can't be ticked (the game won't let me in),
         -- says why.
         local open = ns.CanEnter(d.key)
-        row.check:SetEnabled(open or draft.dungeons[d.key] == true)
+        row.check:SetEnabled(open or ticked)
         row.check:SetMotionScriptsWhileDisabled(true)
         row.name:SetAlpha(open and 1 or 0.5)
         row.check:SetScript("OnEnter", function()
@@ -2436,8 +2495,16 @@ local function BuildAvailabilityForm(parent, onDone)
         end)
         row.check:SetScript("OnLeave", function() GameTooltip:Hide() end)
         row.check:SetScript("OnClick", function(self)
+            local kind = KindOf(d.key)
+            if draft.mode[kind] ~= "list" then
+                -- A list from what showed ticked: "any"'s ones, or none.
+                local from = {}
+                for _, e in ipairs(f:Choices()) do if Ticked(e.key) then from[e.key] = true end end
+                for key in pairs(draft.dungeons) do if KindOf(key) == kind then draft.dungeons[key] = nil end end
+                for key in pairs(from) do draft.dungeons[key] = true end
+                draft.mode[kind] = "list"
+            end
             draft.dungeons[d.key] = self:GetChecked() and true or nil
-            draft.any = false
             f:Refresh()
         end)
     end)
@@ -2509,7 +2576,7 @@ local function BuildAvailabilityForm(parent, onDone)
         if full then self.zoneAdd:Disable() else self.zoneAdd:Enable() end
         self.zonePlaceholder:SetText(full and format(L["%d at most"], P.ZONES_MAX) or L["Add a zone..."])
         self.zoneHint:SetText(#ids == 0 and L["None: anywhere"] or "")
-        local alpha = draft.any and 0.45 or 1
+        local alpha = draft.mode.activities == "none" and 0.45 or 1
         for _, w in ipairs({ self.zoneLabel, self.zoneAdd, self.zoneHint }) do w:SetAlpha(alpha) end
     end
 
@@ -2579,35 +2646,52 @@ local function BuildAvailabilityForm(parent, onDone)
     function f:Load()
         local s = P.Settings()
         draft = { roles = CopyTable(ns.Groups:GetMyRoles()), dungeons = CopyTable(s.dungeons), zones = CopyTable(s.zones),
-            duration = s.duration or P.DEFAULT_DURATION, note = s.note or "" }
-        draft.any = not next(draft.dungeons)
+            duration = s.duration or P.DEFAULT_DURATION, note = s.note or "", mode = {} }
+        for _, kind in ipairs(P.KINDS) do draft.mode[kind] = s.any[kind] and "any" or "none" end
+        for key in pairs(draft.dungeons) do
+            if draft.mode[KindOf(key)] == "none" then draft.mode[KindOf(key)] = "list" end
+        end
+        -- Opens on the first kind I want something of.
         self.tab = "dungeons"
+        for i = #P.KINDS, 1, -1 do
+            if draft.mode[P.KINDS[i]] ~= "none" then self.tab = P.KINDS[i] end
+        end
         self.rescroll = true
         self.note:SetText(draft.note)
     end
     f:SetScript("OnShow", function(self) self:Load() end)
 
     -- The list: the dungeons, raids, battlegrounds or activity types (the switch's kind).
-    local KindOf = ns.Groups.KindOf
     function f:Choices()
         if self.tab == "activities" then return ns.Activities end
         local tab = self.tab
         return PickableDungeons(false, true, function(d) return KindOf(d.key) == tab end)
     end
 
-    -- The switch: each kind's name, with how many are ticked ("Raids (1)").
-    function f:UpdateKinds()
-        local counts = { dungeons = 0, raids = 0, battlegrounds = 0, activities = 0 }
-        if not draft.any then
-            for key in pairs(draft.dungeons) do counts[KindOf(key)] = counts[KindOf(key)] + 1 end
+    -- What I want, as Players.Apply takes it: the ticks of the "list" kinds, the "any" kinds.
+    function f:Wanted()
+        local dungeons, any = {}, {}
+        for key in pairs(draft.dungeons) do
+            if draft.mode[KindOf(key)] == "list" then dungeons[key] = true end
         end
+        for kind, mode in pairs(draft.mode) do
+            if mode == "any" then any[kind] = true end
+        end
+        return dungeons, any
+    end
+
+    -- The switch: each kind's name with its choice: "(any)", how many are ticked ("Raids (1)"),
+    -- or nothing.
+    function f:UpdateKinds()
+        local dungeons = self:Wanted()
+        local counts = { dungeons = 0, raids = 0, battlegrounds = 0, activities = 0 }
+        for key in pairs(dungeons) do counts[KindOf(key)] = counts[KindOf(key)] + 1 end
         for _, b in ipairs(self.kind.buttons) do
-            local n = counts[b.value]
-            b:SetText(KIND_NAMES[b.value] .. (n > 0 and (" (" .. n .. ")") or ""))
+            local n, t = counts[b.value], KIND_TEXT[b.value]
+            b:SetText(draft.mode[b.value] == "any" and t.anyName or (t.name .. (n > 0 and (" (" .. n .. ")") or "")))
         end
         self.kind:Update()
-        self.kind:SetAlpha(draft.any and 0.45 or 1)
-        self.mixHint:SetAlpha(draft.any and 0.45 or 1)
+        self:LayoutModes()
     end
 
     function f:Refresh()
@@ -2626,35 +2710,34 @@ local function BuildAvailabilityForm(parent, onDone)
             button:SetAllowed(ns.CanTakeRole(class, role))
             button:SetChecked(draft.roles[role] == true)
         end
-        self.any:SetChecked(draft.any)
-        self.chosen:SetChecked(not draft.any)
         local choices = self:Choices()
         SetListData(self.list, choices)
         -- Opened, or another kind: on the first one ticked, or the first green one.
         if self.rescroll then
             self.rescroll = nil
-            ScrollToStart(self.list, choices, function(d) return d end, function(d) return draft.dungeons[d.key] end)
+            ScrollToStart(self.list, choices, function(d) return d end, function(d) return Ticked(d.key) end)
         end
         self:UpdateKinds()
         self:UpdateZones()
-        self.list:SetAlpha(draft.any and 0.45 or 1)
+        -- Not my own list (none, or what "any" takes): faded, still clickable (a tick starts one).
+        self.list:SetAlpha(draft.mode[self.tab] == "list" and 1 or 0.45)
         for _, b in ipairs(self.durations) do
             if b.seconds == draft.duration then b:LockHighlight() else b:UnlockHighlight() end
         end
 
         -- Preview: the same two lines as in the Players list (and its tooltip with everything).
-        local dungeons = (not draft.any) and draft.dungeons or nil
+        local dungeons, any = self:Wanted()
         local me = ns.FullName("player")
         self.preview.name:SetText(NameText(me, class) .. " |cff808080" .. format(L["Level %d"], UnitLevel("player")) .. "|r")
-        self.preview.detail:SetText(AvailDetail(draft.roles, dungeons, draft.note, L["any dungeon at their level"], draft.zones))
-        self.preview.tooltip = AvailTooltip(NameText(me, class), draft.roles, dungeons, draft.note, L["any dungeon at their level"], draft.zones)
+        self.preview.detail:SetText(AvailDetail(draft.roles, dungeons, any, draft.note, draft.zones))
+        self.preview.tooltip = AvailTooltip(NameText(me, class), draft.roles, dungeons, any, draft.note, draft.zones)
 
         -- Buttons: start (or save), and stop while available.
         local why
         if not next(draft.roles) then
             why = L["Tick at least one role you can play first."]
-        elseif not draft.any and not next(draft.dungeons) then
-            why = L["Tick at least one in the list, or any dungeon at my level."]
+        elseif not next(dungeons) and not next(any) then
+            why = L["Choose something for at least one kind: any, or ticked in its list."]
         elseif not active and (ns.InParty() or ns.Groups:GetMine()) then
             why = InPartyText(false)
         end
@@ -2670,9 +2753,9 @@ local function BuildAvailabilityForm(parent, onDone)
     f.confirm:SetScript("OnClick", function()
         local active = P:IsActive()
         local d = CopyTable(draft)
-        if d.any then wipe(d.dungeons) end
-        -- (Zones are for activities: none ticked, none kept.)
-        local activity = false
+        d.dungeons, d.any = f:Wanted()
+        -- (Zones are for activities: none wanted, none kept.)
+        local activity = d.any.activities == true
         for key in pairs(d.dungeons) do if ns.IsActivity(key) then activity = true end end
         if not activity then wipe(d.zones) end
         local ok, err = P:Apply(d, not active)
@@ -3464,10 +3547,11 @@ local function BuildCreateForm(parent)
     PlaceAfterLabel(f.discordChannel, f.discord, 14)
     SetPlaceholder(f.discordChannel, L["Channel name"])
 
-    -- Reset only shows when there's something to clear: a dungeon, my role, players added,
-    -- roles given to party members, a changed mix, a note, an option.
+    -- Reset only shows when there's something to clear: a dungeon or activity type, a date, my
+    -- role, players added, roles given to party members, a changed mix, a note, an option. Not
+    -- the Type or When switches alone: switching back is one click, nothing to clear.
     local function UpdateReset()
-        local dirty = f.dungeon or f.activity or f.later
+        local dirty = f.dungeon or f.activityKey or (f.later and f.picker:Get())
             or strtrim(f.title:GetText() or "") ~= "" or f.myRole ~= ns.Groups:GetLastRole() or next(f.extra) or next(f.partyRoles) or f.mixChanged
             or f.newbies:GetChecked() or f.discord:GetChecked()
             or strtrim(note:GetText() or "") ~= "" or strtrim(f.discordChannel:GetText() or "") ~= ""
@@ -3690,6 +3774,16 @@ local function BuildCreateForm(parent)
             self.discordChannel:SetText(r.discordChannel or "")
             note:SetText(r.note or "")
             note:ClearFocus()
+            self.error = nil
+        end
+        -- "Create this group" from the Players page, for any of a kind: that kind, nothing chosen.
+        if UI.presetKind then
+            local kind = UI.presetKind
+            self.activity = kind == "activities" or nil
+            self.raid = kind == "raids" or nil
+            self.bg = kind == "battlegrounds" or nil
+            self.dungeon, self.activityKey = nil, nil
+            UI.presetKind, UI.presetDungeon, UI.presetZone = nil, nil, nil
             self.error = nil
         end
         -- "Create this group" from the Players page: start on that dungeon.
@@ -5310,8 +5404,9 @@ function InitPlayerRow(row, e)
     row.name:ClearAllPoints()
     if available then
         row.name:SetPoint("TOPLEFT", 8, -4)
-        row.detail:SetText(AvailDetail(a.roles, a.dungeons, a.note, L["any dungeon at their level"], a.zones))
-        row.detailHit.tooltip = AvailTooltip(NameText(e.name, e.class, tag), a.roles, a.dungeons, a.note, L["any dungeon at their level"], a.zones)
+        local any = ns.Players.AnyOf(a)
+        row.detail:SetText(AvailDetail(a.roles, a.dungeons, any, a.note, a.zones))
+        row.detailHit.tooltip = AvailTooltip(NameText(e.name, e.class, tag), a.roles, a.dungeons, any, a.note, a.zones)
     else
         row.name:SetPoint("LEFT", 8, 0)
         row.detail:SetText("")
@@ -5353,7 +5448,8 @@ local function InitDemandRow(row, d)
         row.create:SetPoint("RIGHT", -4, 0)
         row.built = true
     end
-    row.name:SetText(ns.KindName(d.dungeon))
+    -- (Any of a kind: "Any battleground", capitalized at the start of the row.)
+    row.name:SetText(d.anyKind and (AVAIL_ANY[d.anyKind]:gsub("^%l", string.upper)) or ns.KindName(d.dungeon))
     row.nameHit = row.nameHit or NewDungeonHover(row, row.name)
     row.nameHit.dungeon = d.dungeon
     row.nameHit:Fit()
@@ -5365,7 +5461,8 @@ local function InitDemandRow(row, d)
     local free = not ns.Groups:GetMine() and not ns.Groups:GetJoined()
     row.create:SetShown(free and true or false)
     row.create:SetScript("OnClick", function()
-        UI.presetDungeon, UI.presetZone = d.dungeon, d.zone
+        -- (Any of a kind: the form on that kind, nothing chosen yet.)
+        UI.presetDungeon, UI.presetZone, UI.presetKind = d.dungeon, d.zone, d.anyKind
         UI:ShowPage("mygroup")
     end)
 end
@@ -5413,8 +5510,6 @@ local function BuildPlayersPanel()
     -- Wanted groups: the dungeons, raids, battlegrounds and activities available players asked
     -- for. Hidden when nobody asked.
     p.demandHeader = NewSectionHeader(p, L["Wanted groups"])
-    p.anyLine = NewLabel(p, "", "GameFontDisableSmall")
-    p.anyLine:SetPoint("LEFT", p.demandHeader, "RIGHT", 12, 0)
     p.demand = NewScrollList(p, 24, InitDemandRow)
 
     -- Players: two folding sections in one list, available players (open) then the others
@@ -5433,7 +5528,6 @@ local function BuildPlayersPanel()
         self.status:SetPoint("RIGHT", self, "RIGHT", -8, 0)
         local y = available and -132 or ((self.status:GetText() or "") ~= "" and -72 or -40)
         ShowSection(self.demandHeader, showDemand)
-        self.anyLine:SetShown(showDemand)
         self.demand:SetShown(showDemand and demandRows > 0)
         if showDemand then
             self.demandHeader:ClearAllPoints()
@@ -5462,7 +5556,7 @@ local function BuildPlayersPanel()
         self.avail:SetEnabled(not ns.InParty() and not ns.Groups:GetMine())
         self.change:SetShown(active)
         local s = P.Settings()
-        local forText = DungeonsShort(s.dungeons, L["any dungeon at my level"])
+        local forText = DungeonsShort(s.dungeons, s.any)
         if active then
             local left = P:Remaining()
             local timeText = left and format(L["Available for %d more min"], math.max(1, math.ceil(left / 60)))
@@ -5481,10 +5575,9 @@ local function BuildPlayersPanel()
         self.note:SetShown(active)
         if not self.note:HasFocus() then self.note:SetText(s.note or "") end
 
-        local demand, anyCount = P:GetDemand()
+        local demand = P:GetDemand()
         SetListData(self.demand, demand)
-        self.anyLine:SetText(anyCount > 0 and format(L["%d available for any dungeon at their level"], anyCount) or "")
-        self:Layout(active, math.min(#demand, 3), #demand > 0 or anyCount > 0)
+        self:Layout(active, math.min(#demand, 3), #demand > 0)
 
         -- Available players first (only those who fit my open group, when ticked), then the
         -- available ones who don't fit, then the rest behind "Players not looking for a group

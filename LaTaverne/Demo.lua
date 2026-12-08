@@ -445,27 +445,7 @@ local function PatchAll()
         for _, e in ipairs(data.onlineOthers) do out[#out + 1] = e end
         return out
     end)
-    Patch(P, "GetDemand", function()
-        local byKey, anyCount = {}, 0
-        for _, a in ipairs(data.available) do
-            if not a.afk then
-                if a.dungeons then
-                    for key in pairs(a.dungeons) do
-                        local d = byKey[key] or { dungeon = key, total = 0 }
-                        byKey[key] = d
-                        d.total = d.total + 1
-                        for role in pairs(a.roles) do d[role] = (d[role] or 0) + 1 end
-                    end
-                else
-                    anyCount = anyCount + 1
-                end
-            end
-        end
-        local list = {}
-        for _, d in pairs(byKey) do list[#list + 1] = d end
-        table.sort(list, function(a, b) return a.total > b.total end)
-        return list, anyCount
-    end)
+    Patch(P, "GetDemand", function() return P.Demand(data.available) end)
     Patch(P, "GetGuildAddonUsers", function() return data.guildUsers end)
     for _, name in ipairs({ "Start", "Stop", "Extend", "AskWho", "Broadcast" }) do Patch(P, name, Nothing) end
 

@@ -1,10 +1,11 @@
 -- Players: who can I ask?
 --
 -- "I'm available": a solo player says they want a group, with the roles ticked in the roles
--- bar, for any dungeon at their level or chosen dungeons, raids, battlegrounds and activity types (several
--- kinds at once), the zones of those activities (none: anywhere), and a short note. A /reload
--- keeps it (and its choices); a logout ends it. Not available, the note, the choices and the
--- zones start empty at each login or reload (the roles and the length stay). It lasts a chosen
+-- bar, for dungeons, raids, battlegrounds and activity types: for each kind none, any (at their
+-- level), or the ones chosen in a list (several kinds at once), the zones of those activities
+-- (none: anywhere), and a short note. A /reload keeps it (and its choices); a logout ends it.
+-- Not available, the note, the choices and the zones start over at each login or reload (any
+-- dungeon; the roles and the length stay). It lasts a chosen
 -- time (15 min to 2 h, or until logout); 5 minutes before the end a popup offers to extend
 -- it. It stops when joining a party, posting a group, accepting an invitation, or logging out.
 -- AFK players stay listed but marked (the time keeps running); in a dungeon it's paused.
@@ -14,9 +15,10 @@
 -- ("HERE") after a short random delay; any guild message counts too.
 --
 -- Messages:
---   AVAIL      player -> all   I'm available: roles, dungeons (dungeon, raid, battleground or activity keys;
---                              nil = any dungeon at my level), z (zones, uiMapIDs, for the
---                              activities: nil = anywhere), note, afk
+--   AVAIL      player -> all   I'm available: roles, k (the kinds I want any of, after 1.6.1),
+--                              dungeons (the keys I chose, and for older versions those of the
+--                              kinds in k at my level; nil = any dungeon at my level), z (zones,
+--                              uiMapIDs, for the activities: nil = anywhere), note, afk
 --   AVAIL_OFF  player -> all   not available anymore (or paused)
 --   WHO        anyone -> guild who runs La Taverne? (Players page open)
 --   HERE       player -> guild me, with class and level
@@ -48,8 +50,9 @@ local function Changed()
     for _, fn in ipairs(callbacks) do fn() end
 end
 
--- My settings, per character: { duration, dungeons = { [key] = true } (empty: any),
--- zones = { [uiMapID] = true } (the activities'; empty: anywhere), note }
+-- My settings, per character: { duration, dungeons = { [key] = true } (the ones chosen in the
+-- list), any = { [kind] = true } (the kinds I want any of: KINDS), zones = { [uiMapID] = true }
+-- (the activities'; empty: anywhere), note }
 local function Settings()
     local key = ns.FullName("player")
     ns.db.chars[key] = ns.db.chars[key] or {}
@@ -57,6 +60,8 @@ local function Settings()
     db.avail = db.avail or {}
     db.avail.dungeons = db.avail.dungeons or {}
     db.avail.zones = db.avail.zones or {}
+    -- (Up to 1.6.1, nothing chosen meant any dungeon at my level.)
+    if db.avail.any == nil then db.avail.any = next(db.avail.dungeons) and {} or { dungeons = true } end
     if db.avail.duration == nil then db.avail.duration = Players.DEFAULT_DURATION end
     return db.avail
 end
@@ -116,24 +121,77 @@ local function ZoneFits(zones, zone)
     return not zones or not next(zones) or not zone or zones[zone] == true
 end
 
--- Does my availability want this dungeon, raid or activity (in this zone)? (Not available: yes.)
+-- The kinds of groups an availability wants, each on its own: none, any of them (AnyFitsKind),
+-- or the ones chosen in the list. Several kinds at once.
+local KINDS = { "dungeons", "raids", "battlegrounds", "activities" }
+Players.KINDS = KINDS
+local KIND_SET = {}
+for _, kind in ipairs(KINDS) do KIND_SET[kind] = true end
+-- Up to 1.6.1 (no kinds sent): nothing chosen meant any dungeon at their level.
+local ANY_DUNGEONS = { dungeons = true }
+
+-- What "any" of a kind takes, for a player of this level: a dungeon at that level (not grey or
+-- red), a raid or a battleground they can enter, every activity type.
+local function AnyFitsKind(kind, key, level)
+    if kind == "dungeons" then return AnyFits(key, level) end
+    if kind == "activities" then return true end
+    return ns.CanEnter(key, level)
+end
+Players.AnyFitsKind = AnyFitsKind
+
+-- The kinds a player wants any of ({ [kind] = true } or nil).
+local function AnyOf(a)
+    if a.any then return a.any end
+    return a.dungeons == nil and ANY_DUNGEONS or nil
+end
+Players.AnyOf = AnyOf
+
+-- Does a wish (dungeons chosen, kinds wanted any of, activity zones, level) take this dungeon,
+-- raid, battleground or activity, in this zone? Never one closed at that level.
+local function Wants(dungeons, any, zones, level, key, zone)
+    key = ns.DungeonKey(key)
+    if not ns.CanEnter(key, level) then return false end
+    local kind = ns.Groups.KindOf(key)
+    local ok
+    if any and any[kind] then ok = AnyFitsKind(kind, key, level) else ok = dungeons ~= nil and dungeons[key] == true end
+    if not ok then return false end
+    return kind ~= "activities" or ZoneFits(zones, zone)
+end
+
+-- Does my availability want this dungeon, raid, battleground or activity (in this zone)? (Not
+-- available: yes.)
 function Players:WantsDungeon(key, zone)
     if not state.active then return true end
     local s = Settings()
-    if not next(s.dungeons) then return AnyFits(key) end
-    if not s.dungeons[key] then return false end
-    return not ns.IsActivity(key) or ZoneFits(s.zones, zone)
+    return Wants(s.dungeons, s.any, s.zones, UnitLevel("player"), key, zone)
 end
 
+-- What I send: k, the kinds I want any of; dungeons, the ones I chose and (for versions up to
+-- 1.6.1, which read dungeons alone) the ones each "any" takes at my level, or nil for any dungeon
+-- alone (what they read as any dungeon at my level).
 local function MyPayload()
     local s = Settings()
     local _, class = UnitClass("player")
-    local dungeons, zones, activity
-    if next(s.dungeons) then
+    local level = UnitLevel("player")
+    local dungeons, zones, kinds
+    local activity = s.any.activities == true
+    for _, kind in ipairs(KINDS) do
+        if s.any[kind] then kinds = kinds or {} kinds[#kinds + 1] = kind end
+    end
+    if not (next(s.dungeons) == nil and kinds and #kinds == 1 and kinds[1] == "dungeons") then
         dungeons = {}
+        local seen = {}
+        local function Add(key)
+            if not seen[key] then seen[key] = true dungeons[#dungeons + 1] = key end
+        end
         for key in pairs(s.dungeons) do
-            dungeons[#dungeons + 1] = key
+            Add(key)
             activity = activity or ns.IsActivity(key)
+        end
+        for _, kind in ipairs(kinds or {}) do
+            for _, d in ipairs(kind == "activities" and ns.Activities or ns.Dungeons) do
+                if not d.test and ns.Groups.KindOf(d.key) == kind and AnyFitsKind(kind, d.key, level) then Add(d.key) end
+            end
         end
     end
     if activity and next(s.zones) then
@@ -141,7 +199,7 @@ local function MyPayload()
         for id in pairs(s.zones) do zones[#zones + 1] = id end
     end
     return {
-        roles = ns.Groups.RoleList(ns.Groups:GetMyRoles()), dungeons = dungeons, z = zones,
+        roles = ns.Groups.RoleList(ns.Groups:GetMyRoles()), dungeons = dungeons, k = kinds, z = zones,
         note = s.note ~= "" and s.note or nil, afk = ns.IsAway() or nil,
         class = class, level = UnitLevel("player"), vis = Shared() and "ally" or nil,
     }
@@ -224,13 +282,15 @@ end
 
 -- From the availability dialog: roles (the roles bar's), dungeons, duration and note in one go,
 -- then start (start = true), or update a running availability. Returns ok, error text.
--- d = { roles = { [role] = true }, dungeons = { [key] = true } (empty: any), zones = { [uiMapID] =
--- true }, duration, note }
+-- d = { roles = { [role] = true }, dungeons = { [key] = true } (chosen), any = { [kind] = true },
+-- zones = { [uiMapID] = true }, duration, note }
 function Players:Apply(d, start)
     for _, role in ipairs(ns.Groups.ROLES) do ns.Groups:SetMyRole(role, d.roles[role] == true) end
     local s = Settings()
     wipe(s.dungeons)
     for key in pairs(d.dungeons) do s.dungeons[key] = true end
+    s.any = {}
+    for kind in pairs(d.any or {}) do if KIND_SET[kind] then s.any[kind] = true end end
     wipe(s.zones)
     for id in pairs(d.zones or {}) do s.zones[id] = true end
     s.note = strtrim(d.note or ""):sub(1, NOTE_MAX)
@@ -255,29 +315,14 @@ function Players:SetNote(note)
     self:SettingsChanged()
 end
 
-function Players:SetDungeon(key, on)
-    Settings().dungeons[key] = on and true or nil
-    self:SettingsChanged()
-end
-
-function Players:SetAnyDungeon()
-    wipe(Settings().dungeons)
-    self:SettingsChanged()
-end
 
 -- Other players --------------------------------------------------------------------------------
 
--- Does a group's dungeon, raid or activity fit what an available player asked for? The ones they
--- chose (an activity: in one of their zones, if they chose any), or (none chosen) a dungeon at
--- their level. zone: the group's (activities).
+-- Does a group's dungeon, raid, battleground or activity fit what an available player asked for?
+-- One they chose, or one of a kind they want any of (at their level); an activity in one of their
+-- zones, if they chose any. zone: the group's (activities).
 local function DungeonFits(a, key, zone)
-    key = ns.DungeonKey(key)
-    if a.dungeons then
-        if not a.dungeons[key] then return false end
-        if not ns.CanEnter(key, a.level) then return false end -- (a raid or battleground below its level)
-        return not ns.IsActivity(key) or ZoneFits(a.zones, zone)
-    end
-    return AnyFits(key, a.level)
+    return Wants(a.dungeons, AnyOf(a), a.zones, a.level, key, zone)
 end
 Players.DungeonFits = DungeonFits
 
@@ -336,31 +381,32 @@ function Players:CountFitting()
     return n
 end
 
--- Wanted dungeons: { { dungeon, TANK = n, HEALER = n, DAMAGER = n, total, zone } }, most wanted
--- first (zone: an activity's zone the most of them asked for, if any asked for one),
--- plus how many are available for any dungeon at their level. Roles: each player counts once
--- per role they offer.
-function Players:GetDemand()
-    local byKey, anyCount = {}, 0
-    for _, a in pairs(available) do
+-- Wanted groups, from a list of available players: { { dungeon or anyKind, TANK = n, HEALER = n,
+-- DAMAGER = n, total, zone } }, most wanted first (zone: an activity's zone the most of them
+-- asked for, if any asked for one). Roles: each player counts once per role they offer.
+local function Demand(list)
+    local byKey = {}
+    local function Count(id, row, a, activity)
+        local d = byKey[id] or row
+        byKey[id] = d
+        d.total = d.total + 1
+        for role in pairs(a.roles or {}) do d[role] = (d[role] or 0) + 1 end
+        if activity and a.zones then
+            d.zones = d.zones or {}
+            for zid in pairs(a.zones) do d.zones[zid] = (d.zones[zid] or 0) + 1 end
+        end
+    end
+    for _, a in pairs(list) do
         if not a.afk then
-            if a.dungeons then
-                for key in pairs(a.dungeons) do
-                    local d = byKey[key] or { dungeon = key, total = 0 }
-                    byKey[key] = d
-                    d.total = d.total + 1
-                    for role in pairs(a.roles or {}) do d[role] = (d[role] or 0) + 1 end
-                    if ns.IsActivity(key) and a.zones then
-                        d.zones = d.zones or {}
-                        for id in pairs(a.zones) do d.zones[id] = (d.zones[id] or 0) + 1 end
-                    end
-                end
-            else
-                anyCount = anyCount + 1
+            for kind in pairs(AnyOf(a) or {}) do
+                Count("any:" .. kind, { anyKind = kind, total = 0 }, a, kind == "activities")
+            end
+            for key in pairs(a.dungeons or {}) do
+                Count(key, { dungeon = key, total = 0 }, a, ns.IsActivity(key))
             end
         end
     end
-    local list = {}
+    local out = {}
     for _, d in pairs(byKey) do
         if d.zones then
             local best, most = nil, 0
@@ -369,13 +415,23 @@ function Players:GetDemand()
             end
             d.zone, d.zones = best, nil
         end
-        list[#list + 1] = d
+        out[#out + 1] = d
     end
-    table.sort(list, function(a, b)
+    -- Most asked first; "any" of a kind before the ones chosen, then by name.
+    table.sort(out, function(a, b)
         if a.total ~= b.total then return a.total > b.total end
-        return ns.DungeonName(a.dungeon) < ns.DungeonName(b.dungeon)
+        if (a.anyKind ~= nil) ~= (b.anyKind ~= nil) then return a.anyKind ~= nil end
+        return (a.anyKind or ns.DungeonName(a.dungeon)) < (b.anyKind or ns.DungeonName(b.dungeon))
     end)
-    return list, anyCount
+    return out
+end
+Players.Demand = Demand
+
+-- What available players ask for: one row per dungeon, raid, battleground or activity chosen,
+-- and per kind wanted any of ({ anyKind }), with how many players and of each role; an
+-- activity's with the zone most asked for.
+function Players:GetDemand()
+    return Demand(available)
 end
 
 -- Online guild members, each with: tier "available" | "addon" | "none", and the available entry.
@@ -540,10 +596,18 @@ OnBoth("AVAIL", function(sender, p, isSelf, scope)
     end
     local roles = ns.Groups.RoleSet(p.roles)
     if not roles then return end
+    -- The kinds wanted any of (after 1.6.1); their keys in dungeons are for older versions: left out.
+    local any
+    if type(p.k) == "table" then
+        any = {}
+        for _, kind in ipairs(p.k) do
+            if KIND_SET[kind] then any[kind] = true end
+        end
+    end
     local dungeons
     if type(p.dungeons) == "table" then
         for _, k in ipairs(p.dungeons) do
-            if type(k) == "string" and ns.DungeonByKey(k) then
+            if type(k) == "string" and ns.DungeonByKey(k) and not (any and any[ns.Groups.KindOf(k)]) then
                 dungeons = dungeons or {}
                 dungeons[k] = true
             end
@@ -562,7 +626,7 @@ OnBoth("AVAIL", function(sender, p, isSelf, scope)
     local previous = available[key]
     local a = {
         key = key, name = sender, class = type(p.class) == "string" and p.class or nil,
-        level = tonumber(p.level), roles = roles, dungeons = dungeons, zones = zones,
+        level = tonumber(p.level), roles = roles, dungeons = dungeons, any = any, zones = zones,
         note = type(p.note) == "string" and p.note:sub(1, NOTE_MAX) or nil,
         afk = p.afk and true or nil, seen = GetServerTime(), scope = scope,
         tag = scope == "ally" and ns.Alliance:GetTag(p.g) or nil,
@@ -786,6 +850,7 @@ local function Resume(reload)
         return
     end
     wipe(s.dungeons)
+    s.any = { dungeons = true }
     wipe(s.zones)
     s.note = ""
 end

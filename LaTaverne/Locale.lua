@@ -751,15 +751,30 @@ if GetLocale() == "frFR" then
     L["You're in a party: post a group for your party instead."] = "Vous êtes en groupe : publiez plutôt un groupe pour votre groupe."
     L["You're no longer available."] = "Vous n'êtes plus disponible."
     L["Your availability ends in %d min (at %s)."] = "Votre disponibilité se termine dans %d min (à %s)."
-    L["%d available for any dungeon at their level"] = "%d disponibles pour n'importe quel donjon à leur niveau"
     L["(%d players)"] = "(%d joueurs)"
     L["(AFK)"] = "(ABS)"
     L["(paused: in a dungeon)"] = "(en pause : dans un donjon)"
     L["Already in your group or invited."] = "Déjà dans votre groupe ou invité."
-    L["Any dungeon at my level"] = "N'importe quel donjon à mon niveau"
     L["Available"] = "Disponible"
     L["Available for"] = "Disponible pour"
     L["Chosen in the list"] = "Choisis dans la liste"
+    L["Any"] = "N'importe lequel"
+    L["None (activities)"] = "Aucune"
+    L["Any (activities)"] = "N'importe laquelle"
+    L["any dungeon"] = "n'importe quel donjon"
+    L["any raid"] = "n'importe quel raid"
+    L["any battleground"] = "n'importe quel champ de bataille"
+    L["any activity"] = "n'importe quelle activité"
+    L["Dungeons (any)"] = "Donjons (tous)"
+    L["Raids (any)"] = "Raids (tous)"
+    L["Battlegrounds (any)"] = "Champs de bataille (tous)"
+    L["Activities (any)"] = "Activités (toutes)"
+    L["Any dungeon at your level (not grey or red): the ones ticked in the list."] = "N'importe quel donjon à votre niveau (ni gris ni rouge) : ceux cochés dans la liste."
+    L["Any raid you can enter (level 60): the ones ticked in the list."] = "N'importe quel raid où vous pouvez entrer (niveau 60) : ceux cochés dans la liste."
+    L["Any battleground open at your level: the ones ticked in the list."] = "N'importe quel champ de bataille ouvert à votre niveau : ceux cochés dans la liste."
+    L["Any type of activity, in the zones below (none: anywhere)."] = "N'importe quel type d'activité, dans les zones en dessous (aucune : partout)."
+    L["Each kind has its own choice: mix them as you like."] = "Chaque type a son propre choix : combinez-les à votre guise."
+    L["Choose something for at least one kind: any, or ticked in its list."] = "Choisissez quelque chose pour au moins un type : n'importe lequel, ou cochés dans sa liste."
     L["Level %d only."] = "Niveau %d seulement."
     L["This raid is for level %d: plan it for later, or let a level %d lead it."] = "Ce raid est pour le niveau %d : planifiez-le pour plus tard, ou laissez un niveau %d le mener."
     L["From level %d."] = "À partir du niveau %d."
@@ -772,7 +787,6 @@ if GetLocale() == "frFR" then
     L["Click: remove this zone."] = "Clic : retirer cette zone."
     L["(zones: %s)"] = "(zones : %s)"
     L["Activity zones"] = "Zones des activités"
-    L["Tick as many as you like, of every kind at once."] = "Cochez-en autant que vous voulez, de tous les types à la fois."
     L["Create this group"] = "Créer ce groupe"
     L["Click %s to whisper them."] = "Cliquez sur %s pour lui chuchoter."
     L["For how long"] = "Pour combien de temps"
@@ -794,8 +808,6 @@ if GetLocale() == "frFR" then
     L["Tell the guild you want a group: leaders see your roles (ticked in the group list) and the dungeons you want, and can invite you."] = "Dites à la guilde que vous cherchez un groupe : les chefs voient vos rôles (cochés dans la liste des groupes) et les donjons voulus, et peuvent vous inviter."
     L["Wanted groups"] = "Groupes demandés"
     L["Whisper"] = "Chuchoter"
-    L["any dungeon at my level"] = "n'importe quel donjon à mon niveau"
-    L["any dungeon at their level"] = "n'importe quel donjon à leur niveau"
     L["until %s"] = "jusqu'à %s"
     L["until you log out"] = "jusqu'à la déconnexion"
 
@@ -1068,7 +1080,6 @@ if GetLocale() == "frFR" then
     L["Your group is posted (%s): no need to be available."] = "Votre groupe est publié (%s) : pas besoin d'être disponible."
     L["You're in %s's group (%s)."] = "Vous êtes dans le groupe de %s (%s)."
     L["Tell the guild you want a group: leaders see your roles and the dungeons you want, and can invite you."] = "Dites à la guilde que vous cherchez un groupe : les chefs voient vos rôles et les donjons que vous voulez, et peuvent vous inviter."
-    L["Tick at least one in the list, or any dungeon at my level."] = "Cochez au moins un choix dans la liste, ou n'importe quel donjon à mon niveau."
     L["Announce in chat"] = "Annoncer dans le chat"
     L["Group posted: the guild sees it in Groups."] = "Groupe publié : la guilde le voit dans Groupes."
     L["Members (%d/%d)"] = "Membres (%d/%d)"
@@ -1701,4 +1712,10 @@ function ns.CanTakeRole(class, role)
     local roles = class and CLASS_ROLES[class]
     if not roles then return true end
     return roles[role] == true
+end
+
+-- Keys that only tell French genders apart: their English text.
+if GetLocale() ~= "frFR" then
+    L["None (activities)"] = "None"
+    L["Any (activities)"] = "Any"
 end
