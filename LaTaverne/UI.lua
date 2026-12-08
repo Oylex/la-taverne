@@ -2339,8 +2339,10 @@ end
 
 -- Tooltip lines with everything: roles, what they want by kind (a title, its choices close
 -- under it, an empty line before the next; the activities start with their zones), the note.
-local function AvailTooltip(title, roles, dungeons, any, note, zones)
+-- level: nil when unknown.
+local function AvailTooltip(title, level, roles, dungeons, any, note, zones)
     local lines = { title, spaced = true }
+    if tonumber(level) and tonumber(level) > 0 then lines[#lines + 1] = format(L["Level %d"], level) end
     local roleNames = {}
     for _, role in ipairs(ns.Groups.ROLES) do
         if roles and roles[role] then roleNames[#roleNames + 1] = ns.RoleIcon(role) .. " " .. ns.RoleLabel(role) end
@@ -2769,7 +2771,7 @@ local function BuildAvailabilityForm(parent, onDone)
         local me = ns.FullName("player")
         self.preview.name:SetText(NameText(me, class) .. " |cff808080" .. format(L["Level %d"], UnitLevel("player")) .. "|r")
         self.preview.detail:SetText(AvailDetail(draft.roles, dungeons, any, draft.note, draft.zones))
-        self.preview.tooltip = AvailTooltip(NameText(me, class), draft.roles, dungeons, any, draft.note, draft.zones)
+        self.preview.tooltip = AvailTooltip(NameText(me, class), UnitLevel("player"), draft.roles, dungeons, any, draft.note, draft.zones)
 
         -- Buttons: start (or save), and stop while available.
         local why
@@ -5445,7 +5447,7 @@ function InitPlayerRow(row, e)
         row.name:SetPoint("TOPLEFT", 8, -4)
         local any = ns.Players.AnyOf(a)
         row.detail:SetText(AvailDetail(a.roles, a.dungeons, any, a.note, a.zones))
-        row.detailHit.tooltip = AvailTooltip(NameText(e.name, e.class, tag), a.roles, a.dungeons, any, a.note, a.zones)
+        row.detailHit.tooltip = AvailTooltip(NameText(e.name, e.class, tag), a.level, a.roles, a.dungeons, any, a.note, a.zones)
     else
         row.name:SetPoint("LEFT", 8, 0)
         row.detail:SetText("")
