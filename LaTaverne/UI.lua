@@ -3159,6 +3159,7 @@ local function BuildCreateForm(parent)
     f.activityType.large = true -- (rows like the dungeon list's)
     f.activityType:SetWidth(190)
     f.activityType:SetPoint("TOPLEFT", COL, -78)
+    f.activityType:SetDefaultText("|cff808080" .. L["Choose an activity"] .. "|r")
     f.activityType:SetupMenu(function(_, root)
         for _, a in ipairs(ns.Activities) do
             root:CreateRadio(ns.ActivityIcon(a.key, 18) .. " " .. ns.ActivityName(a.key),
@@ -3534,8 +3535,7 @@ local function BuildCreateForm(parent)
         self.lower:SetPoint("TOPLEFT", 0, activity and -MIX_LINE or 0)
         if activity then
             self.activitySize = self.activitySize or 5
-            self.activityKey = self.activityKey or "QUEST"
-            self.activityType:GenerateMenu()
+            self.activityType:GenerateMenu() -- (no type to start with, like the dungeon: one must be picked)
             if not self.zone:HasFocus() then self.zone:ShowChoice() end
         end
         local myClass = MyClass()

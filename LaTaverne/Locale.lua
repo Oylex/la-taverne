@@ -242,6 +242,7 @@ if GetLocale() == "frFR" then
     L["Choose a dungeon"] = "Choisir un donjon"
     L["Raid"] = "Raid"
     L["Choose a raid"] = "Choisir un raid"
+    L["Choose an activity"] = "Choisir une activité"
     L["Choose a raid."] = "Choisissez un raid."
     L["My role"] = "Mon rôle"
     L["Group members"] = "Membres du groupe"
