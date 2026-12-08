@@ -1237,7 +1237,9 @@ end
 -- Only a zone of the list is taken: leaving the field with other text puts the last zone back,
 -- an empty field is no zone. get() returns the zone (uiMapID or nil), set(mapID or false).
 local ZONE_ROWS = 8
-local function NewZoneInput(parent, width, get, set)
+-- adder: a field that adds zones to a list (the availability's): no "No zone" line, my zone
+-- picks the zone itself, the field stays empty (get() returns nil) and set(mapID) adds one.
+local function NewZoneInput(parent, width, get, set, adder)
     local box = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
     box:SetSize(width, 22)
     box:SetAutoFocus(false)
@@ -1273,7 +1275,9 @@ local function NewZoneInput(parent, width, get, set)
         picked = true
         list:Hide()
         -- (My zone: keeps following me, wherever I go before posting.)
-        if item.mine then set(nil) else set(item.mapID or false) end
+        if adder then
+            if item.mapID then set(item.mapID) end
+        elseif item.mine then set(nil) else set(item.mapID or false) end
         box:ClearFocus()
         box:ShowChoice()
     end
@@ -1302,10 +1306,10 @@ local function NewZoneInput(parent, width, get, set)
     local fixed = 1 -- how many fixed lines (1 or 2)
     local function Update(untouched)
         wipe(items)
-        items[1] = { mapID = nil, text = "|cffbfbfbf" .. L["No zone"] .. "|r", range = L["any level"] }
+        if not adder then items[1] = { mapID = nil, text = "|cffbfbfbf" .. L["No zone"] .. "|r", range = L["any level"] } end
         local mine = ns.MyZone()
         if mine and ns.Zones[mine] and ns.ZoneName(mine) then
-            items[2] = { mapID = mine, mine = true, text = format(L["My zone: %s"], ns.ZoneName(mine)), range = ns.ZoneRangeText(mine) or "" }
+            items[#items + 1] = { mapID = mine, mine = true, text = format(L["My zone: %s"], ns.ZoneName(mine)), range = ns.ZoneRangeText(mine) or "" }
         end
         fixed = #items
         local current = get()
@@ -1394,7 +1398,7 @@ local function NewZoneInput(parent, width, get, set)
         picked = true
         local text = ns.FoldText(strtrim(self:GetText() or ""))
         if text == "" then
-            set(false)
+            if not adder then set(false) end
         else
             for _, z in ipairs(ns.ZoneList()) do
                 if z.fold == text or ns.FoldText(ns.ZoneLabel(z.mapID)) == text then set(z.mapID) break end
@@ -2198,14 +2202,34 @@ local function DungeonsShort(dungeons, anyText)
     return names[1] .. ", " .. names[2] .. " " .. format(L["+%d more"], #names - 2)
 end
 
--- The second line of a player in the Players list: roles, dungeons (short), note.
-local function AvailDetail(roles, dungeons, note, anyText)
+-- The zones a player chose for their activities, by name: a list, or nil when they chose none
+-- (or no activity: the zones are only for activities).
+local function ZoneNames(dungeons, zones)
+    if not zones or not next(zones) or not dungeons then return nil end
+    local activity = false
+    for key in pairs(dungeons) do if ns.IsActivity(key) then activity = true break end end
+    if not activity then return nil end
+    local names = {}
+    for id in pairs(zones) do names[#names + 1] = ns.ZoneName(id) or tostring(id) end
+    table.sort(names)
+    return names
+end
+
+-- The second line of a player in the Players list: roles, dungeons (short), zones, note.
+local function AvailDetail(roles, dungeons, note, anyText, zones)
     local icons = ""
     for _, role in ipairs(ns.Groups.ROLES) do
         if roles and roles[role] then icons = icons .. ns.RoleIcon(role) .. " " end
     end
     note = note and strtrim(note) ~= "" and ("  |cffffffff\"" .. strtrim(note) .. "\"|r") or ""
-    return icons .. "|cff9fdf7f" .. DungeonsShort(dungeons, anyText) .. "|r" .. note
+    local names = ZoneNames(dungeons, zones)
+    local where = ""
+    if names then
+        where = #names <= 2 and table.concat(names, ", ")
+            or (names[1] .. ", " .. names[2] .. " " .. format(L["+%d more"], #names - 2))
+        where = " |cffbfbfbf" .. format(L["(zones: %s)"], where) .. "|r"
+    end
+    return icons .. "|cff9fdf7f" .. DungeonsShort(dungeons, anyText) .. "|r" .. where .. note
 end
 
 -- Why I can't be available while in a party, said for where I am: leading my posted group,
@@ -2225,7 +2249,7 @@ local function InPartyText(onList)
 end
 
 -- Tooltip lines with everything: roles, every dungeon, the note.
-local function AvailTooltip(title, roles, dungeons, note, anyText)
+local function AvailTooltip(title, roles, dungeons, note, anyText, zones)
     local lines = { title }
     local roleNames = {}
     for _, role in ipairs(ns.Groups.ROLES) do
@@ -2252,6 +2276,10 @@ local function AvailTooltip(title, roles, dungeons, note, anyText)
         end
     else
         lines[#lines + 1] = "|cff9fdf7f" .. anyText .. "|r"
+    end
+    local names = ZoneNames(dungeons, zones)
+    if names then
+        lines[#lines + 1] = "|cffffd100" .. L["Activity zones"] .. ":|r " .. table.concat(names, ", ")
     end
     if note and strtrim(note) ~= "" then lines[#lines + 1] = "\"" .. strtrim(note) .. "\"" end
     return lines
@@ -2352,6 +2380,66 @@ local function BuildAvailabilityForm(parent, onDone)
     f.list:SetPoint("RIGHT", inner, "RIGHT", -24, 0)
     f.list:SetHeight(22 * 7)
 
+    -- Activities tab, under its five types: the zones of my activities (none: anywhere). A field
+    -- to add one (like the create form's zone field), then one tag per zone (a click removes it).
+    local ZONE_TOP = TOP - 110 - 22 * #ns.Activities - 6
+    f.zoneLabel = NewLabel(inner, L["Zones"])
+    f.zoneLabel:SetPoint("TOPLEFT", LEFT + 20, ZONE_TOP - 4)
+    f.zoneAdd = NewZoneInput(inner, 220, function() return nil end, function(id)
+        local n = 0
+        for _ in pairs(draft.zones) do n = n + 1 end
+        if n < P.ZONES_MAX then draft.zones[id] = true end
+        f:Refresh()
+    end, true)
+    f.zoneAdd:SetPoint("TOPLEFT", LEFT + 80, ZONE_TOP)
+    SetPlaceholder(f.zoneAdd, L["Add a zone..."])
+    f.zoneHint = NewLabel(inner, "", "GameFontDisableSmall")
+    f.zoneHint:SetPoint("LEFT", f.zoneAdd, "RIGHT", 10, 0)
+    f.zoneTags = {}
+    for i = 1, P.ZONES_MAX do
+        local tag = NewButton(inner, "", 100, 20)
+        tag:SetScript("OnClick", function(self)
+            draft.zones[self.mapID] = nil
+            f:Refresh()
+        end)
+        tag:SetScript("OnEnter", function(self)
+            ShowTooltip(self, { ns.ZoneLabel(self.mapID) or "", L["Click: remove this zone."] })
+        end)
+        tag:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        if i == 1 then
+            tag:SetPoint("TOPLEFT", LEFT + 20, ZONE_TOP - 26)
+        else
+            tag:SetPoint("LEFT", f.zoneTags[i - 1], "RIGHT", 4, 0)
+        end
+        f.zoneTags[i] = tag
+    end
+
+    function f:UpdateZones()
+        local shown = self.tab == "activities"
+        -- (The list leaves the zones' rows free: it would take their clicks.)
+        self.list:SetHeight(22 * (shown and #ns.Activities or 7))
+        self.zoneLabel:SetShown(shown)
+        self.zoneAdd:SetShown(shown)
+        self.zoneHint:SetShown(shown)
+        local ids = {}
+        for id in pairs(draft.zones) do ids[#ids + 1] = id end
+        table.sort(ids, function(a, b) return (ns.ZoneName(a) or "") < (ns.ZoneName(b) or "") end)
+        for i, tag in ipairs(self.zoneTags) do
+            local id = ids[i]
+            tag.mapID = id
+            if id and shown then
+                tag:SetText((ns.ZoneName(id) or tostring(id)) .. "  |cffff6060x|r")
+                tag:SetWidth(math.min(140, (tag.GetTextWidth and tag:GetTextWidth() or 80) + 20))
+            end
+            tag:SetShown(id ~= nil and shown)
+        end
+        if #ids < P.ZONES_MAX then self.zoneAdd:Enable() else self.zoneAdd:Disable() end
+        self.zoneHint:SetText(#ids == 0 and L["None: anywhere"]
+            or #ids >= P.ZONES_MAX and format(L["%d at most"], P.ZONES_MAX) or "")
+        local alpha = draft.any and 0.45 or 1
+        for _, w in ipairs({ self.zoneLabel, self.zoneAdd, self.zoneHint }) do w:SetAlpha(alpha) end
+    end
+
     -- Duration: one button per length, the chosen one lit.
     NewLabel(inner, L["Duration"]):SetPoint("TOPLEFT", 8, TOP - 280)
     f.durations = {}
@@ -2417,7 +2505,7 @@ local function BuildAvailabilityForm(parent, onDone)
     -- The form starts from my saved choices each time the page opens (and after Save / Stop).
     function f:Load()
         local s = P.Settings()
-        draft = { roles = CopyTable(ns.Groups:GetMyRoles()), dungeons = CopyTable(s.dungeons),
+        draft = { roles = CopyTable(ns.Groups:GetMyRoles()), dungeons = CopyTable(s.dungeons), zones = CopyTable(s.zones),
             duration = s.duration or P.DEFAULT_DURATION, note = s.note or "" }
         draft.any = not next(draft.dungeons)
         self.tab = "dungeons"
@@ -2470,6 +2558,7 @@ local function BuildAvailabilityForm(parent, onDone)
         self.chosen:SetChecked(not draft.any)
         SetListData(self.list, self:Choices())
         self:UpdateKinds()
+        self:UpdateZones()
         self.list:SetAlpha(draft.any and 0.45 or 1)
         for _, b in ipairs(self.durations) do
             if b.seconds == draft.duration then b:LockHighlight() else b:UnlockHighlight() end
@@ -2479,8 +2568,8 @@ local function BuildAvailabilityForm(parent, onDone)
         local dungeons = (not draft.any) and draft.dungeons or nil
         local me = ns.FullName("player")
         self.preview.name:SetText(NameText(me, class) .. " |cff808080" .. format(L["Level %d"], UnitLevel("player")) .. "|r")
-        self.preview.detail:SetText(AvailDetail(draft.roles, dungeons, draft.note, L["any dungeon at their level"]))
-        self.preview.tooltip = AvailTooltip(NameText(me, class), draft.roles, dungeons, draft.note, L["any dungeon at their level"])
+        self.preview.detail:SetText(AvailDetail(draft.roles, dungeons, draft.note, L["any dungeon at their level"], draft.zones))
+        self.preview.tooltip = AvailTooltip(NameText(me, class), draft.roles, dungeons, draft.note, L["any dungeon at their level"], draft.zones)
 
         -- Buttons: start (or save), and stop while available.
         local why
@@ -2504,6 +2593,10 @@ local function BuildAvailabilityForm(parent, onDone)
         local active = P:IsActive()
         local d = CopyTable(draft)
         if d.any then wipe(d.dungeons) end
+        -- (Zones are for activities: none ticked, none kept.)
+        local activity = false
+        for key in pairs(d.dungeons) do if ns.IsActivity(key) then activity = true end end
+        if not activity then wipe(d.zones) end
         local ok, err = P:Apply(d, not active)
         if ok then
             f:Load()
@@ -3598,7 +3691,7 @@ local function BuildCreateForm(parent)
         local listed = {}
         for _, e in ipairs(entries) do listed[e.key] = true end
         local players = {}
-        for _, a in ipairs(ns.Players:GetFittingFor(activity and self.activityKey or self.dungeon, missing)) do
+        for _, a in ipairs(ns.Players:GetFittingFor(activity and self.activityKey or self.dungeon, missing, activity and self:ZoneChoice() or nil)) do
             if not listed[ns.NameKey(a.name)] then players[#players + 1] = a end
         end
         availHint.players = players
@@ -5122,8 +5215,8 @@ function InitPlayerRow(row, e)
     row.name:ClearAllPoints()
     if available then
         row.name:SetPoint("TOPLEFT", 8, -4)
-        row.detail:SetText(AvailDetail(a.roles, a.dungeons, a.note, L["any dungeon at their level"]))
-        row.detailHit.tooltip = AvailTooltip(NameText(e.name, e.class, tag), a.roles, a.dungeons, a.note, L["any dungeon at their level"])
+        row.detail:SetText(AvailDetail(a.roles, a.dungeons, a.note, L["any dungeon at their level"], a.zones))
+        row.detailHit.tooltip = AvailTooltip(NameText(e.name, e.class, tag), a.roles, a.dungeons, a.note, L["any dungeon at their level"], a.zones)
     else
         row.name:SetPoint("LEFT", 8, 0)
         row.detail:SetText("")

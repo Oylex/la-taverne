@@ -430,10 +430,10 @@ local function PatchAll()
         for _, a in ipairs(data.available) do if FitsMine(a) then n = n + 1 end end
         return n
     end)
-    Patch(P, "GetFittingFor", function(_, dungeon, missing)
+    Patch(P, "GetFittingFor", function(_, dungeon, missing, zone)
         local out = {}
         for _, a in ipairs(data.available) do
-            if not a.afk and dungeon and P:FitsNeed(a, dungeon, missing) then out[#out + 1] = a end
+            if not a.afk and dungeon and P:FitsNeed(a, dungeon, missing, zone) then out[#out + 1] = a end
         end
         return out
     end)

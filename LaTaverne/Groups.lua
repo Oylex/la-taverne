@@ -943,7 +943,7 @@ local function AlertNewGroup(l, replacement, announce)
         -- Available players want a group: they hear about the ones that fit them, whatever the setting.
         local P = ns.Players
         if mode == "none" and P and P:IsActive() then mode = "fit" end
-        if mode == "none" or (mode == "fit" and not (Groups:FitsMe(l) and (not P or P:WantsDungeon(ns.DungeonKey(l.dungeon))))) then return end
+        if mode == "none" or (mode == "fit" and not (Groups:FitsMe(l) and (not P or P:WantsDungeon(ns.DungeonKey(l.dungeon), l.zone)))) then return end
     end
     if ns.Quiet() then return end -- in a dungeon, a raid or combat (Options)
     local leader = l.leader .. (l.tag and (" [" .. l.tag .. "]") or "")

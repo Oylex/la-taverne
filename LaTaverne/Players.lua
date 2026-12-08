@@ -2,7 +2,7 @@
 --
 -- "I'm available": a solo player says they want a group, with the roles ticked in the roles
 -- bar, for any dungeon at their level or chosen dungeons, raids and activity types (several
--- kinds at once), and a short note. The note and the choices start empty at each login or
+-- kinds at once), the zones of those activities (none: anywhere), and a short note. The note and the choices start empty at each login or
 -- reload (the roles stay: they're the roles bar's). It lasts a chosen
 -- time (15 min to 2 h, or until logout); 5 minutes before the end a popup offers to extend
 -- it. It stops when joining a party, posting a group, accepting an invitation, or logging out.
@@ -14,7 +14,8 @@
 --
 -- Messages:
 --   AVAIL      player -> all   I'm available: roles, dungeons (dungeon, raid or activity keys;
---                              nil = any dungeon at my level), note, afk
+--                              nil = any dungeon at my level), z (zones, uiMapIDs, for the
+--                              activities: nil = anywhere), note, afk
 --   AVAIL_OFF  player -> all   not available anymore (or paused)
 --   WHO        anyone -> guild who runs La Taverne? (Players page open)
 --   HERE       player -> guild me, with class and level
@@ -30,11 +31,13 @@ local WHO_WAIT = 20           -- after asking who's there: online members who di
 local WHO_EVERY = 60          -- nobody asks again this soon after a question (anyone's)
 local WHO_SPREAD_MIN, WHO_SPREAD_MAX = 1, 10 -- answers come this many seconds after a question
 local NOTE_MAX = 80
+local ZONES_MAX = 5 -- zones for the activities (Players.ZONES_MAX)
 
 Players.DURATIONS = { 900, 1800, 3600, 7200, 0 } -- 0: until I log out
 Players.DEFAULT_DURATION = 3600
+Players.ZONES_MAX = ZONES_MAX
 
-local available = {} -- others: [key] = { name, class, level, roles, dungeons, note, afk, seen, scope, tag }
+local available = {} -- others: [key] = { name, class, level, roles, dungeons, zones, note, afk, seen, scope, tag }
 local present = {}   -- others running La Taverne: [key] = { name, class, level, seen }
 local state = { active = false, expires = nil, warned = false, paused = false, sent = false }
 local callbacks = {}
@@ -44,13 +47,15 @@ local function Changed()
     for _, fn in ipairs(callbacks) do fn() end
 end
 
--- My settings, per character: { duration, dungeons = { [key] = true } (empty: any), note }
+-- My settings, per character: { duration, dungeons = { [key] = true } (empty: any),
+-- zones = { [uiMapID] = true } (the activities'; empty: anywhere), note }
 local function Settings()
     local key = ns.FullName("player")
     ns.db.chars[key] = ns.db.chars[key] or {}
     local db = ns.db.chars[key]
     db.avail = db.avail or {}
     db.avail.dungeons = db.avail.dungeons or {}
+    db.avail.zones = db.avail.zones or {}
     if db.avail.duration == nil then db.avail.duration = Players.DEFAULT_DURATION end
     return db.avail
 end
@@ -103,24 +108,38 @@ local function AnyFits(key, level)
     return kind ~= "impossible" and kind ~= "trivial"
 end
 
--- Does my availability want this dungeon, raid or activity? (Not available: yes.)
-function Players:WantsDungeon(key)
+-- An activity group's zone, for the zones a player chose (none chosen, or the group has no
+-- zone: it fits).
+local function ZoneFits(zones, zone)
+    return not zones or not next(zones) or not zone or zones[zone] == true
+end
+
+-- Does my availability want this dungeon, raid or activity (in this zone)? (Not available: yes.)
+function Players:WantsDungeon(key, zone)
     if not state.active then return true end
-    local dungeons = Settings().dungeons
-    if not next(dungeons) then return AnyFits(key) end
-    return dungeons[key] == true
+    local s = Settings()
+    if not next(s.dungeons) then return AnyFits(key) end
+    if not s.dungeons[key] then return false end
+    return not ns.IsActivity(key) or ZoneFits(s.zones, zone)
 end
 
 local function MyPayload()
     local s = Settings()
     local _, class = UnitClass("player")
-    local dungeons
+    local dungeons, zones, activity
     if next(s.dungeons) then
         dungeons = {}
-        for key in pairs(s.dungeons) do dungeons[#dungeons + 1] = key end
+        for key in pairs(s.dungeons) do
+            dungeons[#dungeons + 1] = key
+            activity = activity or ns.IsActivity(key)
+        end
+    end
+    if activity and next(s.zones) then
+        zones = {}
+        for id in pairs(s.zones) do zones[#zones + 1] = id end
     end
     return {
-        roles = ns.Groups.RoleList(ns.Groups:GetMyRoles()), dungeons = dungeons,
+        roles = ns.Groups.RoleList(ns.Groups:GetMyRoles()), dungeons = dungeons, z = zones,
         note = s.note ~= "" and s.note or nil, afk = ns.IsAway() or nil,
         class = class, level = UnitLevel("player"), vis = Shared() and "ally" or nil,
     }
@@ -203,12 +222,15 @@ end
 
 -- From the availability dialog: roles (the roles bar's), dungeons, duration and note in one go,
 -- then start (start = true), or update a running availability. Returns ok, error text.
--- d = { roles = { [role] = true }, dungeons = { [key] = true } (empty: any), duration, note }
+-- d = { roles = { [role] = true }, dungeons = { [key] = true } (empty: any), zones = { [uiMapID] =
+-- true }, duration, note }
 function Players:Apply(d, start)
     for _, role in ipairs(ns.Groups.ROLES) do ns.Groups:SetMyRole(role, d.roles[role] == true) end
     local s = Settings()
     wipe(s.dungeons)
     for key in pairs(d.dungeons) do s.dungeons[key] = true end
+    wipe(s.zones)
+    for id in pairs(d.zones or {}) do s.zones[id] = true end
     s.note = strtrim(d.note or ""):sub(1, NOTE_MAX)
     if start then
         s.duration = d.duration
@@ -244,36 +266,40 @@ end
 -- Other players --------------------------------------------------------------------------------
 
 -- Does a group's dungeon, raid or activity fit what an available player asked for? The ones they
--- chose, or (none chosen) a dungeon at their level.
-local function DungeonFits(a, key)
+-- chose (an activity: in one of their zones, if they chose any), or (none chosen) a dungeon at
+-- their level. zone: the group's (activities).
+local function DungeonFits(a, key, zone)
     key = ns.DungeonKey(key)
-    if a.dungeons then return a.dungeons[key] == true end
+    if a.dungeons then
+        if not a.dungeons[key] then return false end
+        return not ns.IsActivity(key) or ZoneFits(a.zones, zone)
+    end
     return AnyFits(key, a.level)
 end
 Players.DungeonFits = DungeonFits
 
 -- Would an available player fit? A role still missing ({ [role] = n }), and the dungeon is one
 -- they want (or at their level).
-function Players:FitsNeed(a, dungeon, missing)
+function Players:FitsNeed(a, dungeon, missing, zone)
     local roleOk = false
     for role in pairs(a.roles or {}) do
         if (missing[role] or 0) > 0 then roleOk = true break end
     end
-    return roleOk and DungeonFits(a, dungeon)
+    return roleOk and DungeonFits(a, dungeon, zone)
 end
 
 -- Does an available player fit a group? A role it misses, and a dungeon they want (or at their level).
 function Players:FitsGroup(a, l)
     if not l or not ns.Groups:IsOpen(l) then return false end
-    return self:FitsNeed(a, l.dungeon, ns.Groups:MissingRoles(l))
+    return self:FitsNeed(a, l.dungeon, ns.Groups:MissingRoles(l), l.zone)
 end
 
 -- Available players (not AFK) who'd fit a group being made: the create form's hint.
-function Players:GetFittingFor(dungeon, missing)
+function Players:GetFittingFor(dungeon, missing, zone)
     local out = {}
     if not dungeon then return out end
     for _, a in pairs(available) do
-        if not a.afk and self:FitsNeed(a, dungeon, missing) then out[#out + 1] = a end
+        if not a.afk and self:FitsNeed(a, dungeon, missing, zone) then out[#out + 1] = a end
     end
     table.sort(out, function(x, y) return x.name < y.name end)
     return out
@@ -506,10 +532,20 @@ OnBoth("AVAIL", function(sender, p, isSelf, scope)
             end
         end
     end
+    local zones
+    if type(p.z) == "table" then
+        for i, id in ipairs(p.z) do
+            if i > ZONES_MAX then break end
+            if type(id) == "number" then
+                zones = zones or {}
+                zones[id] = true
+            end
+        end
+    end
     local previous = available[key]
     local a = {
         key = key, name = sender, class = type(p.class) == "string" and p.class or nil,
-        level = tonumber(p.level), roles = roles, dungeons = dungeons,
+        level = tonumber(p.level), roles = roles, dungeons = dungeons, zones = zones,
         note = type(p.note) == "string" and p.note:sub(1, NOTE_MAX) or nil,
         afk = p.afk and true or nil, seen = GetServerTime(), scope = scope,
         tag = scope == "ally" and ns.Alliance:GetTag(p.g) or nil,
@@ -722,6 +758,7 @@ function Players:OnLogin()
     -- roles stay: they're the roles bar's.)
     local s = Settings()
     wipe(s.dungeons)
+    wipe(s.zones)
     s.note = ""
     s.duration = Players.DEFAULT_DURATION
     C_Timer.NewTicker(5, Tick)
