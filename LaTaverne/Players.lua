@@ -2,8 +2,9 @@
 --
 -- "I'm available": a solo player says they want a group, with the roles ticked in the roles
 -- bar, for any dungeon at their level or chosen dungeons, raids and activity types (several
--- kinds at once), the zones of those activities (none: anywhere), and a short note. The note and the choices start empty at each login or
--- reload (the roles stay: they're the roles bar's). It lasts a chosen
+-- kinds at once), the zones of those activities (none: anywhere), and a short note. A /reload
+-- keeps it (and its choices); a logout ends it. Not available, the note, the choices and the
+-- zones start empty at each login or reload (the roles and the length stay). It lasts a chosen
 -- time (15 min to 2 h, or until logout); 5 minutes before the end a popup offers to extend
 -- it. It stops when joining a party, posting a group, accepting an invitation, or logging out.
 -- AFK players stay listed but marked (the time keeps running); in a dungeon it's paused.
@@ -272,6 +273,7 @@ local function DungeonFits(a, key, zone)
     key = ns.DungeonKey(key)
     if a.dungeons then
         if not a.dungeons[key] then return false end
+        if not ns.CanEnter(key, a.level) then return false end -- (a raid below 60)
         return not ns.IsActivity(key) or ZoneFits(a.zones, zone)
     end
     return AnyFits(key, a.level)
@@ -333,7 +335,8 @@ function Players:CountFitting()
     return n
 end
 
--- Wanted dungeons: { { dungeon, TANK = n, HEALER = n, DAMAGER = n, total } }, most wanted first,
+-- Wanted dungeons: { { dungeon, TANK = n, HEALER = n, DAMAGER = n, total, zone } }, most wanted
+-- first (zone: an activity's zone the most of them asked for, if any asked for one),
 -- plus how many are available for any dungeon at their level. Roles: each player counts once
 -- per role they offer.
 function Players:GetDemand()
@@ -346,6 +349,10 @@ function Players:GetDemand()
                     byKey[key] = d
                     d.total = d.total + 1
                     for role in pairs(a.roles or {}) do d[role] = (d[role] or 0) + 1 end
+                    if ns.IsActivity(key) and a.zones then
+                        d.zones = d.zones or {}
+                        for id in pairs(a.zones) do d.zones[id] = (d.zones[id] or 0) + 1 end
+                    end
                 end
             else
                 anyCount = anyCount + 1
@@ -353,7 +360,16 @@ function Players:GetDemand()
         end
     end
     local list = {}
-    for _, d in pairs(byKey) do list[#list + 1] = d end
+    for _, d in pairs(byKey) do
+        if d.zones then
+            local best, most = nil, 0
+            for id, n in pairs(d.zones) do
+                if n > most or (n == most and best and id < best) then best, most = id, n end
+            end
+            d.zone, d.zones = best, nil
+        end
+        list[#list + 1] = d
+    end
     table.sort(list, function(a, b)
         if a.total ~= b.total then return a.total > b.total end
         return ns.DungeonName(a.dungeon) < ns.DungeonName(b.dungeon)
@@ -752,15 +768,40 @@ local function Tick()
     end
 end
 
-function Players:OnLogin()
-    ns.PruneSeen("guildSeen")
-    -- A new session starts from a blank form: no note, nothing chosen, the usual length. (The
-    -- roles stay: they're the roles bar's.)
+-- After a /reload: my availability as it was (saved at PLAYER_LOGOUT, which a /reload fires too),
+-- unless it ran out meanwhile. Otherwise (a login, or not available): a blank form, no note,
+-- nothing chosen (the roles and the length stay).
+local function Resume(reload)
     local s = Settings()
+    local saved = s.session
+    s.session = nil
+    local now = GetServerTime()
+    if reload and saved and (saved.ends == 0 or (tonumber(saved.ends) or 0) > now) and not ns.InParty() then
+        state.active = true
+        state.expires = saved.ends ~= 0 and saved.ends or nil
+        state.warned = false
+        Players:Broadcast()
+        Changed()
+        return
+    end
     wipe(s.dungeons)
     wipe(s.zones)
     s.note = ""
-    s.duration = Players.DEFAULT_DURATION
+end
+
+function Players:OnLogin()
+    ns.PruneSeen("guildSeen")
+    ns.On("PLAYER_LOGOUT", function()
+        Settings().session = state.active and { ends = state.expires or 0 } or nil
+    end)
+    -- The first loading screen says whether it's a /reload. A client that doesn't say: taken as
+    -- a login (availability lost on /reload, rather than kept past a logout).
+    local resumed = false
+    ns.On("PLAYER_ENTERING_WORLD", function(isInitialLogin, isReloadingUi)
+        if resumed then return end
+        resumed = true
+        Resume(isReloadingUi == true and not isInitialLogin)
+    end)
     C_Timer.NewTicker(5, Tick)
     C_Timer.NewTicker(HEARTBEAT, function() if state.active then Players:Broadcast() end end)
     -- Joining any party ends it: in a party, post a group for the party instead.

@@ -757,6 +757,8 @@ if GetLocale() == "frFR" then
     L["Available"] = "Disponible"
     L["Available for"] = "Disponible pour"
     L["Chosen in the list"] = "Choisis dans la liste"
+    L["Level %d only."] = "Niveau %d seulement."
+    L["This raid is for level %d: plan it for later, or let a level %d lead it."] = "Ce raid est pour le niveau %d : planifiez-le pour plus tard, ou laissez un niveau %d le mener."
     L["Zones"] = "Zones"
     L["Add a zone..."] = "Ajouter une zone..."
     L["None: anywhere"] = "Aucune : partout"

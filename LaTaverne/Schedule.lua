@@ -58,6 +58,7 @@ local REMIND_BEFORE = 600         -- the first reminder, this long before the st
 local START_WINDOW = 1800         -- not started this long after its start: the date is over (s)
 local REMIND_EVERY = 20           -- reminders checked this often (s)
 local OVERLAP = 2 * 3600          -- two planned groups closer than this: asked before being in both
+local RAID_OVERLAP = 4 * 3600     -- the same when one of them is a raid (it lasts longer)
 local LEAD_WAIT = 300             -- the leader this late (and not seen offline): a player can take the lead
 local LEAD_STEP = 60              -- then one more minute per accepted player before me on the roster
 local RESYNC_MIN = 60             -- after a chat lockdown: asked again at most this often (s)
@@ -1042,9 +1043,10 @@ local function Apart(a, b, weekly)
 end
 
 -- A planned group I'm in (or one of my characters is: its name second) closer than OVERLAP to
--- this start, not counting exceptId. rep: the new group's weekly offsets (it repeats every
--- week). nil when there's none.
-function Schedule:Overlap(start, exceptId, rep)
+-- this start (RAID_OVERLAP when either is a raid), not counting exceptId. rep: the new group's
+-- weekly offsets (it repeats every week); dungeon: its dungeon, raid or activity. nil when
+-- there's none.
+function Schedule:Overlap(start, exceptId, rep, dungeon)
     local w = World()
     if not w or not tonumber(start) then return nil end
     local chars = MyCharacters()
@@ -1057,9 +1059,10 @@ function Schedule:Overlap(start, exceptId, rep)
             local weekly = rep ~= nil or d.rep ~= nil
             local theirs = d.rep and Upcoming(d, GetServerTime()) or { d.start }
             local near = false
+            local within = ns.IsRaid and (ns.IsRaid(dungeon) or ns.IsRaid(d.dungeon)) and RAID_OVERLAP or OVERLAP
             for _, a in ipairs(mine) do
                 for _, b in ipairs(theirs) do
-                    if Apart(a, b, weekly) < OVERLAP then near = true end
+                    if Apart(a, b, weekly) < within then near = true end
                 end
             end
             if near then

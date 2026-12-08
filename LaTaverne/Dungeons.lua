@@ -133,6 +133,14 @@ function ns.IsRaid(key)
     return d ~= nil and d.raid == true
 end
 
+-- Can a player of this level enter it? Only raids say no (below their level: the game won't let
+-- them in); a dungeon too hard is still the player's call. level: mine when nil.
+function ns.CanEnter(key, level)
+    local d = byKey[key]
+    if not (d and d.raid and d.min) then return true end
+    return (level or UnitLevel("player") or 0) >= d.min
+end
+
 -- Is this key an activity type (Other included)? An unknown key counts as Other.
 function ns.IsActivity(key)
     return byKey[ns.DungeonKey(key)].activity == true
@@ -319,6 +327,8 @@ end
 function ns.DungeonDifficulty(d, level)
     if not (d and d.min and d.max) then return nil end
     level = level or UnitLevel("player") or 0
+    -- A raid: closed below its level (60), whatever the con color would say.
+    if d.raid and level < d.min then return "impossible" end
     return ns.LevelDifficulty(math.ceil((d.min + d.max) / 2), level)
 end
 

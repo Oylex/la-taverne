@@ -1934,8 +1934,8 @@ function Planned.KnownOffline(name)
 end
 
 -- Already in a planned group close to this start (me, or one of my characters): asked first.
-function Planned.AskOverlap(start, exceptId, go, rep)
-    local other, alt = ns.Schedule:Overlap(start, exceptId, rep)
+function Planned.AskOverlap(start, exceptId, go, rep, dungeon)
+    local other, alt = ns.Schedule:Overlap(start, exceptId, rep, dungeon)
     if not other then
         go()
         return
@@ -2094,7 +2094,7 @@ function Planned.InitPlannedRow(row, l, rec)
     row.button:SetScript("OnClick", function()
         local d = rec.cur.d
         Planned.AskOverlap(d.rep and d.start or l.start, rec.id, function() S:SignUp(rec.id, roles, MyClass(), UnitLevel("player")) end,
-            d.rep)
+            d.rep, d.dungeon)
     end)
     -- One of my other characters is in it.
     local alt, how = S:AltIn(rec)
@@ -2401,7 +2401,18 @@ local function BuildAvailabilityForm(parent, onDone)
         SetDungeonLine(row, d)
         if d.activity then row.name:SetText(ns.KindName(d.key)) end
         row.check:SetChecked(draft.dungeons[d.key] == true)
-        row.check:SetScript("OnEnter", function() DungeonTip(row, d) end)
+        -- A raid below its level: can't be ticked (the game won't let me in), says why.
+        local open = ns.CanEnter(d.key)
+        row.check:SetEnabled(open or draft.dungeons[d.key] == true)
+        row.check:SetMotionScriptsWhileDisabled(true)
+        row.name:SetAlpha(open and 1 or 0.5)
+        row.check:SetScript("OnEnter", function()
+            if not open then
+                ShowTooltip(row, { ns.DungeonLabel(d), format(L["Level %d only."], d.min) })
+            else
+                DungeonTip(row, d)
+            end
+        end)
         row.check:SetScript("OnLeave", function() GameTooltip:Hide() end)
         row.check:SetScript("OnClick", function(self)
             draft.dungeons[d.key] = self:GetChecked() and true or nil
@@ -3660,12 +3671,14 @@ local function BuildCreateForm(parent)
             if ns.IsActivity(UI.presetDungeon) then
                 self.activity = true
                 self.activityKey = ns.DungeonKey(UI.presetDungeon)
+                -- (The zone most of those players asked for, when they asked for one.)
+                if UI.presetZone then self.zoneID = UI.presetZone end
             else
                 self.dungeon = UI.presetDungeon
                 self.activity = nil
                 self.raid = ns.IsRaid(UI.presetDungeon) or nil
             end
-            UI.presetDungeon = nil
+            UI.presetDungeon, UI.presetZone = nil, nil
             self.error = nil
         end
         dropdown:Update()
@@ -3787,6 +3800,10 @@ local function BuildCreateForm(parent)
             err = L["Give the activity a title."]
         elseif not activity and not self.dungeon then
             err = self.raid and L["Choose a raid."] or L["Choose a dungeon."]
+        elseif not activity and not later and not ns.CanEnter(self.dungeon) then
+            -- (Now only: planned for later, I may be 60 by then.)
+            err = format(L["This raid is for level %d: plan it for later, or let a level %d lead it."],
+                ns.DungeonByKey(self.dungeon).min, ns.DungeonByKey(self.dungeon).min)
         elseif not self.myRole then
             err = L["Choose your role."]
         elseif later and not start then
@@ -3863,7 +3880,7 @@ local function BuildCreateForm(parent)
                     f.overlapOk = true
                     OnPost()
                     f.overlapOk = nil
-                end, rep)
+                end, rep, f.activity and f.activityKey or f.dungeon)
                 return
             end
             if f.editing then
@@ -4030,7 +4047,8 @@ local function BuildPlannedPanel()
                 p:Refresh()
             end
         end
-        Planned.AskOverlap(t, id, Save, rep)
+        local rec = S:Get(id)
+        Planned.AskOverlap(t, id, Save, rep, rec and rec.cur and rec.cur.d.dungeon)
     end)
 
     -- Who signed up, list by list.
@@ -5318,7 +5336,7 @@ local function InitDemandRow(row, d)
     local free = not ns.Groups:GetMine() and not ns.Groups:GetJoined()
     row.create:SetShown(free and true or false)
     row.create:SetScript("OnClick", function()
-        UI.presetDungeon = d.dungeon
+        UI.presetDungeon, UI.presetZone = d.dungeon, d.zone
         UI:ShowPage("mygroup")
     end)
 end
