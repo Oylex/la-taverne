@@ -4,8 +4,8 @@
 -- bar, for dungeons, raids, battlegrounds and activity types: for each kind none, any (at their
 -- level), or the ones chosen in a list (several kinds at once), the zones of those activities
 -- (none: anywhere), and a short note. A /reload keeps it (and its choices); a logout ends it.
--- Not available, the note, the choices and the zones start over at each login or reload (any
--- dungeon; the roles and the length stay). It lasts a chosen
+-- Not available, the note, the choices and the zones start over at each login or reload (every
+-- kind on none: something must be chosen; the roles and the length stay). It lasts a chosen
 -- time (15 min to 2 h, or until logout); 5 minutes before the end a popup offers to extend
 -- it. It stops when joining a party, posting a group, accepting an invitation, or logging out.
 -- AFK players stay listed but marked (the time keeps running); in a dungeon it's paused.
@@ -850,7 +850,7 @@ local function Resume(reload)
         return
     end
     wipe(s.dungeons)
-    s.any = { dungeons = true }
+    s.any = {} -- (nothing: each kind on none, to choose on purpose)
     wipe(s.zones)
     s.note = ""
 end
