@@ -21,7 +21,9 @@ Both checks must pass. GitHub runs them on every push and pull request too.
    a typo looks the same. Install: the `luacheck.exe` of a release at
    https://github.com/lunarmodules/luacheck/releases, or `luarocks install luacheck`.
 2. **Relay simulator**: `luajit tests/run.lua`. Players of several guilds log in, fight, leave and
-   disconnect, and the guild relay must keep one relay per guild and job. Needed for any change
+   disconnect, and the guild relay must keep one relay per guild and job. It first compiles every
+   file of the .toc: the game refuses some code luacheck lets through (more than 200 locals in a
+   file's main chunk: the whole file doesn't load). Needed for any change
    to `Relay.lua` or `Schedule.lua`, and to what they call in `Comm.lua`. For a change to the election, run more
    seeds (`--seeds 20`). How it works: `tests/README.md`.
 

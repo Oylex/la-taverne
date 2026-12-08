@@ -410,6 +410,8 @@ end
 -- Role icons (the dungeon finder texture) ----------------------------------------------
 
 local ROLE_TEXTURE = "Interface\\LFGFrame\\UI-LFG-ICON-ROLES"
+local SetRoleTexture
+do -- (a block: see NewDungeonPicker's)
 local ROLE_COORDS = {
     TANK = { 0, 0.26171875, 0.26171875, 0.5234375 },
     HEALER = { 0.26171875, 0.5234375, 0, 0.26171875 },
@@ -417,7 +419,7 @@ local ROLE_COORDS = {
 }
 local QUESTION_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 
-local function SetRoleTexture(texture, role)
+function SetRoleTexture(texture, role)
     local coords = role and ROLE_COORDS[role]
     if coords then
         texture:SetTexture(ROLE_TEXTURE)
@@ -426,6 +428,7 @@ local function SetRoleTexture(texture, role)
         texture:SetTexture(QUESTION_ICON)
         texture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     end
+end
 end
 
 -- Role spots: one per place in the composition (tanks, healers, then DPS). Members and accepted
@@ -1028,6 +1031,10 @@ end
 -- opts: multi (checkboxes, stays open) or not (pick one, closes); isSelected(key); onPick(key);
 -- clearText (a first line that unticks everything, via onClear; single choice: ticked while
 -- nothing is chosen, selected() == nil).
+-- (In a do block, with the zone field's and the role icons': the file's main chunk is near Lua's
+-- limit of 200 locals. Only NewDungeonPicker comes out.)
+local NewDungeonPicker
+do
 local PICK_ROW, PICK_ROWS = 24, 14
 local picker
 local function BuildPicker()
@@ -1126,7 +1133,7 @@ end
 
 -- The button that opens the list: looks like the game's dropdowns (dark, arrow on the right).
 -- getText() gives its text; opts as above.
-local function NewDungeonPicker(parent, width, getText, opts)
+function NewDungeonPicker(parent, width, getText, opts)
     local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
     b:SetSize(width, 26)
     b.opts = opts -- (the owner may change it: the group list's filter swaps dungeons and raids)
@@ -1152,6 +1159,7 @@ local function NewDungeonPicker(parent, width, getText, opts)
     b:Update()
     return b
 end
+end -- (NewDungeonPicker's block)
 
 -- Name field with guild autocomplete. onPick(member) gets { name, class, level, online }.
 local function NewNameInput(parent, width, onPick)
@@ -6009,6 +6017,10 @@ end
 -- them. The channel's state and my shared chat setting at the top. Officers change the
 -- alliance on the Setup page; the shared chat switch is in Options.
 
+-- (The tab's own locals stay in a do block, only BuildNetworkPanel comes out: the file's main
+-- chunk would pass Lua's limit of 200 locals.)
+local BuildNetworkPanel
+do
 local READY_ICON = "|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t"
 local WAIT_ICON = "|TInterface\\RaidFrame\\ReadyCheck-Waiting:14:14|t"
 local NO_ICON = "|TInterface\\RaidFrame\\ReadyCheck-NotReady:14:14|t"
@@ -6220,7 +6232,7 @@ local function AllianceRowHeight(item)
     return CARD_ROW
 end
 
-local function BuildNetworkPanel()
+function BuildNetworkPanel()
     local p = NewPanel()
     NewPageTitle(p, L["Guild Alliance"], { L["Guild Alliance"],
         L["Guilds linked together: their groups, available players and guild chat are shared, as if it were one guild."],
@@ -6513,6 +6525,7 @@ local function BuildNetworkPanel()
     end
     return p
 end
+end -- (the Alliance tab's block)
 
 -- Options tab ---------------------------------------------------------------------------------
 
