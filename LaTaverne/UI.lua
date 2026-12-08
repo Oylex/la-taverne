@@ -2130,6 +2130,9 @@ local function InitBrowseRow(row, data)
         row.gold:SetFrameLevel(math.max(0, row.body:GetFrameLevel() - 1))
         row.sep = CreateFrame("Button", nil, row)
         row.sep:SetAllPoints()
+        -- (on the press: the list is rebuilt on each message heard, and a rebuild between the
+        -- press and the release loses the click; the same for every folding header)
+        row.sep:RegisterForClicks("LeftButtonDown")
         row.sep:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
         row.sep.text = NewLabel(row.sep, nil, "GameFontNormal")
         row.sep.text:SetPoint("BOTTOMLEFT", 8, 6)
@@ -5385,6 +5388,7 @@ function InitPlayerRow(row, e)
 
         row.toggle = CreateFrame("Button", nil, row)
         row.toggle:SetAllPoints()
+        row.toggle:RegisterForClicks("LeftButtonDown") -- (on the press: see InitBrowseRow)
         -- A section header that folds the list under it ("Available players", "Players not
         -- looking for a group"): its text at the bottom of the row, the room above it.
         row.toggle.text = NewLabel(row.toggle, "", SECTION_FONT)
@@ -6285,7 +6289,8 @@ local function InitAllianceRow(row, item)
         row.hit:SetAllPoints()
         row.hit:SetScript("OnEnter", function(self) if self.tooltip then ShowTooltip(self, self.tooltip) end end)
         row.hit:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        row.hit:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        -- (folding on the press: see InitBrowseRow)
+        row.hit:RegisterForClicks("LeftButtonDown", "RightButtonUp")
         row.hit:SetScript("OnClick", function(self, button)
             if button == "RightButton" then
                 if self.menu then ns.ContextMenu(self, self.menu) end
