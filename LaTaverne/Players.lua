@@ -1,7 +1,7 @@
 -- Players: who can I ask?
 --
 -- "I'm available": a solo player says they want a group, with the roles ticked in the roles
--- bar, for any dungeon at their level or chosen dungeons, raids and activity types (several
+-- bar, for any dungeon at their level or chosen dungeons, raids, battlegrounds and activity types (several
 -- kinds at once), the zones of those activities (none: anywhere), and a short note. A /reload
 -- keeps it (and its choices); a logout ends it. Not available, the note, the choices and the
 -- zones start empty at each login or reload (the roles and the length stay). It lasts a chosen
@@ -14,7 +14,7 @@
 -- ("HERE") after a short random delay; any guild message counts too.
 --
 -- Messages:
---   AVAIL      player -> all   I'm available: roles, dungeons (dungeon, raid or activity keys;
+--   AVAIL      player -> all   I'm available: roles, dungeons (dungeon, raid, battleground or activity keys;
 --                              nil = any dungeon at my level), z (zones, uiMapIDs, for the
 --                              activities: nil = anywhere), note, afk
 --   AVAIL_OFF  player -> all   not available anymore (or paused)
@@ -101,10 +101,11 @@ function Players:Remaining()
     return math.max(0, state.expires - GetServerTime())
 end
 
--- "Any dungeon at my level": a dungeon (not a raid or an activity) in range of that level.
+-- "Any dungeon at my level": a dungeon (not a raid, a battleground or an activity) in range of
+-- that level.
 local function AnyFits(key, level)
     local d = ns.DungeonByKey(key)
-    if not d or d.activity or d.raid then return false end
+    if not d or d.activity or d.raid or d.bg then return false end
     local kind = ns.DungeonDifficulty(d, level)
     return kind ~= "impossible" and kind ~= "trivial"
 end
@@ -273,7 +274,7 @@ local function DungeonFits(a, key, zone)
     key = ns.DungeonKey(key)
     if a.dungeons then
         if not a.dungeons[key] then return false end
-        if not ns.CanEnter(key, a.level) then return false end -- (a raid below 60)
+        if not ns.CanEnter(key, a.level) then return false end -- (a raid or battleground below its level)
         return not ns.IsActivity(key) or ZoneFits(a.zones, zone)
     end
     return AnyFits(key, a.level)

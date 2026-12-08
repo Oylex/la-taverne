@@ -20,7 +20,7 @@
 
 ### At a glance
 
-- **Groups:** post a group for a dungeon, a raid or another activity (quests, world bosses, farming, PvP...), now or planned for later, or join one, from your guild and the allied guilds. La Taverne sends the party invites.
+- **Groups:** post a group for a dungeon, a raid, a battleground or another activity (quests, world bosses, farming, PvP...), now or planned for later, or join one, from your guild and the allied guilds. La Taverne sends the party invites.
 - **Availability:** say you're free to play, for which roles and dungeons. Leaders see you and invite you in one click.
 - **Shared guild chat:** your guild chat and the allied guilds' are one, with real item and spell links. Members without La Taverne are included too, through the guild relay.
 - **Alliance:** who is online with La Taverne in each guild, and what each guild has going on.
@@ -41,9 +41,10 @@ Everything works inside your own guild right away. Linking allied guilds is done
 
 - **Post a group** in a few clicks: the dungeon, your role and the roles you're looking for, a note, and options like "New players welcome" or "Discord required". Ten-player dungeons are supported.
 - **Raids:** Barrow Deeps (10 players), Hyjal Summit (20) and Onyxia's Lair (40), posted or planned like a dungeon; the party becomes a raid as it fills up.
+- **Battlegrounds:** Warsong Gulch, Arathi Basin, Darkspear Islands and Alterac Valley, posted or planned like a dungeon, from their first level, by 5 players at most (the most the game queues together).
 - **Activities:** groups that aren't dungeons (quests, world bosses, farming, PvP, other). Give it a title, a zone if you like, and a size from 2 to 40 (above 5, a raid).
 - **Plan a group for later:** choose **Later**, then a day (up to a week ahead) and a time, in your game clock's time; everyone sees it in their own. It can also come back **every week**, on the days you tick: players stay from week to week and can say they can't come on one date. Players sign up with their roles, even while you're offline, and you accept them, keep them as backups or decline them; once the group is full, the next ones go to the backups, and you invite backups when a place frees up. Planned groups are in the group list, folded under **Planned**. You can edit or cancel yours; when the time or the dungeon changes, the players who signed up are asked if they still come. Everyone in it gets a reminder 10 minutes before; at the start, one click invites everyone accepted (a co-leader you name can do it if you're away, or a player can take the lead), and players can say they'll be late or can't come. You're told in chat when something changes for you, and what changed while you were offline shows in a small window when you log in.
-- **Browse** the open groups of your guild and the allied guilds, filtered by the roles you can play, your level, the dungeons, raids or activity types you want, and the activities in your zone. Level ranges use the game's difficulty colors.
+- **Browse** the open groups of your guild and the allied guilds, filtered by the roles you can play, your level, the dungeons, raids, battlegrounds or activity types you want, and the activities in your zone. Level ranges use the game's difficulty colors.
 - **Ask to join** with every role you can play. The leader accepts you as one of them, and La Taverne sends the party invite. Requests wait while the leader is offline and are sent again when they're back.
 - **My group:** invite players by name (with autocomplete), follow requests and members, and change roles. If someone leaves during the run, **Find a replacement** opens the group to requests again.
 - **Available players who fit** show where you make your group: a count beside the dungeon when creating it (click to add one to the invitations), and a list with **Invite** buttons under the requests in My group.
@@ -56,7 +57,7 @@ Everything works inside your own guild right away. Linking allied guilds is done
 
 ### Availability
 
-- **I'm available:** your roles, any dungeon at your level or the dungeons, raids and activities you choose (mix them as you like) and the zones for those activities, for how long, and a note. A `/reload` keeps it; a logout ends it, and the note and choices start empty again.
+- **I'm available:** your roles, any dungeon at your level or the dungeons, raids, battlegrounds and activities you choose (mix them as you like) and the zones for those activities, for how long, and a note. A `/reload` keeps it; a logout ends it, and the note and choices start empty again.
 - Leaders see you right away and can invite you in one click.
 - Shortly before it ends, a window offers **+15 min**, **+1 h** or **Stop**.
 - The **Availability** tab lists who's free: **Available players** first, with their roles, dungeons and note. With your group open, **Only those who fit my group** keeps the others under **Available, but not for your group**.
@@ -177,7 +178,7 @@ The code is under the MIT license. The names "La Taverne" and "Nation du Québec
 
 ### En bref
 
-- **Groupes :** publiez un groupe pour un donjon, un raid ou une autre activité (quêtes, boss mondiaux, farm, JcJ...), maintenant ou planifié pour plus tard, ou rejoignez-en un, dans votre guilde et les guildes alliées. La Taverne envoie les invitations de groupe.
+- **Groupes :** publiez un groupe pour un donjon, un raid, un champ de bataille ou une autre activité (quêtes, boss mondiaux, farm, JcJ...), maintenant ou planifié pour plus tard, ou rejoignez-en un, dans votre guilde et les guildes alliées. La Taverne envoie les invitations de groupe.
 - **Disponibilités :** indiquez que vous êtes libre pour jouer, pour quels rôles et quels donjons. Les chefs vous voient et vous invitent en un clic.
 - **Chat de guilde partagé :** votre chat de guilde et celui des guildes alliées n'en font qu'un, avec de vrais liens d'objets et de sorts. Les membres sans La Taverne en font partie aussi, grâce au relais de guilde.
 - **Alliance :** qui est en ligne avec La Taverne dans chaque guilde, et ce qui se passe dans chacune.
@@ -198,9 +199,10 @@ Tout marche tout de suite dans votre guilde. Le lien avec les guildes alliées s
 
 - **Publiez un groupe** en quelques clics : le donjon, votre rôle et les rôles recherchés, une note, et des options comme « Nouveaux joueurs bienvenus » ou « Discord requis ». Les donjons à dix joueurs sont pris en charge.
 - **Raids :** Les profondeurs des Saisons (10 joueurs), Sommet d’Hyjal (20) et Le repaire d’Onyxia (40), publiés ou planifiés comme un donjon ; le groupe devient un raid en se remplissant.
+- **Champs de bataille :** Goulet des Chanteguerres, Bassin Arathi, Îles des Sombrelances et Vallée d’Alterac, publiés ou planifiés comme un donjon, dès leur premier niveau, à 5 joueurs au maximum (le plus que le jeu met en file ensemble).
 - **Activités :** les groupes qui ne sont pas des donjons (quêtes, boss mondiaux, farm, JcJ, autre). Donnez-lui un titre, une zone si vous voulez, et une taille de 2 à 40 (au-delà de 5, un raid).
 - **Planifiez un groupe pour plus tard :** choisissez **Plus tard**, puis un jour (jusqu'à une semaine à l'avance) et une heure, à l'heure de votre horloge du jeu ; chacun la voit selon la sienne. Il peut aussi revenir **chaque semaine**, les jours cochés : les joueurs restent d'une semaine à l'autre et peuvent dire qu'ils ne viennent pas à une date. Les joueurs s'inscrivent avec leurs rôles, même quand vous êtes hors ligne, et vous les acceptez, les gardez en réserve ou les refusez ; une fois le groupe complet, les suivants vont en réserve, et vous invitez une réserve quand une place se libère. Les groupes planifiés sont dans la liste des groupes, repliés sous **Planifiés**. Vous pouvez modifier ou annuler les vôtres ; quand l'heure ou le donjon change, on demande aux inscrits s'ils viennent toujours. Chacun reçoit un rappel 10 minutes avant ; au début, un clic invite tous les joueurs acceptés (un co-chef que vous choisissez peut le faire si vous êtes absent, ou un joueur peut prendre la tête), et les joueurs peuvent dire qu'ils seront en retard ou ne peuvent pas venir. Vous êtes prévenu dans le chat quand quelque chose change pour vous, et ce qui a changé pendant votre absence s'affiche dans une petite fenêtre à la connexion.
-- **Parcourez** les groupes ouverts de votre guilde et des guildes alliées, filtrés selon les rôles que vous pouvez jouer, votre niveau, les donjons, raids ou types d'activité voulus, et les activités de votre zone. Les tranches de niveau prennent les couleurs de difficulté du jeu.
+- **Parcourez** les groupes ouverts de votre guilde et des guildes alliées, filtrés selon les rôles que vous pouvez jouer, votre niveau, les donjons, raids, champs de bataille ou types d'activité voulus, et les activités de votre zone. Les tranches de niveau prennent les couleurs de difficulté du jeu.
 - **Demandez à rejoindre** avec tous les rôles que vous pouvez jouer. Le chef vous accepte dans l'un d'eux, et La Taverne envoie l'invitation de groupe. Les demandes attendent si le chef est hors ligne, et repartent à son retour.
 - **Mon groupe :** invitez des joueurs par leur nom (avec autocomplétion), suivez demandes et membres, et changez les rôles. Si quelqu'un part en cours de route, **Chercher un remplaçant** rouvre le groupe aux demandes.
 - **Les joueurs disponibles qui conviennent** s'affichent là où vous montez votre groupe : un compte à côté du donjon pendant la création (un clic pour en ajouter un aux invitations), et une liste avec des boutons **Inviter** sous les demandes dans Mon groupe.
@@ -213,7 +215,7 @@ Tout marche tout de suite dans votre guilde. Le lien avec les guildes alliées s
 
 ### Disponibilités
 
-- **Je suis disponible :** vos rôles, n'importe quel donjon à votre niveau ou les donjons, raids et activités que vous choisissez (mélangés à votre guise) et les zones de ces activités, pour combien de temps, et une note. Un `/reload` la garde ; une déconnexion y met fin, et la note et les choix repartent à zéro.
+- **Je suis disponible :** vos rôles, n'importe quel donjon à votre niveau ou les donjons, raids, champs de bataille et activités que vous choisissez (mélangés à votre guise) et les zones de ces activités, pour combien de temps, et une note. Un `/reload` la garde ; une déconnexion y met fin, et la note et les choix repartent à zéro.
 - Les chefs vous voient tout de suite et peuvent vous inviter en un clic.
 - Peu avant la fin, une fenêtre propose **+15 min**, **+1 h** ou **Arrêter**.
 - L'onglet **Disponibilités** liste qui est libre : les **Joueurs disponibles** d'abord, avec leurs rôles, leurs donjons et leur note. Avec votre groupe ouvert, **Seulement ceux qui conviennent à mon groupe** range les autres sous **Disponibles, mais pas pour votre groupe**.

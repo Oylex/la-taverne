@@ -287,13 +287,13 @@ function Groups:SetMyRole(role, on)
 end
 
 -- Group list filters, per character. All off by default: everything shows.
---   kind    "dungeons", "raids" or "activities" (nil: all)
---   sub     a dungeon or raid key (kind "dungeons", "raids") or an activity type (kind
+--   kind    "dungeons", "raids", "battlegrounds" or "activities" (nil: all)
+--   sub     a dungeon, raid or battleground key (its kind) or an activity type (kind
 --           "activities"); nil: all.
 --           Only counts while it fits the kind: a hidden choice never filters.
 --   role, level   checkboxes
---   zone    checkbox: activities in the zone I'm in (not on the Dungeons or Raids tab, where it
---           never filters). Dungeons and activities without a zone always pass.
+--   zone    checkbox: activities in the zone I'm in (only on the All and Activities tabs: it
+--           never filters on the others). Dungeons and activities without a zone always pass.
 -- Not filters (reset leaves them): my roles and "new player" (GetMyRoles, IsNewPlayer).
 function Groups:GetFilters()
     local db = CharDB()
@@ -304,10 +304,12 @@ function Groups:GetFilters()
 end
 
 -- The kinds besides "all": each group is one of them (KindOf).
-local KINDS = { dungeons = true, raids = true, activities = true }
+local KINDS = { dungeons = true, raids = true, battlegrounds = true, activities = true }
 local function KindOf(key)
-    return ns.IsActivity(key) and "activities" or ns.IsRaid(key) and "raids" or "dungeons"
+    return ns.IsActivity(key) and "activities" or ns.IsRaid(key) and "raids"
+        or ns.IsBattleground(key) and "battlegrounds" or "dungeons"
 end
+Groups.KindOf = KindOf
 
 function Groups:GetBrowseKind()
     local kind = self:GetFilters().kind
@@ -337,7 +339,7 @@ function Groups:SetSubFilter(key)
     Changed()
 end
 
--- "In my zone": on, and not on the Dungeons or Raids tab (hidden there).
+-- "In my zone": on, and on the All or Activities tab (hidden on the others).
 function Groups:ZoneFilterOn()
     local kind = self:GetBrowseKind()
     return self:GetFilters().zone == true and (kind == "all" or kind == "activities")
@@ -827,8 +829,8 @@ end
 -- Matching -------------------------------------------------------------------------------
 
 -- My level is in the group's range, give or take LEVEL_MARGIN: a dungeon's, or an activity's
--- zone's (Data/Zones.lua). No range (no zone, a city, "Other (see note)"): any level. A raid:
--- its range exactly (60: the game lets no one below in).
+-- zone's (Data/Zones.lua). No range (no zone, a city, "Other (see note)"): any level. A raid or
+-- a battleground: its range exactly (the game lets no one below in).
 local LEVEL_MARGIN = 3
 function Groups:AtMyLevel(l, level)
     local min, max
@@ -838,7 +840,7 @@ function Groups:AtMyLevel(l, level)
     else
         local d = ns.DungeonByKey(l.dungeon)
         if d then min, max = d.min, d.max end
-        if d and d.raid then margin = 0 end
+        if d and (d.raid or d.bg) then margin = 0 end
     end
     if not (min and max) then return true end
     level = level or UnitLevel("player") or 0
@@ -1275,8 +1277,10 @@ function Groups:Create(dungeon, roles, invites, note, composition, options)
         id = me .. "#" .. now,
         leader = me,
         dungeon = dungeon,
-        -- (a raid: its name, for versions that don't know it and show it as Other with the title)
-        title = activity and CleanTitle(options.title) or (ns.IsRaid(dungeon) and ns.DungeonName(dungeon)) or nil,
+        -- (a raid or a battleground: its name, for versions that don't know it and show it as
+        -- Other with the title)
+        title = activity and CleanTitle(options.title)
+            or ((ns.IsRaid(dungeon) or ns.IsBattleground(dungeon)) and ns.DungeonName(dungeon)) or nil,
         zone = activity and ValidZone(options.zone) or nil,
         note = (note or ""):sub(1, NOTE_MAX),
         created = now,

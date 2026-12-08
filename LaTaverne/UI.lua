@@ -983,15 +983,18 @@ local function NewDungeonLine(row, left)
     row.name:SetWordWrap(false)
 end
 
--- A dungeon's tooltip: its name in the other languages switched on in Options. Nothing when
--- none is on (or the name is the same). head: the first line instead of the dungeon's name
+-- A dungeon's tooltip: its name in the other languages switched on in Options, and a
+-- battleground's size. Nothing when there's neither. head: the first line instead of the dungeon's name
 -- (a group's whole title, which can be cut on screen); then the tooltip always shows.
 local function DungeonTip(owner, d, head)
     if type(d) == "string" then d = ns.DungeonByKey(ns.DungeonKey(d)) end
     local others = d and ns.DungeonOtherNames(d) or {}
-    if not head and #others == 0 then return end
+    -- A battleground: its size, and the group's (5 at most).
+    local bg = d and d.bg and d.players
+    if not head and #others == 0 and not bg then return end
     local lines = { head or ns.DungeonLabel(d) }
     for _, line in ipairs(others) do lines[#lines + 1] = line end
+    if bg then lines[#lines + 1] = format(L["%d against %d. The game queues a group of 5 at most."], d.players, d.players) end
     ShowTooltip(owner, lines)
 end
 
@@ -2188,14 +2191,15 @@ local function BrowseRowHeight(data)
 end
 
 -- A row of buttons that work as one switch: the chosen one stays lit. choices: { text, value };
--- get() returns the chosen value, set(value) picks one.
+-- get() returns the chosen value, set(value) picks one. width: each button's, or nil: each as
+-- wide as its text (in any language; again on each Update, for a text changed meanwhile).
 local function NewSwitch(parent, width, choices, get, set)
     local s = CreateFrame("Frame", nil, parent)
-    s:SetSize(width * #choices, 22)
+    s:SetSize((width or 80) * #choices, 22)
     s.buttons = {}
     for i, choice in ipairs(choices) do
-        local b = NewButton(s, choice.text, width, 22)
-        b:SetPoint("LEFT", (i - 1) * width, 0)
+        local b = NewButton(s, choice.text, width or 80, 22)
+        b:SetPoint("LEFT", (i - 1) * (width or 80), 0)
         b.value = choice.value
         b:SetScript("OnClick", function() set(choice.value) end)
         if choice.tip then
@@ -2204,7 +2208,21 @@ local function NewSwitch(parent, width, choices, get, set)
         end
         s.buttons[i] = b
     end
+    function s:Layout()
+        if width then return end
+        local x = 0
+        for _, b in ipairs(self.buttons) do
+            local w = math.max(56, math.ceil(b:GetFontString():GetStringWidth() or 0) + 24)
+            b:SetWidth(w)
+            b:ClearAllPoints()
+            b:SetPoint("LEFT", x, 0)
+            x = x + w
+        end
+        self:SetWidth(x)
+    end
+    s:Layout()
     function s:Update()
+        self:Layout()
         local value = get()
         for _, b in ipairs(self.buttons) do
             if b.value == value then
@@ -2371,23 +2389,25 @@ local function BuildAvailabilityForm(parent, onDone)
     rolesHint:SetPoint("TOPLEFT", LEFT + 6 + 3 * 52 + 8, TOP - 20)
 
     -- Type: any dungeon at my level, or the ones ticked in the list (ticking one picks "chosen"):
-    -- dungeons, raids and activity types, as many of each as I like. A switch above the list
-    -- shows one kind at a time, each button with how many of its kind are ticked ("Raids (1)"),
-    -- so the three kinds show at a glance.
+    -- dungeons, raids, battlegrounds and activity types, as many of each as I like. A switch
+    -- above the list shows one kind at a time, each button with how many of its kind are ticked
+    -- ("Raids (1)"), so the four kinds show at a glance. Each button as wide as its text.
     NewLabel(inner, L["Type"]):SetPoint("TOPLEFT", 8, TOP - 62)
     f.any = NewRadio(inner, L["Any dungeon at my level"], function() draft.any = true f:Refresh() end)
     f.any:SetPoint("TOPLEFT", LEFT, TOP - 60)
     f.chosen = NewRadio(inner, L["Chosen in the list"], function() draft.any = false f:Refresh() end)
     f.chosen:SetPoint("TOPLEFT", LEFT, TOP - 84)
-    local KIND_NAMES = { dungeons = L["Dungeons"], raids = L["Raids"], activities = L["Activities"] }
-    f.kind = NewSwitch(inner, 120, {
+    local KIND_NAMES = { dungeons = L["Dungeons"], raids = L["Raids"], battlegrounds = L["Battlegrounds"],
+        activities = L["Activities"] }
+    f.kind = NewSwitch(inner, nil, {
         { text = KIND_NAMES.dungeons, value = "dungeons" },
         { text = KIND_NAMES.raids, value = "raids" },
+        { text = KIND_NAMES.battlegrounds, value = "battlegrounds" },
         { text = KIND_NAMES.activities, value = "activities" },
     }, function() return f.tab end, function(kind) f.tab = kind f.rescroll = true f:Refresh() end)
     f.kind:SetPoint("TOPRIGHT", inner, "TOPRIGHT", -24, TOP - 82)
     -- Above it: the kinds mix (it isn't one or the other).
-    f.mixHint = NewLabel(inner, L["Tick as many as you like, from all three at once."], "GameFontHighlightSmall")
+    f.mixHint = NewLabel(inner, L["Tick as many as you like, of every kind at once."], "GameFontHighlightSmall")
     f.mixHint:SetPoint("BOTTOMRIGHT", f.kind, "TOPRIGHT", 0, 6)
     f.list = NewScrollList(inner, 22, function(row, d)
         if not row.built then
@@ -2401,14 +2421,15 @@ local function BuildAvailabilityForm(parent, onDone)
         SetDungeonLine(row, d)
         if d.activity then row.name:SetText(ns.KindName(d.key)) end
         row.check:SetChecked(draft.dungeons[d.key] == true)
-        -- A raid below its level: can't be ticked (the game won't let me in), says why.
+        -- A raid or a battleground below its level: can't be ticked (the game won't let me in),
+        -- says why.
         local open = ns.CanEnter(d.key)
         row.check:SetEnabled(open or draft.dungeons[d.key] == true)
         row.check:SetMotionScriptsWhileDisabled(true)
         row.name:SetAlpha(open and 1 or 0.5)
         row.check:SetScript("OnEnter", function()
             if not open then
-                ShowTooltip(row, { ns.DungeonLabel(d), format(L["Level %d only."], d.min) })
+                ShowTooltip(row, { ns.DungeonLabel(d), format(d.bg and L["From level %d."] or L["Level %d only."], d.min) })
             else
                 DungeonTip(row, d)
             end
@@ -2566,19 +2587,17 @@ local function BuildAvailabilityForm(parent, onDone)
     end
     f:SetScript("OnShow", function(self) self:Load() end)
 
-    -- The list: the dungeons, raids or activity types (the switch's kind).
+    -- The list: the dungeons, raids, battlegrounds or activity types (the switch's kind).
+    local KindOf = ns.Groups.KindOf
     function f:Choices()
         if self.tab == "activities" then return ns.Activities end
-        local raids = self.tab == "raids"
-        return PickableDungeons(false, true, function(d) return (d.raid == true) == raids end)
+        local tab = self.tab
+        return PickableDungeons(false, true, function(d) return KindOf(d.key) == tab end)
     end
 
     -- The switch: each kind's name, with how many are ticked ("Raids (1)").
-    local function KindOf(key)
-        return ns.IsActivity(key) and "activities" or ns.IsRaid(key) and "raids" or "dungeons"
-    end
     function f:UpdateKinds()
-        local counts = { dungeons = 0, raids = 0, activities = 0 }
+        local counts = { dungeons = 0, raids = 0, battlegrounds = 0, activities = 0 }
         if not draft.any then
             for key in pairs(draft.dungeons) do counts[KindOf(key)] = counts[KindOf(key)] + 1 end
         end
@@ -2757,7 +2776,8 @@ local function BuildGroupsPanel()
     local G = ns.Groups
 
     -- Filters, always shown under the bar, on two lines. Line 1: all / dungeons / raids /
-    -- activities, and for the last three one dropdown of their dungeons, raids or types. Line 2: the two checkboxes, and
+    -- battlegrounds / activities (each button as wide as its name), and for the last four one
+    -- dropdown of their dungeons, raids, battlegrounds or types. Line 2: the checkboxes, and
     -- Reset (with how many filters are on). Reset leaves the bar above alone (it's about me).
     local fp = CreateFrame("Frame", nil, p, "BackdropTemplate")
     fp:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -2)
@@ -2767,22 +2787,24 @@ local function BuildGroupsPanel()
     BoxBackdrop(fp, { 1, 0.82, 0, 0.12 }, { 1, 0.82, 0, 0.8 })
     p.filterPanel = fp
 
-    fp.kind = NewSwitch(fp, 90, {
+    fp.kind = NewSwitch(fp, nil, {
         { text = L["All"], value = "all" },
         { text = L["Dungeons"], value = "dungeons" },
         { text = L["Raids"], value = "raids" },
-        { text = L["Activities"], value = "activities", tip = L["Groups that aren't dungeons or raids: quests, world bosses, farming, PvP..."] },
+        { text = L["Battlegrounds"], value = "battlegrounds" },
+        { text = L["Activities"], value = "activities", tip = L["Groups that aren't dungeons, raids or battlegrounds: quests, world bosses, farming, world PvP..."] },
     }, function() return G:GetBrowseKind() end, function(kind) G:SetBrowseKind(kind) end)
     fp.kind:SetPoint("TOPLEFT", 8, -7)
 
-    -- The dungeons or raids (kind "dungeons", "raids"): one, or all of them.
-    local function AllText() return G:GetBrowseKind() == "raids" and L["All raids"] or L["All dungeons"] end
-    fp.dungeons = NewDungeonPicker(fp, 300, function()
+    -- The dungeons, raids or battlegrounds (their kind): one, or all of them.
+    local ALL_TEXT = { raids = L["All raids"], battlegrounds = L["All battlegrounds"] }
+    local function AllText() return ALL_TEXT[G:GetBrowseKind()] or L["All dungeons"] end
+    fp.dungeons = NewDungeonPicker(fp, 280, function()
         local sub = G:GetSubFilter()
         return sub and ns.DungeonName(sub) or AllText()
     end, {
         withTest = true, noActivities = true,
-        only = function(d) return (d.raid == true) == (G:GetBrowseKind() == "raids") end,
+        only = function(d) return ns.Groups.KindOf(d.key) == G:GetBrowseKind() end,
         isSelected = function(key) return G:GetSubFilter() == key end,
         selected = function() return G:GetSubFilter() end,
         onPick = function(key) G:SetSubFilter(key) end,
@@ -2793,7 +2815,7 @@ local function BuildGroupsPanel()
     -- The activity types (kind "activities"): one, or all of them. Same place.
     fp.types = ns.NewDropdown(fp)
     fp.types.large = true -- (rows like the dungeon list's)
-    fp.types:SetWidth(300)
+    fp.types:SetWidth(280)
     fp.types:SetPoint("LEFT", fp.kind, "RIGHT", 16, 0)
     fp.types:SetupMenu(function(_, root)
         root:CreateRadio(L["All types"], function() return G:GetSubFilter() == nil end, function() G:SetSubFilter(nil) end)
@@ -2813,10 +2835,10 @@ local function BuildGroupsPanel()
     fp.role = FilterCheck(L["Needs one of my roles"], L["Groups that need a role I can play"],
         function() return G:GetFilters().role == true end, function(on) G:SetFilter("role", on) end)
     fp.role:SetPoint("BOTTOMLEFT", 6, 5)
-    fp.level = FilterCheck(L["At my level"], L["Dungeons, and activities in a zone, at my level (a few levels either way). Raids: level 60 only. An activity without a zone is always shown."],
+    fp.level = FilterCheck(L["At my level"], L["Dungeons, and activities in a zone, at my level (a few levels either way). Raids: level 60 only. Battlegrounds: from their first level. An activity without a zone is always shown."],
         function() return G:GetFilters().level == true end, function(on) G:SetFilter("level", on) end)
     PlaceAfterLabel(fp.level, fp.role, 24)
-    -- Activities only: hidden on the Dungeons and Raids tabs.
+    -- Activities only: shown on the All and Activities tabs.
     fp.zone = FilterCheck(L["In my zone"], L["Activities in the zone you're in. Dungeons, and activities without a zone, are always shown."],
         function() return G:GetFilters().zone == true end, function(on) G:SetFilter("zone", on) end)
     PlaceAfterLabel(fp.zone, fp.level, 24)
@@ -2831,11 +2853,11 @@ local function BuildGroupsPanel()
     function fp:Refresh()
         self.kind:Update()
         local kind = G:GetBrowseKind()
-        local list = kind == "dungeons" or kind == "raids"
+        local list = kind ~= "all" and kind ~= "activities"
         self.dungeons:SetShown(list)
         self.types:SetShown(kind == "activities")
         if list then
-            self.dungeons.opts.clearText = kind == "raids" and L["All raids"] or L["All dungeons"]
+            self.dungeons.opts.clearText = AllText()
             self.dungeons:Update()
         end
         if kind == "activities" then self.types:GenerateMenu() end
@@ -3246,10 +3268,11 @@ local function BuildCreateForm(parent)
     -- The chosen dungeon shows with its range, in its difficulty color.
     local dropdown = NewDungeonPicker(f, 360, function()
         local d = f.dungeon and ns.DungeonByKey(f.dungeon)
-        return d and ns.DungeonLabel(d) or ("|cff808080" .. (f.raid and L["Choose a raid"] or L["Choose a dungeon"]) .. "|r")
+        return d and ns.DungeonLabel(d) or ("|cff808080" .. (f.raid and L["Choose a raid"]
+            or f.bg and L["Choose a battleground"] or L["Choose a dungeon"]) .. "|r")
     end, {
         withTest = true, noActivities = true,
-        only = function(d) return (d.raid == true) == (f.raid == true) end,
+        only = function(d) return (d.raid == true) == (f.raid == true) and (d.bg == true) == (f.bg == true) end,
         isSelected = function(key) return f.dungeon == key end,
         selected = function() return f.dungeon end,
         onPick = function(key) f.dungeon = key; f.error = nil; f:Refresh() end,
@@ -3286,20 +3309,22 @@ local function BuildCreateForm(parent)
     end)
     availHint:Hide()
 
-    -- Type: dungeon, raid or activity, the first row. A raid is a dungeon picked from the raids'
-    -- list (its size with it). An activity hides the dungeon row and shows its type, title and
-    -- zone (two rows); everything below moves down (f.body).
+    -- Type: dungeon, raid, battleground or activity, the first row. A raid or a battleground is a
+    -- dungeon picked from its own list (its size with it). An activity hides the dungeon row and
+    -- shows its type, title and zone (two rows); everything below moves down (f.body). Each
+    -- button as wide as its name, so the four and When fit on the row in French too.
     NewLabel(f, L["Type"]):SetPoint("TOPLEFT", 8, -50)
-    f.kind = NewSwitch(f, 100, {
+    f.kind = NewSwitch(f, nil, {
         { text = L["Dungeon"], value = "dungeon" },
         { text = L["Raid"], value = "raid" },
-        { text = L["Activity"], value = "activity", tip = L["Groups that aren't dungeons or raids: quests, world bosses, farming, PvP..."] },
-    }, function() return f.activity and "activity" or f.raid and "raid" or "dungeon" end, function(kind)
+        { text = L["Battleground"], value = "bg" },
+        { text = L["Activity"], value = "activity", tip = L["Groups that aren't dungeons, raids or battlegrounds: quests, world bosses, farming, world PvP..."] },
+    }, function() return f.activity and "activity" or f.raid and "raid" or f.bg and "bg" or "dungeon" end, function(kind)
         f.activity = kind == "activity" or nil
-        local raid = kind == "raid" or nil
-        -- (a dungeon chosen isn't a raid, and the other way)
-        if raid ~= f.raid then f.dungeon = nil end
-        f.raid = raid
+        local raid, bg = kind == "raid" or nil, kind == "bg" or nil
+        -- (a dungeon chosen isn't a raid or a battleground, and the other way)
+        if raid ~= f.raid or bg ~= f.bg then f.dungeon = nil end
+        f.raid, f.bg = raid, bg
         f.error = nil
         f:Refresh()
     end)
@@ -3307,10 +3332,8 @@ local function BuildCreateForm(parent)
 
     -- When: now (the group goes up now, with my party and the players to invite), or later (a
     -- day and a time: a planned group, Schedule.lua; players sign up until then). Later swaps
-    -- the group members for the day and time.
-    local whenLabel = NewLabel(f, L["When"])
-    whenLabel:SetPoint("LEFT", f.kind, "RIGHT", 28, 0)
-    f.when = NewSwitch(f, 90, {
+    -- the group members for the day and time. On the right of the Type row.
+    f.when = NewSwitch(f, nil, {
         { text = L["Now"], value = "now" },
         { text = L["Later"], value = "later", tip = L["Plan the group for a day and time, up to a week ahead. Players sign up until then."] },
     }, function() return f.later and "later" or "now" end, function(v)
@@ -3318,7 +3341,9 @@ local function BuildCreateForm(parent)
         f.error = nil
         f:Refresh()
     end)
-    f.when:SetPoint("LEFT", whenLabel, "RIGHT", 12, 0)
+    f.when:SetPoint("TOPRIGHT", f, "TOPRIGHT", -8, -44)
+    local whenLabel = NewLabel(f, L["When"])
+    whenLabel:SetPoint("RIGHT", f.when, "LEFT", -10, 0)
 
     f.dungeonLabel = NewLabel(f, L["Dungeon"])
     f.dungeonLabel:SetPoint("TOPLEFT", 8, -84)
@@ -3604,6 +3629,7 @@ local function BuildCreateForm(parent)
         self.later = true
         self.activity = ns.IsActivity(d.dungeon) or nil
         self.raid = ns.IsRaid(d.dungeon) or nil
+        self.bg = ns.IsBattleground(d.dungeon) or nil
         self.dungeon = not self.activity and d.dungeon or nil
         self.activityKey = self.activity and ns.DungeonKey(d.dungeon) or nil
         self.activitySize = self.activity and d.size or nil
@@ -3645,6 +3671,7 @@ local function BuildCreateForm(parent)
             UI.repost = nil
             self.activity = ns.IsActivity(r.dungeon) or nil
             self.raid = ns.IsRaid(r.dungeon) or nil
+            self.bg = ns.IsBattleground(r.dungeon) or nil
             self.dungeon = not self.activity and r.dungeon or nil
             self.activityKey = self.activity and ns.DungeonKey(r.dungeon) or nil
             self.activitySize = self.activity and r.size or nil
@@ -3677,6 +3704,7 @@ local function BuildCreateForm(parent)
                 self.dungeon = UI.presetDungeon
                 self.activity = nil
                 self.raid = ns.IsRaid(UI.presetDungeon) or nil
+                self.bg = ns.IsBattleground(UI.presetDungeon) or nil
             end
             UI.presetDungeon, UI.presetZone = nil, nil
             self.error = nil
@@ -3698,7 +3726,7 @@ local function BuildCreateForm(parent)
         post:SetText(editing and L["Save changes"] or later and L["Plan group"] or L["Post group"])
         dropdown:SetShown(not activity)
         self.dungeonLabel:SetShown(not activity)
-        self.dungeonLabel:SetText(self.raid and L["Raid"] or L["Dungeon"])
+        self.dungeonLabel:SetText(self.raid and L["Raid"] or self.bg and L["Battleground"] or L["Dungeon"])
         for _, w in ipairs({ self.activityLabel, self.activityType, self.title, self.zoneLabel, self.zone, self.zoneInfo }) do
             w:SetShown(activity)
         end
@@ -3799,11 +3827,12 @@ local function BuildCreateForm(parent)
         elseif activity and not ns.Groups.CleanTitle(self.title:GetText()) then
             err = L["Give the activity a title."]
         elseif not activity and not self.dungeon then
-            err = self.raid and L["Choose a raid."] or L["Choose a dungeon."]
+            err = self.raid and L["Choose a raid."] or self.bg and L["Choose a battleground."] or L["Choose a dungeon."]
         elseif not activity and not later and not ns.CanEnter(self.dungeon) then
-            -- (Now only: planned for later, I may be 60 by then.)
-            err = format(L["This raid is for level %d: plan it for later, or let a level %d lead it."],
-                ns.DungeonByKey(self.dungeon).min, ns.DungeonByKey(self.dungeon).min)
+            -- (Now only: planned for later, I may have the level by then.)
+            local min = ns.DungeonByKey(self.dungeon).min
+            err = self.bg and format(L["This battleground opens at level %d: plan it for later, or let a level %d or more lead it."], min, min)
+                or format(L["This raid is for level %d: plan it for later, or let a level %d lead it."], min, min)
         elseif not self.myRole then
             err = L["Choose your role."]
         elseif later and not start then
@@ -3830,7 +3859,7 @@ local function BuildCreateForm(parent)
         self.zone:ClearFocus()
         self.dungeon = nil
         self.activity = nil
-        self.raid = nil
+        self.raid, self.bg = nil, nil
         self.activityKey, self.activitySize, self.zoneID = nil, nil, nil
         self.title:SetText("")
         self.title:ClearFocus()
@@ -5381,8 +5410,9 @@ local function BuildPlayersPanel()
     p.note:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     p.note:HookScript("OnEditFocusLost", function() ns.Players:SetNote(p.note:GetText()) end)
 
-    -- Wanted dungeons: what available players asked for. Hidden when nobody asked.
-    p.demandHeader = NewSectionHeader(p, L["Wanted dungeons, raids and activities"])
+    -- Wanted groups: the dungeons, raids, battlegrounds and activities available players asked
+    -- for. Hidden when nobody asked.
+    p.demandHeader = NewSectionHeader(p, L["Wanted groups"])
     p.anyLine = NewLabel(p, "", "GameFontDisableSmall")
     p.anyLine:SetPoint("LEFT", p.demandHeader, "RIGHT", 12, 0)
     p.demand = NewScrollList(p, 24, InitDemandRow)
