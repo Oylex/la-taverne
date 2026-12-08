@@ -827,19 +827,22 @@ end
 -- Matching -------------------------------------------------------------------------------
 
 -- My level is in the group's range, give or take LEVEL_MARGIN: a dungeon's, or an activity's
--- zone's (Data/Zones.lua). No range (no zone, a city, "Other (see note)"): any level.
+-- zone's (Data/Zones.lua). No range (no zone, a city, "Other (see note)"): any level. A raid:
+-- its range exactly (60: the game lets no one below in).
 local LEVEL_MARGIN = 3
 function Groups:AtMyLevel(l, level)
     local min, max
+    local margin = LEVEL_MARGIN
     if ns.IsActivity(l.dungeon) then
         min, max = ns.ZoneRange(l.zone)
     else
         local d = ns.DungeonByKey(l.dungeon)
         if d then min, max = d.min, d.max end
+        if d and d.raid then margin = 0 end
     end
     if not (min and max) then return true end
     level = level or UnitLevel("player") or 0
-    return level >= min - LEVEL_MARGIN and level <= max + LEVEL_MARGIN
+    return level >= min - margin and level <= max + margin
 end
 
 -- The group still needs one of the roles I ticked at the top of the group list (none ticked: yes).

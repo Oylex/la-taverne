@@ -43,9 +43,10 @@ ns.Dungeons = {
     { key = "UBRS",     min = 59, max = 60, en = "Upper Blackrock Spire",           fr = "Sommet du pic Rochenoire", size = 10 },
     -- Raids (raid = true): the Raid type of the create form, smallest first. Versions before them
     -- show an unknown key as "Other (see note)" with the title: a raid's group carries its name.
-    { key = "BARROW",                       en = "Barrow Deeps",                    fr = "Les profondeurs des Saisons", size = 10, raid = true },
-    { key = "HYJAL",                        en = "Hyjal Summit",                    fr = "Sommet d’Hyjal",     size = 20, raid = true },
-    { key = "ONYXIA",                       en = "Onyxia's Lair",                   fr = "Le repaire d’Onyxia", size = 40, raid = true },
+    -- Level 60 only (the game doesn't let a 59 in): "At my level" takes no margin for them.
+    { key = "BARROW",   min = 60, max = 60, en = "Barrow Deeps",                    fr = "Les profondeurs des Saisons", size = 10, raid = true },
+    { key = "HYJAL",    min = 60, max = 60, en = "Hyjal Summit",                    fr = "Sommet d’Hyjal",     size = 20, raid = true },
+    { key = "ONYXIA",   min = 60, max = 60, en = "Onyxia's Lair",                   fr = "Le repaire d’Onyxia", size = 40, raid = true },
     -- Also the last activity type (below): kept in this list for the filters and wanted dungeons.
     { key = "OTHER",                        en = "Other (see note)",                fr = "Autre (voir la note)",
       activity = true, short = { en = "Other", fr = "Autre" }, icon = "Interface\\Icons\\INV_Misc_QuestionMark" },
@@ -141,6 +142,13 @@ end
 function ns.ActivityName(key)
     local d = byKey[ns.DungeonKey(key)]
     return (d.short and Name(d.short)) or Name(d)
+end
+
+-- A dungeon's, raid's or activity type's name for lists of them (availability): an activity
+-- type's with its icon, and short ("Other").
+function ns.KindName(key)
+    if ns.IsActivity(key) then return ns.ActivityIcon(key) .. " " .. ns.ActivityName(key) end
+    return ns.DungeonName(key)
 end
 
 -- An activity type's icon as text, for labels and chat lines.
@@ -320,10 +328,10 @@ function ns.DungeonColor(d)
     return kind and DifficultyHex(kind) or "ffffff"
 end
 
--- The level range in that color ("" when it has none).
+-- The level range in that color ("" when it has none; one level alone: "60").
 function ns.DungeonRange(d)
     if not (d and d.min) then return "" end
-    return "|cff" .. ns.DungeonColor(d) .. d.min .. "-" .. d.max .. "|r"
+    return "|cff" .. ns.DungeonColor(d) .. d.min .. (d.max ~= d.min and ("-" .. d.max) or "") .. "|r"
 end
 
 -- Name (and size when it's not 5) without the range, in the difficulty color.

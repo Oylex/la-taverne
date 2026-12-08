@@ -945,7 +945,7 @@ end
 -- Fills a dungeon line: row.name and row.range, two font strings across the row.
 local function SetDungeonLine(row, d)
     row.name:SetText(ns.DungeonColoredName(d))
-    row.range:SetText(d.min and ("|cff" .. ns.DungeonColor(d) .. d.min .. "-" .. d.max .. "|r") or "")
+    row.range:SetText(ns.DungeonRange(d))
 end
 
 local function NewDungeonLine(row, left)
@@ -2160,7 +2160,7 @@ end
 local function DungeonsShort(dungeons, anyText)
     if not dungeons or not next(dungeons) then return anyText end
     local names = {}
-    for key in pairs(dungeons) do names[#names + 1] = ns.DungeonName(key) end
+    for key in pairs(dungeons) do names[#names + 1] = ns.KindName(key) end
     table.sort(names)
     if #names <= 2 then return table.concat(names, ", ") end
     return names[1] .. ", " .. names[2] .. " " .. format(L["+%d more"], #names - 2)
@@ -2203,8 +2203,8 @@ local function AvailTooltip(title, roles, dungeons, note, anyText)
     if dungeons and next(dungeons) then
         local keys = {}
         for key in pairs(dungeons) do keys[#keys + 1] = key end
-        table.sort(keys, function(a, b) return ns.DungeonName(a) < ns.DungeonName(b) end)
-        lines[#lines + 1] = "|cffffd100" .. L["Dungeons"] .. ":|r"
+        table.sort(keys, function(a, b) return ns.KindName(a) < ns.KindName(b) end)
+        lines[#lines + 1] = "|cffffd100" .. L["Looking for"] .. ":|r"
         for _, key in ipairs(keys) do
             -- With the name in the other languages switched on in Options, in grey.
             local others = {}
@@ -2215,7 +2215,7 @@ local function AvailTooltip(title, roles, dungeons, note, anyText)
                     others[#others + 1] = name
                 end
             end
-            lines[#lines + 1] = "|cff9fdf7f" .. ns.DungeonName(key) .. "|r"
+            lines[#lines + 1] = "|cff9fdf7f" .. ns.KindName(key) .. "|r"
                 .. (#others > 0 and ("  |cff808080(" .. table.concat(others, ", ") .. ")|r") or "")
         end
     else
@@ -2277,11 +2277,12 @@ local function BuildAvailabilityForm(parent, onDone)
     local rolesHint = NewLabel(inner, L["The same as the roles bar of the Groups tab."], "GameFontDisableSmall")
     rolesHint:SetPoint("TOPLEFT", LEFT + 6 + 3 * 52 + 8, TOP - 20)
 
-    -- Dungeons: any at my level, or the ones ticked in the list (ticking one picks "chosen").
-    NewLabel(inner, L["Dungeons"]):SetPoint("TOPLEFT", 8, TOP - 62)
+    -- Type: any dungeon at my level, or the ones ticked in the list (ticking one picks "chosen"):
+    -- dungeons, raids and activity types, as many of each as I like, under a heading per kind.
+    NewLabel(inner, L["Type"]):SetPoint("TOPLEFT", 8, TOP - 62)
     f.any = NewRadio(inner, L["Any dungeon at my level"], function() draft.any = true f:Refresh() end)
     f.any:SetPoint("TOPLEFT", LEFT, TOP - 60)
-    f.chosen = NewRadio(inner, L["Chosen dungeons"], function() draft.any = false f:Refresh() end)
+    f.chosen = NewRadio(inner, L["Chosen in the list (dungeons, raids, activities)"], function() draft.any = false f:Refresh() end)
     f.chosen:SetPoint("TOPLEFT", LEFT, TOP - 84)
     f.list = NewScrollList(inner, 22, function(row, d)
         if not row.built then
@@ -2290,9 +2291,20 @@ local function BuildAvailabilityForm(parent, onDone)
             row.check:SetPoint("LEFT", 4, 0)
             NewDungeonLine(row, 30)
             row.check:SetHitRectInsets(0, -360, 0, 0)
+            row.heading = NewLabel(row, nil, "GameFontNormal")
+            row.heading:SetPoint("LEFT", 6, 0)
             row.built = true
         end
+        row.heading:SetShown(d.heading ~= nil)
+        row.check:SetShown(d.heading == nil)
+        row.name:SetShown(d.heading == nil)
+        row.range:SetShown(d.heading == nil)
+        if d.heading then
+            row.heading:SetText(d.heading)
+            return
+        end
         SetDungeonLine(row, d)
+        if d.activity then row.name:SetText(ns.KindName(d.key)) end
         row.check:SetChecked(draft.dungeons[d.key] == true)
         row.check:SetScript("OnEnter", function() DungeonTip(row, d) end)
         row.check:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -2378,6 +2390,17 @@ local function BuildAvailabilityForm(parent, onDone)
     end
     f:SetScript("OnShow", function(self) self:Load() end)
 
+    -- The list: dungeons, raids, activity types, each under its heading.
+    function f:Choices()
+        local out = { { heading = L["Dungeons"] } }
+        for _, d in ipairs(PickableDungeons(false, true, function(d) return not d.raid end)) do out[#out + 1] = d end
+        out[#out + 1] = { heading = L["Raids"] }
+        for _, d in ipairs(PickableDungeons(false, true, function(d) return d.raid end)) do out[#out + 1] = d end
+        out[#out + 1] = { heading = L["Activities"] }
+        for _, a in ipairs(ns.Activities) do out[#out + 1] = a end
+        return out
+    end
+
     function f:Refresh()
         if not draft then self:Load() end
         local active = P:IsActive()
@@ -2396,7 +2419,7 @@ local function BuildAvailabilityForm(parent, onDone)
         end
         self.any:SetChecked(draft.any)
         self.chosen:SetChecked(not draft.any)
-        SetListData(self.list, PickableDungeons(false))
+        SetListData(self.list, self:Choices())
         self.list:SetAlpha(draft.any and 0.45 or 1)
         for _, b in ipairs(self.durations) do
             if b.seconds == draft.duration then b:LockHighlight() else b:UnlockHighlight() end
@@ -2414,7 +2437,7 @@ local function BuildAvailabilityForm(parent, onDone)
         if not next(draft.roles) then
             why = L["Tick at least one role you can play first."]
         elseif not draft.any and not next(draft.dungeons) then
-            why = L["Choose at least one dungeon, or any dungeon at my level."]
+            why = L["Tick at least one in the list, or any dungeon at my level."]
         elseif not active and (ns.InParty() or ns.Groups:GetMine()) then
             why = InPartyText(false)
         end
@@ -2620,7 +2643,7 @@ local function BuildGroupsPanel()
     fp.role = FilterCheck(L["Needs one of my roles"], L["Groups that need a role I can play"],
         function() return G:GetFilters().role == true end, function(on) G:SetFilter("role", on) end)
     fp.role:SetPoint("BOTTOMLEFT", 6, 5)
-    fp.level = FilterCheck(L["At my level"], L["Dungeons, and activities in a zone, at my level (a few levels either way). An activity without a zone is always shown."],
+    fp.level = FilterCheck(L["At my level"], L["Dungeons, and activities in a zone, at my level (a few levels either way). Raids: level 60 only. An activity without a zone is always shown."],
         function() return G:GetFilters().level == true end, function(on) G:SetFilter("level", on) end)
     PlaceAfterLabel(fp.level, fp.role, 24)
     -- Activities only: hidden on the Dungeons and Raids tabs.
@@ -3557,7 +3580,7 @@ local function BuildCreateForm(parent)
         local listed = {}
         for _, e in ipairs(entries) do listed[e.key] = true end
         local players = {}
-        for _, a in ipairs(activity and {} or ns.Players:GetFittingFor(self.dungeon, missing)) do
+        for _, a in ipairs(ns.Players:GetFittingFor(activity and self.activityKey or self.dungeon, missing)) do
             if not listed[ns.NameKey(a.name)] then players[#players + 1] = a end
         end
         availHint.players = players
@@ -3571,7 +3594,11 @@ local function BuildCreateForm(parent)
                 if n > 0 then parts[#parts + 1] = n .. " " .. ns.RoleLabel(role) end
             end
             availHint.text:SetText("|cff9fdf7f" .. format(L["Available: %s"], table.concat(parts, ", ")) .. "|r")
-            local room = (self:GetRight() or 0) - (dropdown:GetRight() or 0) - 38
+            -- Beside the dungeon list; an activity's title fills that row: beside its zone.
+            local beside = activity and self.zoneInfo or dropdown
+            availHint:ClearAllPoints()
+            availHint:SetPoint("LEFT", beside, "RIGHT", 14, 0)
+            local room = (self:GetRight() or 0) - (beside:GetRight() or 0) - 38
             local width = availHint.text:GetStringWidth() or 0
             if room > 40 then width = math.min(width, room) end
             availHint.text:SetWidth(width)
@@ -5120,7 +5147,7 @@ local function InitDemandRow(row, d)
         row.create:SetPoint("RIGHT", -4, 0)
         row.built = true
     end
-    row.name:SetText(ns.DungeonName(d.dungeon))
+    row.name:SetText(ns.KindName(d.dungeon))
     row.nameHit = row.nameHit or NewDungeonHover(row, row.name)
     row.nameHit.dungeon = d.dungeon
     row.nameHit:Fit()
@@ -5178,7 +5205,7 @@ local function BuildPlayersPanel()
     p.note:HookScript("OnEditFocusLost", function() ns.Players:SetNote(p.note:GetText()) end)
 
     -- Wanted dungeons: what available players asked for. Hidden when nobody asked.
-    p.demandHeader = NewSectionHeader(p, L["Wanted dungeons"])
+    p.demandHeader = NewSectionHeader(p, L["Wanted dungeons, raids and activities"])
     p.anyLine = NewLabel(p, "", "GameFontDisableSmall")
     p.anyLine:SetPoint("LEFT", p.demandHeader, "RIGHT", 12, 0)
     p.demand = NewScrollList(p, 24, InitDemandRow)

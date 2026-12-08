@@ -1,7 +1,9 @@
 -- Players: who can I ask?
 --
 -- "I'm available": a solo player says they want a group, with the roles ticked in the roles
--- bar, for any dungeon at their level or chosen dungeons, and a short note. It lasts a chosen
+-- bar, for any dungeon at their level or chosen dungeons, raids and activity types (several
+-- kinds at once), and a short note. The note and the choices start empty at each login or
+-- reload (the roles stay: they're the roles bar's). It lasts a chosen
 -- time (15 min to 2 h, or until logout); 5 minutes before the end a popup offers to extend
 -- it. It stops when joining a party, posting a group, accepting an invitation, or logging out.
 -- AFK players stay listed but marked (the time keeps running); in a dungeon it's paused.
@@ -11,7 +13,8 @@
 -- ("HERE") after a short random delay; any guild message counts too.
 --
 -- Messages:
---   AVAIL      player -> all   I'm available: roles, dungeons (nil = any at my level), note, afk
+--   AVAIL      player -> all   I'm available: roles, dungeons (dungeon, raid or activity keys;
+--                              nil = any dungeon at my level), note, afk
 --   AVAIL_OFF  player -> all   not available anymore (or paused)
 --   WHO        anyone -> guild who runs La Taverne? (Players page open)
 --   HERE       player -> guild me, with class and level
@@ -92,11 +95,20 @@ function Players:Remaining()
     return math.max(0, state.expires - GetServerTime())
 end
 
--- Does my availability want this dungeon? (Not available, or any dungeon: yes.)
+-- "Any dungeon at my level": a dungeon (not a raid or an activity) in range of that level.
+local function AnyFits(key, level)
+    local d = ns.DungeonByKey(key)
+    if not d or d.activity or d.raid then return false end
+    local kind = ns.DungeonDifficulty(d, level)
+    return kind ~= "impossible" and kind ~= "trivial"
+end
+
+-- Does my availability want this dungeon, raid or activity? (Not available: yes.)
 function Players:WantsDungeon(key)
     if not state.active then return true end
     local dungeons = Settings().dungeons
-    return not next(dungeons) or dungeons[key] == true
+    if not next(dungeons) then return AnyFits(key) end
+    return dungeons[key] == true
 end
 
 local function MyPayload()
@@ -231,10 +243,12 @@ end
 
 -- Other players --------------------------------------------------------------------------------
 
+-- Does a group's dungeon, raid or activity fit what an available player asked for? The ones they
+-- chose, or (none chosen) a dungeon at their level.
 local function DungeonFits(a, key)
+    key = ns.DungeonKey(key)
     if a.dungeons then return a.dungeons[key] == true end
-    local kind = ns.DungeonDifficulty(ns.DungeonByKey(key), a.level)
-    return kind ~= "impossible" and kind ~= "trivial"
+    return AnyFits(key, a.level)
 end
 Players.DungeonFits = DungeonFits
 
@@ -704,6 +718,12 @@ end
 
 function Players:OnLogin()
     ns.PruneSeen("guildSeen")
+    -- A new session starts from a blank form: no note, nothing chosen, the usual length. (The
+    -- roles stay: they're the roles bar's.)
+    local s = Settings()
+    wipe(s.dungeons)
+    s.note = ""
+    s.duration = Players.DEFAULT_DURATION
     C_Timer.NewTicker(5, Tick)
     C_Timer.NewTicker(HEARTBEAT, function() if state.active then Players:Broadcast() end end)
     -- Joining any party ends it: in a party, post a group for the party instead.
