@@ -139,6 +139,24 @@ local function AnyFitsKind(kind, key, level)
 end
 Players.AnyFitsKind = AnyFitsKind
 
+-- Does "any" of this kind take something at this level? (Raids below 60: no. Level unknown: yes.)
+function Players.AnyOpen(kind, level)
+    if not level or level == 0 then return true end
+    for _, d in ipairs(kind == "activities" and ns.Activities or ns.Dungeons) do
+        if not d.test and ns.Groups.KindOf(d.key) == kind and AnyFitsKind(kind, d.key, level) then return true end
+    end
+    return false
+end
+
+-- The first level a kind opens at (its lowest minimum), or nil.
+function Players.KindMin(kind)
+    local min
+    for _, d in ipairs(ns.Dungeons) do
+        if not d.test and d.min and ns.Groups.KindOf(d.key) == kind and (not min or d.min < min) then min = d.min end
+    end
+    return min
+end
+
 -- The kinds a player wants any of ({ [kind] = true } or nil).
 local function AnyOf(a)
     if a.any then return a.any end
@@ -399,7 +417,8 @@ local function Demand(list)
     for _, a in pairs(list) do
         if not a.afk then
             for kind in pairs(AnyOf(a) or {}) do
-                Count("any:" .. kind, { anyKind = kind, total = 0 }, a, kind == "activities")
+                -- (Not "any raid" below 60: none of them takes them.)
+                if Players.AnyOpen(kind, a.level) then Count("any:" .. kind, { anyKind = kind, total = 0 }, a, kind == "activities") end
             end
             for key in pairs(a.dungeons or {}) do
                 Count(key, { dungeon = key, total = 0 }, a, ns.IsActivity(key))

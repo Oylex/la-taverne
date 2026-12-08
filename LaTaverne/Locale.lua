@@ -786,6 +786,7 @@ if GetLocale() == "frFR" then
     L["%d at most"] = "%d au maximum"
     L["Click: remove this zone."] = "Clic : retirer cette zone."
     L["Zones: %s"] = "Zones : %s"
+    L["None is open at your level: from level %d."] = "Aucun n'est ouvert à votre niveau : à partir du niveau %d."
     L["Create this group"] = "Créer ce groupe"
     L["Click %s to whisper them."] = "Cliquez sur %s pour lui chuchoter."
     L["For how long"] = "Pour combien de temps"

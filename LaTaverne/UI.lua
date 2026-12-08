@@ -401,8 +401,11 @@ local function ShowTooltip(owner, lines)
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     GameTooltip:SetText(lines[1])
     for i = 2, #lines do
-        if i > 2 and (#lines[i] > PARAGRAPH or #lines[i - 1] > PARAGRAPH) then GameTooltip:AddLine(" ") end
-        GameTooltip:AddLine(lines[i], 1, 1, 1, true)
+        -- lines.spaced: the lines say where the empty lines go (""), none added.
+        if not lines.spaced and i > 2 and (#lines[i] > PARAGRAPH or #lines[i - 1] > PARAGRAPH) then
+            GameTooltip:AddLine(" ")
+        end
+        GameTooltip:AddLine(lines[i] == "" and " " or lines[i], 1, 1, 1, true)
     end
     GameTooltip:Show()
 end
@@ -2334,17 +2337,22 @@ local function InPartyText(onList)
     return L["You're in a party: post a group for your party instead."]
 end
 
--- Tooltip lines with everything: roles, what they want by kind (the activities with their
--- zones), the note.
+-- Tooltip lines with everything: roles, what they want by kind (a title, its choices close
+-- under it, an empty line before the next; the activities start with their zones), the note.
 local function AvailTooltip(title, roles, dungeons, any, note, zones)
-    local lines = { title }
+    local lines = { title, spaced = true }
     local roleNames = {}
     for _, role in ipairs(ns.Groups.ROLES) do
         if roles and roles[role] then roleNames[#roleNames + 1] = ns.RoleIcon(role) .. " " .. ns.RoleLabel(role) end
     end
     if #roleNames > 0 then lines[#lines + 1] = table.concat(roleNames, "   ") end
     for _, w in ipairs(WantedByKind(dungeons, any)) do
+        if #lines > 1 then lines[#lines + 1] = "" end
         lines[#lines + 1] = "|cffffd100" .. AVAIL_KIND[w.kind] .. ":|r"
+        local names = w.kind == "activities" and ZoneNames(dungeons, any, zones)
+        if names then
+            lines[#lines + 1] = "|cffbfbfbf" .. format(L["Zones: %s"], table.concat(names, ", ")) .. "|r"
+        end
         if w.any then lines[#lines + 1] = "|cff9fdf7f" .. (AVAIL_ANY[w.kind]:gsub("^%l", string.upper)) .. "|r" end
         for _, key in ipairs(w.keys or {}) do
             -- With the name in the other languages switched on in Options, in grey.
@@ -2359,12 +2367,11 @@ local function AvailTooltip(title, roles, dungeons, any, note, zones)
             lines[#lines + 1] = "|cff9fdf7f" .. ns.KindName(key) .. "|r"
                 .. (#others > 0 and ("  |cff808080(" .. table.concat(others, ", ") .. ")|r") or "")
         end
-        local names = w.kind == "activities" and ZoneNames(dungeons, any, zones)
-        if names then
-            lines[#lines + 1] = "|cffbfbfbf" .. format(L["Zones: %s"], table.concat(names, ", ")) .. "|r"
-        end
     end
-    if note and strtrim(note) ~= "" then lines[#lines + 1] = "\"" .. strtrim(note) .. "\"" end
+    if note and strtrim(note) ~= "" then
+        if #lines > 1 then lines[#lines + 1] = "" end
+        lines[#lines + 1] = "\"" .. strtrim(note) .. "\""
+    end
     return lines
 end
 
@@ -2458,13 +2465,22 @@ local function BuildAvailabilityForm(parent, onDone)
         NewRadio(inner, L["Chosen in the list"], function() SetMode("list") end),
     }
     f.modes[1].value, f.modes[2].value, f.modes[3].value = "none", "any", "list"
-    f.modes[2]:SetScript("OnEnter", function(self) ShowTooltip(self, { self.label:GetText(), KIND_TEXT[f.tab].tip }) end)
+    f.modes[2]:SetScript("OnEnter", function(self)
+        local from = not P.AnyOpen(f.tab, UnitLevel("player")) and P.KindMin(f.tab)
+        ShowTooltip(self, { self.label:GetText(), KIND_TEXT[f.tab].tip,
+            from and ("|cffff2020" .. format(L["None is open at your level: from level %d."], from) .. "|r") or nil })
+    end)
     f.modes[2]:SetScript("OnLeave", function() GameTooltip:Hide() end)
     function f:LayoutModes()
         local x = LEFT
         for i, b in ipairs(self.modes) do
             if i == 1 then b.label:SetText(KIND_TEXT[self.tab].none) end
-            if i == 2 then b.label:SetText(KIND_TEXT[self.tab].any) end
+            if i == 2 then
+                b.label:SetText(KIND_TEXT[self.tab].any)
+                local open = P.AnyOpen(self.tab, UnitLevel("player"))
+                b:SetEnabled(open)
+                b.label:SetFontObject(open and "GameFontHighlight" or "GameFontDisable")
+            end
             local w = math.ceil(b.label:GetStringWidth() or 0)
             b:SetHitRectInsets(0, -(w + 6), 0, 0)
             b:ClearAllPoints()
@@ -2702,6 +2718,10 @@ local function BuildAvailabilityForm(parent, onDone)
     -- The switch: each kind's name with its choice: "(any)", how many are ticked ("Raids (1)"),
     -- or nothing.
     function f:UpdateKinds()
+        -- "Any" of a kind with none open at my level (raids below 60): none.
+        for kind, mode in pairs(draft.mode) do
+            if mode == "any" and not P.AnyOpen(kind, UnitLevel("player")) then draft.mode[kind] = "none" end
+        end
         local dungeons = self:Wanted()
         local counts = { dungeons = 0, raids = 0, battlegrounds = 0, activities = 0 }
         for key in pairs(dungeons) do counts[KindOf(key)] = counts[KindOf(key)] + 1 end
