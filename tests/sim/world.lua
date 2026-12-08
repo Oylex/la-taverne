@@ -328,6 +328,8 @@ local function NewNs(c)
 
     ns.L = setmetatable({}, { __index = function(_, k) return k end })
     ns.version = "sim"
+    -- The player's clock (Clock.lua): realm time at UTC, the sim's time zone.
+    ns.Clock = { Fields = function(t) return os.date("!*t", t) end, UsesLocal = function() return false end }
     ns.commands = {}
     if w.persist then
         c.saved = c.saved or { relay = { help = true, told = true } }

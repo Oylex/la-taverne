@@ -3357,13 +3357,7 @@ end
 -- week the dates fall in).
 function Planned.SameWhen(start, rep, d)
     if not rep or not d.rep then return not rep and not d.rep and start == d.start end
-    local function Key(s, list)
-        local out = {}
-        for _, off in ipairs(list) do out[#out + 1] = (s + off) % ns.Schedule.WEEK end
-        table.sort(out)
-        return table.concat(out, ",")
-    end
-    return Key(start, rep) == Key(d.start, d.rep)
+    return ns.Schedule.SameWeek(start, rep, d.start, d.rep)
 end
 
 local function BuildCreateForm(parent)

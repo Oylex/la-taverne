@@ -637,16 +637,22 @@ local function Split(text)
     return out
 end
 
--- Two weekly schedules with the same days and times (whatever week each starts on).
+-- Two weekly schedules with the same days and times (whatever week each starts on), on my clock:
+-- not the same seconds in the week (across a daylight saving change, the same Tuesday 8:30 PM
+-- is an hour apart).
 local function SameWeek(startA, repA, startB, repB)
     local function Key(start, rep)
         local list = {}
-        for _, off in ipairs(rep) do list[#list + 1] = (start + off) % WEEK end
+        for _, off in ipairs(rep) do
+            local f = ns.Clock.Fields(start + off)
+            list[#list + 1] = (f.wday * 24 + f.hour) * 60 + f.min
+        end
         table.sort(list)
         return table.concat(list, ",")
     end
     return Key(startA, repA) == Key(startB, repB)
 end
+Schedule.SameWeek = SameWeek
 
 -- What the leader sets (Create's fields, me apart): all of them replaced by Update's all.
 local SETTINGS = { "dungeon", "title", "zone", "note", "size", "comp", "newbies", "discord", "dc", "start", "rep" }
