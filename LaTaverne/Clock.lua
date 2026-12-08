@@ -89,11 +89,16 @@ local function DayNum(f) return DaysFromCivil(f.year, f.month, f.day) end
 
 local WEEKDAYS = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" }
 
-local function DayLabel(diff, wday, day)
+local MONTHS = { "January", "February", "March", "April", "May", "June", "July", "August",
+    "September", "October", "November", "December" }
+
+local function DayLabel(diff, wday, day, month)
     if diff == 0 then return L["Today"] end
     if diff == 1 then return L["Tomorrow"] end
     if diff == -1 then return L["Yesterday"] end
-    return format(L["%s %d"], L[WEEKDAYS[wday]], day) -- "Friday 12"
+    -- "Friday, December 12" ("vendredi le 12 décembre"): words in the order the language wants
+    return (L["{weekday}, {month} {day}"]:gsub("{(%a+)}", {
+        weekday = L[WEEKDAYS[wday]], month = L[MONTHS[month]], day = tostring(day) }))
 end
 
 -- "8:30 PM" or "20:30", as the game clock shows it.
@@ -102,11 +107,11 @@ function Clock.TimeText(t)
     return GameTime_GetFormattedTime(f.hour, f.min, true)
 end
 
--- "Today", "Tomorrow", or "Friday 12".
+-- "Today", "Tomorrow", or "Friday, December 12".
 function Clock.DayText(t, now)
     local f = Clock.Fields(t)
     local diff = DayNum(f) - DayNum(Clock.Fields(now or GetServerTime()))
-    return DayLabel(diff, f.wday, f.day)
+    return DayLabel(diff, f.wday, f.day, f.month)
 end
 
 -- "Today at 8:30 PM".
@@ -133,14 +138,14 @@ function Clock.Until(t, now)
 end
 
 -- The days a group can be planned on, read on the player's clock: today and the next count
--- days (default 7). Each { year, month, day, text } ("Today", "Tomorrow", "Friday 12").
+-- days (default 7). Each { year, month, day, text } ("Today", "Tomorrow", "Friday, December 12").
 function Clock.Days(count, now)
     local f = Clock.Fields(now or GetServerTime())
     local base = DayNum(f)
     local list = {}
     for i = 0, count or 7 do
         local c = date("!*t", (base + i) * 86400 + 12 * 3600) -- noon UTC that day: only its calendar
-        list[#list + 1] = { year = c.year, month = c.month, day = c.day, wday = c.wday, text = DayLabel(i, c.wday, c.day) }
+        list[#list + 1] = { year = c.year, month = c.month, day = c.day, wday = c.wday, text = DayLabel(i, c.wday, c.day, c.month) }
     end
     return list
 end

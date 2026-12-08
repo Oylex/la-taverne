@@ -118,7 +118,7 @@ S[#S + 1] = { name = "clock: today and tomorrow follow the player's clock",
         local realm = Load(opts, { now = now, cal = { year = 2026, month = 12, monthDay = 4, hour = 23, minute = 30 } })
         Eq(f, realm.DayText(now + 3600), "Tomorrow", "realm, an hour later")
         Eq(f, realm.DayText(now), "Today", "realm, now")
-        Eq(f, realm.DayText(now + 2 * 86400), "Sunday 6", "realm, two days later")
+        Eq(f, realm.DayText(now + 2 * 86400), "Sunday, December 6", "realm, two days later")
         Eq(f, realm.When(now + 3600), "Tomorrow at 12:30 AM", "realm, when")
         local pc = Load(opts, { now = now, cal = CAL, useLocal = true, localOff = -5 * 3600 })
         Eq(f, pc.DayText(now + 3600), "Today", "local, an hour later")
@@ -136,8 +136,8 @@ S[#S + 1] = { name = "clock: the days a group can be planned on",
         Eq(f, days[1].day, 4, "first day")
         Eq(f, days[1].text, "Today", "first label")
         Eq(f, days[2].text, "Tomorrow", "second label")
-        Eq(f, days[3].text, "Sunday 6", "third label")
-        Eq(f, days[8].text, "Friday 11", "last label")
+        Eq(f, days[3].text, "Sunday, December 6", "third label")
+        Eq(f, days[8].text, "Friday, December 11", "last label")
         local d = days[2]
         Eq(f, C.FromFields(d.year, d.month, d.day, 21, 0), Utc(2026, 12, 6, 3, 0), "tomorrow 21:00 realm")
         -- Across a month's end.

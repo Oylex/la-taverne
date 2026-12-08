@@ -2829,7 +2829,7 @@ local function NewWhenPicker(parent, onChange)
     w.dayLabel = NewLabel(w, L["Day"])
     w.dayLabel:SetPoint("TOPLEFT", 8, -36)
     w.day = ns.NewDropdown(w)
-    w.day:SetWidth(170)
+    w.day:SetWidth(230)
     w.day:SetPoint("TOPLEFT", COL, -30)
     w.day:SetupMenu(function(_, root)
         for i, d in ipairs(C.Days()) do
