@@ -2381,7 +2381,8 @@ local function BuildAvailabilityForm(parent, onDone)
     f.list:SetHeight(22 * 7)
 
     -- Activities tab, under its five types: the zones of my activities (none: anywhere). A field
-    -- to add one (like the create form's zone field), then one tag per zone (a click removes it).
+    -- to add one (like the create form's zone field), then one tag per zone (a click removes it),
+    -- as wide as its name: beside the field, then on the line under it.
     local ZONE_TOP = TOP - 110 - 22 * #ns.Activities - 6
     f.zoneLabel = NewLabel(inner, L["Zones"])
     f.zoneLabel:SetPoint("TOPLEFT", LEFT + 20, ZONE_TOP - 4)
@@ -2392,12 +2393,14 @@ local function BuildAvailabilityForm(parent, onDone)
         f:Refresh()
     end, true)
     f.zoneAdd:SetPoint("TOPLEFT", LEFT + 80, ZONE_TOP)
-    SetPlaceholder(f.zoneAdd, L["Add a zone..."])
+    f.zonePlaceholder = SetPlaceholder(f.zoneAdd, L["Add a zone..."])
     f.zoneHint = NewLabel(inner, "", "GameFontDisableSmall")
     f.zoneHint:SetPoint("LEFT", f.zoneAdd, "RIGHT", 10, 0)
     f.zoneTags = {}
     for i = 1, P.ZONES_MAX do
         local tag = NewButton(inner, "", 100, 20)
+        tag:SetNormalFontObject("GameFontHighlightSmall")
+        tag:SetHighlightFontObject("GameFontHighlightSmall")
         tag:SetScript("OnClick", function(self)
             draft.zones[self.mapID] = nil
             f:Refresh()
@@ -2406,11 +2409,6 @@ local function BuildAvailabilityForm(parent, onDone)
             ShowTooltip(self, { ns.ZoneLabel(self.mapID) or "", L["Click: remove this zone."] })
         end)
         tag:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        if i == 1 then
-            tag:SetPoint("TOPLEFT", LEFT + 20, ZONE_TOP - 26)
-        else
-            tag:SetPoint("LEFT", f.zoneTags[i - 1], "RIGHT", 4, 0)
-        end
         f.zoneTags[i] = tag
     end
 
@@ -2424,18 +2422,28 @@ local function BuildAvailabilityForm(parent, onDone)
         local ids = {}
         for id in pairs(draft.zones) do ids[#ids + 1] = id end
         table.sort(ids, function(a, b) return (ns.ZoneName(a) or "") < (ns.ZoneName(b) or "") end)
+        -- Two lines: beside the field, then under it (from the label).
+        local right = (inner:GetWidth() or 700) - 24
+        local lines = { { x = LEFT + 80 + 220 + 10, y = ZONE_TOP - 1 }, { x = LEFT + 20, y = ZONE_TOP - 26 } }
+        local line = 1
         for i, tag in ipairs(self.zoneTags) do
             local id = ids[i]
             tag.mapID = id
             if id and shown then
                 tag:SetText((ns.ZoneName(id) or tostring(id)) .. "  |cffff6060x|r")
-                tag:SetWidth(math.min(140, (tag.GetTextWidth and tag:GetTextWidth() or 80) + 20))
+                local width = math.ceil(tag:GetFontString():GetStringWidth()) + 24
+                tag:SetWidth(width)
+                if lines[line].x + width > right and line < #lines then line = line + 1 end
+                tag:ClearAllPoints()
+                tag:SetPoint("TOPLEFT", lines[line].x, lines[line].y)
+                lines[line].x = lines[line].x + width + 4
             end
             tag:SetShown(id ~= nil and shown)
         end
-        if #ids < P.ZONES_MAX then self.zoneAdd:Enable() else self.zoneAdd:Disable() end
-        self.zoneHint:SetText(#ids == 0 and L["None: anywhere"]
-            or #ids >= P.ZONES_MAX and format(L["%d at most"], P.ZONES_MAX) or "")
+        local full = #ids >= P.ZONES_MAX
+        if full then self.zoneAdd:Disable() else self.zoneAdd:Enable() end
+        self.zonePlaceholder:SetText(full and format(L["%d at most"], P.ZONES_MAX) or L["Add a zone..."])
+        self.zoneHint:SetText(#ids == 0 and L["None: anywhere"] or "")
         local alpha = draft.any and 0.45 or 1
         for _, w in ipairs({ self.zoneLabel, self.zoneAdd, self.zoneHint }) do w:SetAlpha(alpha) end
     end
