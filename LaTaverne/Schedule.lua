@@ -18,10 +18,10 @@ local ADDON, ns = ...
 --   weekly    d.rep: the first week's dates, as offsets from d.start (0 first). Each date comes back
 --             every week; everyone works the next one out from these, so it goes on while the
 --             leader is offline. The leader's (or co-leader's) addon moves d.start on to the next
---             week once a date is over; a group nobody moved for 4 weeks is dropped. d.hm, d.ck:
---             its time on the leader's clock (minutes in the day; "r" realm or "l" local time): when
---             moving on, the leader's addon puts each date back at that time, so a daylight saving
---             change doesn't move the group by an hour (the week it happens it still may). Players stay
+--             week once a date is over; a group nobody moved for 4 weeks is dropped.
+--             Known limit: dates are a week apart in server time, so after a daylight saving
+--             change a weekly group shows an hour off on clocks that changed (the leader sets
+--             its time again). Players stay
 --             from week to week: a player says "not this week" (out) or "late" for one date, and
 --             the leader can call off one date (off).
 --
@@ -241,8 +241,6 @@ local function CleanData(d)
         size = Int(d.size, 2, 40),
         timeRev = Int(d.timeRev, 0, 1000) or 0,
         started = Int(d.started, 1, 4e9),
-        hm = Int(d.hm, 0, 1439),
-        ck = (d.ck == "r" or d.ck == "l") and d.ck or nil,
         newbies = d.newbies and true or nil,
         discord = d.discord and true or nil,
         dc = CleanText(d.dc, 40),
@@ -577,16 +575,6 @@ end
 -- time), rep (weekly: the week's dates as offsets from start, 0 first), co, newbies, discord, dc
 -- (Discord channel), me = { r = my role, c = class, l = level } (the leader takes a place,
 -- accepted). Returns its id, or nil and why.
--- A weekly group's time on my clock (d.hm, d.ck), for moving on (MoveOn); none for a one-off.
-local function Anchor(d)
-    if d.rep and ns.Clock then
-        local f = ns.Clock.Fields(d.start)
-        d.hm, d.ck = f.hour * 60 + f.min, ns.Clock.UsesLocal() and "l" or "r"
-    else
-        d.hm, d.ck = nil, nil
-    end
-end
-
 function Schedule:Create(fields)
     local now = GetServerTime()
     if type(fields) ~= "table" or not tonumber(fields.start) then return nil, "start" end
@@ -600,7 +588,6 @@ function Schedule:Create(fields)
     if type(me) == "table" and ROLE_SET[me.r] then
         d.roster[1] = { n = d.leader, s = "accepted", r = me.r, roles = { me.r }, c = me.c, l = me.l, t = 0 }
     end
-    Anchor(d)
     local id = NewId()
     if not Publish(id, d, true) then return nil, "data" end
     return id
@@ -703,7 +690,6 @@ function Schedule:Update(id, fields)
         if d.start <= now or d.start > now + AHEAD_MAX then return false end
         -- (a new time: the old dates' marks mean nothing any more)
         d.off, d.started = nil, nil
-        Anchor(d)
         for _, e in ipairs(d.roster) do e.late, e.out = nil, nil end
     end
     if retimed or d.dungeon ~= oldDungeon then
@@ -774,22 +760,11 @@ local function MoveOn(id)
     local now = GetServerTime()
     if d.start + START_WINDOW > now then return end
     local dates = Upcoming(d, now)
-    -- Back at its time on the leader's clock (a daylight saving change): the leader's addon
-    -- only, on the same kind of clock (a co-leader's may be another time zone).
-    if d.hm and ns.Clock and ns.IsMe(d.leader) and d.ck == (ns.Clock.UsesLocal() and "l" or "r") then
-        for i, o in ipairs(dates) do
-            local f = ns.Clock.Fields(o)
-            local diff = (d.hm - (f.hour * 60 + f.min) + 720) % 1440 - 720
-            if diff ~= 0 and math.abs(diff) <= 120 then dates[i] = o + diff * 60 end
-        end
-        table.sort(dates)
-    end
     local start = dates[1]
     if start == d.start then return end
     d.start = start
     d.rep = {}
     for i, o in ipairs(dates) do d.rep[i] = o - start end
-    if not d.hm and ns.IsMe(d.leader) then Anchor(d) end -- (planned before it was kept)
     local function Recent(list)
         local out = {}
         for _, x in ipairs(list or {}) do
