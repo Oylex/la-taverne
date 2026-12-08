@@ -2242,27 +2242,57 @@ end
 -- a list), duration, note, and a preview of my row. Already available: the same page saves
 -- the changes, or stops.
 
--- What an available player wants, by name: "any" of each kind they want any of ("any dungeon",
--- at their level), then the ones they chose, by name. dungeons: a set of keys; any: a set of
--- kinds (Players.AnyOf).
+-- What an available player wants, by kind (dungeons, raids, battlegrounds, activities, in
+-- that order; only the kinds they want): { kind, name, keys }, keys sorted by name, or
+-- "any" ("any dungeon", at their level) for a kind they want any of. dungeons: a set of keys;
+-- any: a set of kinds (Players.AnyOf).
 local AVAIL_ANY = { dungeons = L["any dungeon"], raids = L["any raid"], battlegrounds = L["any battleground"],
     activities = L["any activity"] }
-local function WantedNames(dungeons, any)
-    local names, chosen = {}, {}
-    for _, kind in ipairs(ns.Players.KINDS) do
-        if any and any[kind] then names[#names + 1] = AVAIL_ANY[kind] end
+local AVAIL_KIND = { dungeons = L["Dungeons"], raids = L["Raids"], battlegrounds = L["Battlegrounds"],
+    activities = L["Activities"] }
+local function WantedByKind(dungeons, any)
+    local byKind = {}
+    for key in pairs(dungeons or {}) do
+        local kind = ns.Groups.KindOf(key)
+        byKind[kind] = byKind[kind] or {}
+        table.insert(byKind[kind], key)
     end
-    for key in pairs(dungeons or {}) do chosen[#chosen + 1] = ns.KindName(key) end
-    table.sort(chosen)
-    for _, name in ipairs(chosen) do names[#names + 1] = name end
-    return names
+    local out = {}
+    for _, kind in ipairs(ns.Players.KINDS) do
+        local keys = byKind[kind]
+        if any and any[kind] then
+            out[#out + 1] = { kind = kind, any = true }
+        elseif keys then
+            table.sort(keys, function(a, b) return ns.KindName(a) < ns.KindName(b) end)
+            out[#out + 1] = { kind = kind, keys = keys }
+        end
+    end
+    return out
 end
 
--- The same, short enough for one line: two names, then "+2".
-local function DungeonsShort(dungeons, any)
-    local names = WantedNames(dungeons, any)
+-- Up to two names, then "+2 more".
+local function TwoAndMore(names)
     if #names <= 2 then return table.concat(names, ", ") end
-    return names[1] .. ", " .. names[2] .. " " .. format(L["+%d more"], #names - 2)
+    local more = #names - 2
+    return names[1] .. ", " .. names[2] .. " " .. (more == 1 and L["+1 more"] or format(L["+%d more"], more))
+end
+
+-- The same, short enough for one line: each kind's one choice by name ("any dungeon", "Quests"),
+-- a kind with more as its count ("Dungeons (3)"); the activity zones after the activities
+-- ("Quests - Desolace"). zones: nil for none.
+local function DungeonsShort(dungeons, any, zones)
+    local parts = {}
+    for _, w in ipairs(WantedByKind(dungeons, any)) do
+        local text
+        if w.any then text = AVAIL_ANY[w.kind]
+        elseif #w.keys == 1 then text = ns.KindName(w.keys[1])
+        else text = AVAIL_KIND[w.kind] .. " (" .. #w.keys .. ")" end
+        if w.kind == "activities" and zones and #zones > 0 then
+            text = text .. " |cffbfbfbf– " .. TwoAndMore(zones) .. "|r|cff9fdf7f"
+        end
+        parts[#parts + 1] = text
+    end
+    return table.concat(parts, ", ")
 end
 
 -- The zones a player chose for their activities, by name: a list, or nil when they chose none
@@ -2285,14 +2315,7 @@ local function AvailDetail(roles, dungeons, any, note, zones)
         if roles and roles[role] then icons = icons .. ns.RoleIcon(role) .. " " end
     end
     note = note and strtrim(note) ~= "" and ("  |cffffffff\"" .. strtrim(note) .. "\"|r") or ""
-    local names = ZoneNames(dungeons, any, zones)
-    local where = ""
-    if names then
-        where = #names <= 2 and table.concat(names, ", ")
-            or (names[1] .. ", " .. names[2] .. " " .. format(L["+%d more"], #names - 2))
-        where = " |cffbfbfbf" .. format(L["(zones: %s)"], where) .. "|r"
-    end
-    return icons .. "|cff9fdf7f" .. DungeonsShort(dungeons, any) .. "|r" .. where .. note
+    return icons .. "|cff9fdf7f" .. DungeonsShort(dungeons, any, ZoneNames(dungeons, any, zones)) .. "|r" .. note
 end
 
 -- Why I can't be available while in a party, said for where I am: leading my posted group,
@@ -2311,7 +2334,8 @@ local function InPartyText(onList)
     return L["You're in a party: post a group for your party instead."]
 end
 
--- Tooltip lines with everything: roles, every dungeon, the note.
+-- Tooltip lines with everything: roles, what they want by kind (the activities with their
+-- zones), the note.
 local function AvailTooltip(title, roles, dungeons, any, note, zones)
     local lines = { title }
     local roleNames = {}
@@ -2319,15 +2343,10 @@ local function AvailTooltip(title, roles, dungeons, any, note, zones)
         if roles and roles[role] then roleNames[#roleNames + 1] = ns.RoleIcon(role) .. " " .. ns.RoleLabel(role) end
     end
     if #roleNames > 0 then lines[#lines + 1] = table.concat(roleNames, "   ") end
-    lines[#lines + 1] = "|cffffd100" .. L["Looking for"] .. ":|r"
-    for _, kind in ipairs(ns.Players.KINDS) do
-        if any and any[kind] then lines[#lines + 1] = "|cff9fdf7f" .. AVAIL_ANY[kind] .. "|r" end
-    end
-    do
-        local keys = {}
-        for key in pairs(dungeons or {}) do keys[#keys + 1] = key end
-        table.sort(keys, function(a, b) return ns.KindName(a) < ns.KindName(b) end)
-        for _, key in ipairs(keys) do
+    for _, w in ipairs(WantedByKind(dungeons, any)) do
+        lines[#lines + 1] = "|cffffd100" .. AVAIL_KIND[w.kind] .. ":|r"
+        if w.any then lines[#lines + 1] = "|cff9fdf7f" .. (AVAIL_ANY[w.kind]:gsub("^%l", string.upper)) .. "|r" end
+        for _, key in ipairs(w.keys or {}) do
             -- With the name in the other languages switched on in Options, in grey.
             local others = {}
             local d = ns.DungeonByKey(key)
@@ -2340,10 +2359,10 @@ local function AvailTooltip(title, roles, dungeons, any, note, zones)
             lines[#lines + 1] = "|cff9fdf7f" .. ns.KindName(key) .. "|r"
                 .. (#others > 0 and ("  |cff808080(" .. table.concat(others, ", ") .. ")|r") or "")
         end
-    end
-    local names = ZoneNames(dungeons, any, zones)
-    if names then
-        lines[#lines + 1] = "|cffffd100" .. L["Activity zones"] .. ":|r " .. table.concat(names, ", ")
+        local names = w.kind == "activities" and ZoneNames(dungeons, any, zones)
+        if names then
+            lines[#lines + 1] = "|cffbfbfbf" .. format(L["Zones: %s"], table.concat(names, ", ")) .. "|r"
+        end
     end
     if note and strtrim(note) ~= "" then lines[#lines + 1] = "\"" .. strtrim(note) .. "\"" end
     return lines
@@ -5556,7 +5575,7 @@ local function BuildPlayersPanel()
         self.avail:SetEnabled(not ns.InParty() and not ns.Groups:GetMine())
         self.change:SetShown(active)
         local s = P.Settings()
-        local forText = DungeonsShort(s.dungeons, s.any)
+        local forText = "|cff9fdf7f" .. DungeonsShort(s.dungeons, s.any, ZoneNames(s.dungeons, s.any, s.zones)) .. "|r"
         if active then
             local left = P:Remaining()
             local timeText = left and format(L["Available for %d more min"], math.max(1, math.ceil(left / 60)))

@@ -785,8 +785,7 @@ if GetLocale() == "frFR" then
     L["None: anywhere"] = "Aucune : partout"
     L["%d at most"] = "%d au maximum"
     L["Click: remove this zone."] = "Clic : retirer cette zone."
-    L["(zones: %s)"] = "(zones : %s)"
-    L["Activity zones"] = "Zones des activités"
+    L["Zones: %s"] = "Zones : %s"
     L["Create this group"] = "Créer ce groupe"
     L["Click %s to whisper them."] = "Cliquez sur %s pour lui chuchoter."
     L["For how long"] = "Pour combien de temps"
@@ -1018,6 +1017,7 @@ if GetLocale() == "frFR" then
     L["The same as the roles bar of the Groups tab."] = "Les mêmes que la barre de rôles de l'onglet Groupes."
     L["Leaders will see:"] = "Les chefs de groupe verront :"
     L["+%d more"] = "+%d autres"
+    L["+1 more"] = "+1 autre"
     L["No time limit"] = "Sans limite"
     -- Browse filters
     L["Needs one of my roles"] = "Besoin d'un de mes rôles"
