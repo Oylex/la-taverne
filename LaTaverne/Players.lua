@@ -18,7 +18,9 @@
 --   AVAIL      player -> all   I'm available: roles, k (the kinds I want any of, after 1.6.1),
 --                              dungeons (the keys I chose, and for older versions those of the
 --                              kinds in k at my level; nil = any dungeon at my level), z (zones,
---                              uiMapIDs, for the activities: nil = anywhere), note, afk
+--                              uiMapIDs, for the activities: nil = anywhere), fill (a key in
+--                              dungeons only for 1.6.1, which knows no raid nor battleground:
+--                              left out), note, afk
 --   AVAIL_OFF  player -> all   not available anymore (or paused)
 --   WHO        anyone -> guild who runs La Taverne? (Players page open)
 --   HERE       player -> guild me, with class and level
@@ -191,7 +193,7 @@ local function MyPayload()
     local s = Settings()
     local _, class = UnitClass("player")
     local level = UnitLevel("player")
-    local dungeons, zones, kinds
+    local dungeons, zones, kinds, fill
     local activity = s.any.activities == true
     for _, kind in ipairs(KINDS) do
         if s.any[kind] then kinds = kinds or {} kinds[#kinds + 1] = kind end
@@ -211,13 +213,26 @@ local function MyPayload()
                 if not d.test and ns.Groups.KindOf(d.key) == kind and AnyFitsKind(kind, d.key, level) then Add(d.key) end
             end
         end
+        -- Raids and battlegrounds alone: 1.6.1 knows none of them, drops them all, and reads
+        -- nothing left as any dungeon. A key it knows goes with them (fill): PvP for
+        -- battlegrounds alone, Other otherwise; it's left out on reading (after 1.6.1).
+        local known, pvp = false, #dungeons > 0
+        for _, key in ipairs(dungeons) do
+            local d = ns.DungeonByKey(key)
+            if d and not d.raid and not d.bg then known = true end
+            if not (d and d.bg) then pvp = false end
+        end
+        if not known then
+            fill = pvp and "PVP" or "OTHER"
+            dungeons[#dungeons + 1] = fill
+        end
     end
     if activity and next(s.zones) then
         zones = {}
         for id in pairs(s.zones) do zones[#zones + 1] = id end
     end
     return {
-        roles = ns.Groups.RoleList(ns.Groups:GetMyRoles()), dungeons = dungeons, k = kinds, z = zones,
+        roles = ns.Groups.RoleList(ns.Groups:GetMyRoles()), dungeons = dungeons, k = kinds, z = zones, fill = fill,
         note = s.note ~= "" and s.note or nil, afk = ns.IsAway() or nil,
         class = class, level = UnitLevel("player"), vis = Shared() and "ally" or nil,
     }
@@ -626,7 +641,8 @@ OnBoth("AVAIL", function(sender, p, isSelf, scope)
     local dungeons
     if type(p.dungeons) == "table" then
         for _, k in ipairs(p.dungeons) do
-            if type(k) == "string" and ns.DungeonByKey(k) and not (any and any[ns.Groups.KindOf(k)]) then
+            if type(k) == "string" and ns.DungeonByKey(k) and not (any and any[ns.Groups.KindOf(k)])
+                and k ~= p.fill then
                 dungeons = dungeons or {}
                 dungeons[k] = true
             end
