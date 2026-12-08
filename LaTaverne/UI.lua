@@ -3621,7 +3621,10 @@ local function BuildCreateForm(parent)
         self:Refresh()
     end
 
-    post:SetScript("OnClick", function()
+    -- (A function, not post:Click(): a button's Click() from its own OnClick seems to do nothing in
+    -- game, so "Plan group" did nothing when the overlap check went on at once.)
+    local OnPost
+    function OnPost()
         local roles = CopyTable(f.partyRoles)
         roles[ns.NameKey(ns.FullName("player"))] = f.myRole
         local default = ns.Groups.DEFAULT_COMPOSITION[Size()]
@@ -3646,7 +3649,7 @@ local function BuildCreateForm(parent)
             if start and not (was and Planned.SameWhen(start, rep, was)) and not f.overlapOk then
                 Planned.AskOverlap(start, f.editing, function()
                     f.overlapOk = true
-                    post:Click()
+                    OnPost()
                     f.overlapOk = nil
                 end, rep)
                 return
@@ -3704,7 +3707,8 @@ local function BuildCreateForm(parent)
         f.error = nil
         note:SetText("")
         note:ClearFocus()
-    end)
+    end
+    post:SetScript("OnClick", function() OnPost() end)
 
     return f
 end
