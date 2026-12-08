@@ -2150,6 +2150,38 @@ local function BrowseRowHeight(data)
     return data.separator and SEPARATOR_HEIGHT or LISTING_ROW_HEIGHT
 end
 
+-- A row of buttons that work as one switch: the chosen one stays lit. choices: { text, value };
+-- get() returns the chosen value, set(value) picks one.
+local function NewSwitch(parent, width, choices, get, set)
+    local s = CreateFrame("Frame", nil, parent)
+    s:SetSize(width * #choices, 22)
+    s.buttons = {}
+    for i, choice in ipairs(choices) do
+        local b = NewButton(s, choice.text, width, 22)
+        b:SetPoint("LEFT", (i - 1) * width, 0)
+        b.value = choice.value
+        b:SetScript("OnClick", function() set(choice.value) end)
+        if choice.tip then
+            b:SetScript("OnEnter", function(self) ShowTooltip(self, { choice.text, choice.tip }) end)
+            b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        end
+        s.buttons[i] = b
+    end
+    function s:Update()
+        local value = get()
+        for _, b in ipairs(self.buttons) do
+            if b.value == value then
+                b:LockHighlight()
+                b:GetFontString():SetTextColor(1, 1, 1)
+            else
+                b:UnlockHighlight()
+                b:GetFontString():SetTextColor(1, 0.82, 0)
+            end
+        end
+    end
+    return s
+end
+
 -- Availability page (Groups, next to My group): everything leaders will see, chosen first,
 -- then started in one click. Roles (the same as the roles bar), dungeons (any at my level, or
 -- a list), duration, note, and a preview of my row. Already available: the same page saves
@@ -2278,12 +2310,21 @@ local function BuildAvailabilityForm(parent, onDone)
     rolesHint:SetPoint("TOPLEFT", LEFT + 6 + 3 * 52 + 8, TOP - 20)
 
     -- Type: any dungeon at my level, or the ones ticked in the list (ticking one picks "chosen"):
-    -- dungeons, raids and activity types, as many of each as I like, under a heading per kind.
+    -- dungeons, raids and activity types, as many of each as I like. A switch above the list
+    -- shows one kind at a time, each button with how many of its kind are ticked ("Raids (1)"),
+    -- so the three kinds show at a glance.
     NewLabel(inner, L["Type"]):SetPoint("TOPLEFT", 8, TOP - 62)
     f.any = NewRadio(inner, L["Any dungeon at my level"], function() draft.any = true f:Refresh() end)
     f.any:SetPoint("TOPLEFT", LEFT, TOP - 60)
-    f.chosen = NewRadio(inner, L["Chosen in the list (dungeons, raids, activities)"], function() draft.any = false f:Refresh() end)
+    f.chosen = NewRadio(inner, L["Chosen in the list"], function() draft.any = false f:Refresh() end)
     f.chosen:SetPoint("TOPLEFT", LEFT, TOP - 84)
+    local KIND_NAMES = { dungeons = L["Dungeons"], raids = L["Raids"], activities = L["Activities"] }
+    f.kind = NewSwitch(inner, 120, {
+        { text = KIND_NAMES.dungeons, value = "dungeons" },
+        { text = KIND_NAMES.raids, value = "raids" },
+        { text = KIND_NAMES.activities, value = "activities" },
+    }, function() return f.tab end, function(kind) f.tab = kind f:Refresh() end)
+    f.kind:SetPoint("TOPRIGHT", inner, "TOPRIGHT", -24, TOP - 82)
     f.list = NewScrollList(inner, 22, function(row, d)
         if not row.built then
             row.check = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
@@ -2291,17 +2332,7 @@ local function BuildAvailabilityForm(parent, onDone)
             row.check:SetPoint("LEFT", 4, 0)
             NewDungeonLine(row, 30)
             row.check:SetHitRectInsets(0, -360, 0, 0)
-            row.heading = NewLabel(row, nil, "GameFontNormal")
-            row.heading:SetPoint("LEFT", 6, 0)
             row.built = true
-        end
-        row.heading:SetShown(d.heading ~= nil)
-        row.check:SetShown(d.heading == nil)
-        row.name:SetShown(d.heading == nil)
-        row.range:SetShown(d.heading == nil)
-        if d.heading then
-            row.heading:SetText(d.heading)
-            return
         end
         SetDungeonLine(row, d)
         if d.activity then row.name:SetText(ns.KindName(d.key)) end
@@ -2314,7 +2345,7 @@ local function BuildAvailabilityForm(parent, onDone)
             f:Refresh()
         end)
     end)
-    f.list:SetPoint("TOPLEFT", LEFT + 16, TOP - 108)
+    f.list:SetPoint("TOPLEFT", LEFT + 16, TOP - 110)
     f.list:SetPoint("RIGHT", inner, "RIGHT", -24, 0)
     f.list:SetHeight(22 * 7)
 
@@ -2386,19 +2417,33 @@ local function BuildAvailabilityForm(parent, onDone)
         draft = { roles = CopyTable(ns.Groups:GetMyRoles()), dungeons = CopyTable(s.dungeons),
             duration = s.duration or P.DEFAULT_DURATION, note = s.note or "" }
         draft.any = not next(draft.dungeons)
+        self.tab = "dungeons"
         self.note:SetText(draft.note)
     end
     f:SetScript("OnShow", function(self) self:Load() end)
 
-    -- The list: dungeons, raids, activity types, each under its heading.
+    -- The list: the dungeons, raids or activity types (the switch's kind).
     function f:Choices()
-        local out = { { heading = L["Dungeons"] } }
-        for _, d in ipairs(PickableDungeons(false, true, function(d) return not d.raid end)) do out[#out + 1] = d end
-        out[#out + 1] = { heading = L["Raids"] }
-        for _, d in ipairs(PickableDungeons(false, true, function(d) return d.raid end)) do out[#out + 1] = d end
-        out[#out + 1] = { heading = L["Activities"] }
-        for _, a in ipairs(ns.Activities) do out[#out + 1] = a end
-        return out
+        if self.tab == "activities" then return ns.Activities end
+        local raids = self.tab == "raids"
+        return PickableDungeons(false, true, function(d) return (d.raid == true) == raids end)
+    end
+
+    -- The switch: each kind's name, with how many are ticked ("Raids (1)").
+    local function KindOf(key)
+        return ns.IsActivity(key) and "activities" or ns.IsRaid(key) and "raids" or "dungeons"
+    end
+    function f:UpdateKinds()
+        local counts = { dungeons = 0, raids = 0, activities = 0 }
+        if not draft.any then
+            for key in pairs(draft.dungeons) do counts[KindOf(key)] = counts[KindOf(key)] + 1 end
+        end
+        for _, b in ipairs(self.kind.buttons) do
+            local n = counts[b.value]
+            b:SetText(KIND_NAMES[b.value] .. (n > 0 and (" (" .. n .. ")") or ""))
+        end
+        self.kind:Update()
+        self.kind:SetAlpha(draft.any and 0.45 or 1)
     end
 
     function f:Refresh()
@@ -2420,6 +2465,7 @@ local function BuildAvailabilityForm(parent, onDone)
         self.any:SetChecked(draft.any)
         self.chosen:SetChecked(not draft.any)
         SetListData(self.list, self:Choices())
+        self:UpdateKinds()
         self.list:SetAlpha(draft.any and 0.45 or 1)
         for _, b in ipairs(self.durations) do
             if b.seconds == draft.duration then b:LockHighlight() else b:UnlockHighlight() end
@@ -2506,38 +2552,6 @@ local function WithTooltip(widget, lines)
     widget:SetScript("OnEnter", function(self) ShowTooltip(self, lines) end)
     widget:SetScript("OnLeave", function() GameTooltip:Hide() end)
     return widget
-end
-
--- A row of buttons that work as one switch: the chosen one stays lit. choices: { text, value };
--- get() returns the chosen value, set(value) picks one.
-local function NewSwitch(parent, width, choices, get, set)
-    local s = CreateFrame("Frame", nil, parent)
-    s:SetSize(width * #choices, 22)
-    s.buttons = {}
-    for i, choice in ipairs(choices) do
-        local b = NewButton(s, choice.text, width, 22)
-        b:SetPoint("LEFT", (i - 1) * width, 0)
-        b.value = choice.value
-        b:SetScript("OnClick", function() set(choice.value) end)
-        if choice.tip then
-            b:SetScript("OnEnter", function(self) ShowTooltip(self, { choice.text, choice.tip }) end)
-            b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        end
-        s.buttons[i] = b
-    end
-    function s:Update()
-        local value = get()
-        for _, b in ipairs(self.buttons) do
-            if b.value == value then
-                b:LockHighlight()
-                b:GetFontString():SetTextColor(1, 1, 1)
-            else
-                b:UnlockHighlight()
-                b:GetFontString():SetTextColor(1, 0.82, 0)
-            end
-        end
-    end
-    return s
 end
 
 local function BuildGroupsPanel()

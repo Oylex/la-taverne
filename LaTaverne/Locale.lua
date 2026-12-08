@@ -756,7 +756,7 @@ if GetLocale() == "frFR" then
     L["Any dungeon at my level"] = "N'importe quel donjon à mon niveau"
     L["Available"] = "Disponible"
     L["Available for"] = "Disponible pour"
-    L["Chosen in the list (dungeons, raids, activities)"] = "Choisis dans la liste (donjons, raids, activités)"
+    L["Chosen in the list"] = "Choisis dans la liste"
     L["Create this group"] = "Créer ce groupe"
     L["Click %s to whisper them."] = "Cliquez sur %s pour lui chuchoter."
     L["For how long"] = "Pour combien de temps"
