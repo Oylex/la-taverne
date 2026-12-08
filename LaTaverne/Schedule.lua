@@ -372,7 +372,9 @@ local function Count(t)
     return n
 end
 
-local function NewVersion(rev, hash, d) return { rev = rev, hash = hash, d = d, wit = {} } end
+-- raw: the data as it came, when it holds fields this version doesn't know (a newer version's):
+-- sent on as it came, so the newer ones still find their hash.
+local function NewVersion(rev, hash, d, raw) return { rev = rev, hash = hash, d = d, wit = {}, raw = raw } end
 
 -- Is this sender allowed to make the group's versions? The leader, or the co-leader named in the
 -- confirmed version I hold (a version naming its own co-leader proves nothing).
@@ -413,7 +415,7 @@ end
 function Schedule:Current(rec) return rec and rec.cur end
 
 -- A version arrived (SCH, or one I made). Returns true when what I hold changed.
-local function Take(id, rev, hash, d, sender, fl, isSelf)
+local function Take(id, rev, hash, d, sender, fl, isSelf, raw)
     local w = World()
     if not w then return false end
     local rec = w.recs[id]
@@ -426,7 +428,7 @@ local function Take(id, rev, hash, d, sender, fl, isSelf)
     if not isSelf then Heard(rec, rev, hash, fromLeader and WITNESSES or 1) end
 
     if not cur then
-        rec.cur = NewVersion(rev, hash, d)
+        rec.cur = NewVersion(rev, hash, d, raw)
         Witness(rec.cur, sender, fl, fromLeader)
         return true
     end
@@ -439,7 +441,7 @@ local function Take(id, rev, hash, d, sender, fl, isSelf)
         -- Same number, other content: only the leader's settles it. The leader and the co-leader
         -- both changed it at once: the higher hash wins everywhere, so every copy ends the same.
         if fromLeader and (not cur.conf or isSelf or hash > cur.hash) then
-            rec.cur, rec.pend = NewVersion(rev, hash, d), nil
+            rec.cur, rec.pend = NewVersion(rev, hash, d, raw), nil
             Witness(rec.cur, sender, fl, true)
             return true
         end
@@ -448,14 +450,14 @@ local function Take(id, rev, hash, d, sender, fl, isSelf)
     if rev < cur.rev then return false end -- an older one
     -- Newer than mine.
     if fromLeader or not cur.conf then
-        rec.cur = NewVersion(rev, hash, d)
+        rec.cur = NewVersion(rev, hash, d, raw)
         if pend and pend.rev <= rev then rec.pend = nil end
         Witness(rec.cur, sender, fl, fromLeader)
         return true
     end
     -- Mine is confirmed, this one isn't: kept aside (shown as "may have changed").
     if not pend or rev > pend.rev or (rev == pend.rev and hash ~= pend.hash and not pend.conf) then
-        rec.pend = NewVersion(rev, hash, d)
+        rec.pend = NewVersion(rev, hash, d, raw)
         pend = rec.pend
     end
     if Same(pend, { rev = rev, hash = hash }) then
@@ -513,7 +515,7 @@ local function SendVersion(rec, v)
     v = v or rec.cur
     if not v then return end
     local leading = Leads(v.d, ns.FullName("player"))
-    Broadcast("SCH", { id = rec.id, rev = v.rev, h = v.hash, d = v.d, fl = (leading or v.fl) and true or nil })
+    Broadcast("SCH", { id = rec.id, rev = v.rev, h = v.hash, d = v.raw or v.d, fl = (leading or v.fl) and true or nil })
 end
 
 local Settle -- (below: what I made myself isn't told back to me)
@@ -1351,11 +1353,13 @@ local function OnVersion(sender, p, isSelf)
     local rev = Int(p.rev, 1, 1e6)
     local d = CleanData(p.d)
     if not rev or not d then return end
-    local hash = Hash(d)
+    -- The hash of what came, before cleaning: a newer version's fields I don't know still count.
+    local hash = Hash(p.d)
     if hash ~= p.h then return end -- not what the sender says it is: dropped
+    local raw = Hash(d) ~= hash and p.d or nil
     -- (the id starts with the leader's name: no one makes versions of another leader's ids)
     if p.id:sub(1, #ns.NameKey(d.leader) + 1) ~= ns.NameKey(d.leader) .. "#" then return end
-    if Take(p.id, rev, hash, d, sender, p.fl, false) then Changed() end
+    if Take(p.id, rev, hash, d, sender, p.fl, false, raw) then Changed() end
 end
 
 -- What a sync asker holds: { [id] = { rev, hash } }.
