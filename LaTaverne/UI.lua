@@ -7567,7 +7567,9 @@ end
 
 local function CreateMainFrame()
     frame = CreateFrame("Frame", "LaTaverneFrame", UIParent, "ButtonFrameTemplate")
-    frame:SetSize(780, 616) -- 36 more than before the portrait: the band beside it
+    -- (36 more than before the portrait: the band beside it; 40 more for the create form's
+    -- Later, weekly: its days and the line under them above the Plan button)
+    frame:SetSize(780, 656)
     frame:SetPoint("CENTER", -20, 0)
     frame:SetScale(ns.db.scale or 1) -- window size, from Options
     frame:SetToplevel(true)
