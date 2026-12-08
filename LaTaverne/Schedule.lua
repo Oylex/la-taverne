@@ -33,7 +33,8 @@ local ADDON, ns = ...
 --             answer only with what's newer or missing, after a random delay, and stay quiet once
 --             two answers for it came. Up to date = no answer at all.
 --   SCH_SIGN  a sign-up or a withdrawal, addressed to the leader: { id, to, op, roles, c, l, late,
---             out, sn }. Kept and sent again (when the leader is heard) until acknowledged. The
+--             out, sn, tr }. tr: the timeRev of the time I said yes to (Sign up, I'm coming):
+--             "late" and "not this week" send it unchanged, so they don't confirm a new time. Kept and sent again (when the leader is heard) until acknowledged. The
 --             co-leader takes it when the leader is offline.
 --   SCH_ACK   the receipt: { id, to, op, sn }. sn: the sign-up's serial (SCH_SIGN's sn, a number
 --             that grows with each change of mine), so a late receipt for an earlier change
@@ -830,7 +831,7 @@ local function SendSign(id, s, fresh)
     s.sent = GetServerTime()
     if fresh or not s.n then s.n = (s.n or 0) + 1 end
     Broadcast("SCH_SIGN", { id = id, to = s.leader, op = s.op, roles = s.roles, c = s.c, l = s.l, late = s.late,
-        out = s.out, sn = s.n })
+        out = s.out, sn = s.n, tr = s.tr })
 end
 
 function Schedule:SignUp(id, roles, class, level)
@@ -843,7 +844,8 @@ function Schedule:SignUp(id, roles, class, level)
     local was = mine[id]
     local keep = was and was.op == "join"
     mine[id] = { leader = v.d.leader, op = "join", roles = roles, c = class, l = level,
-        late = keep and was.late or nil, out = keep and was.out or nil, n = was and was.n }
+        late = keep and was.late or nil, out = keep and was.out or nil, n = was and was.n,
+        tr = v.d.timeRev or 0 } -- (the time I say yes to)
     SendSign(id, mine[id], true)
     Changed()
     return true
@@ -1417,6 +1419,9 @@ local function OnSign(sender, p, isSelf)
     local changed = false
     if p.op == "join" then
         local roles = CleanRoles(p.roles)
+        -- The time they said yes to (none from builds before tr: the current one).
+        local tr = Int(p.tr, 0, 1000)
+        local said = tr and math.min(tr, d.timeRev or 0) or (d.timeRev or 0)
         local late = Int(p.late, 1, 4e9)
         if late and late + START_WINDOW <= now then late = nil end
         local out = CleanInts(p.out, now - START_WINDOW, 4e9, MAX_DATES)
@@ -1425,16 +1430,17 @@ local function OnSign(sender, p, isSelf)
             if not entry then
                 if #d.roster < MAX_ROSTER then
                     d.roster[#d.roster + 1] = { n = sender, s = "waiting", roles = roles,
-                        c = type(p.c) == "string" and p.c or nil, l = Int(p.l, 1, 100), t = d.timeRev,
+                        c = type(p.c) == "string" and p.c or nil, l = Int(p.l, 1, 100), t = said,
                         late = late, out = out }
                     changed = true
                 end
             elseif entry.s == "declined" then
                 -- (declined stays declined: signing up again doesn't undo it)
             else
-                if Joined(entry.roles) ~= Joined(roles) or entry.t ~= d.timeRev or entry.late ~= late
+                local t = math.max(entry.t or 0, said)
+                if Joined(entry.roles) ~= Joined(roles) or entry.t ~= t or entry.late ~= late
                     or Joined(entry.out) ~= Joined(out) then
-                    entry.roles, entry.t, entry.late, entry.out = roles, d.timeRev, late, out
+                    entry.roles, entry.t, entry.late, entry.out = roles, t, late, out
                     changed = true
                 end
             end
