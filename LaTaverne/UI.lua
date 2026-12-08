@@ -2706,7 +2706,7 @@ local function BuildGroupsPanel()
         end
         active, busy = Ordered(active), Ordered(busy)
         -- Planned groups (Schedule.lua): mine and the ones I signed up for first, then by start
-        -- time. Cancelled ones only when I'm in them.
+        -- time. Cancelled ones only when I'm in them, for 30 min after I first see them cancelled.
         local planned, withMe = {}, 0
         local others = {}
         local nowTime = GetServerTime()
@@ -2718,8 +2718,12 @@ local function BuildGroupsPanel()
             if ns.Schedule:IsOver(rec, nowTime) or ns.Groups:ForPlan(rec.id) then
                 -- (not listed)
             elseif ns.Schedule:MyState(rec) then
-                planned[#planned + 1] = entry
-                withMe = withMe + 1
+                if l.cancelled and not ns.Schedule:CancelShown(rec, nowTime) then
+                    -- (seen cancelled long enough)
+                else
+                    planned[#planned + 1] = entry
+                    withMe = withMe + 1
+                end
             elseif l.cancelled then
                 -- (nothing to do with it)
             elseif not ns.Groups:PassesFilters(l) and not (UI.focusGroup and UI.focusGroup.id == l.id) then

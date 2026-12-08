@@ -329,10 +329,25 @@ function Schedule:IsOver(rec, now)
     return d.started ~= nil or rec.liveSeen ~= nil or now >= d.start + START_WINDOW
 end
 
+-- A cancelled group stays in my list this long after I first see it cancelled (even if I missed
+-- the cancel: seen at my next login), then only its record stays, for the sync.
+local CANCEL_SHOWN = 30 * 60
+Schedule.CANCEL_SHOWN = CANCEL_SHOWN
+
+-- Is this cancelled group still worth showing? Marks when I first saw it cancelled (local, kept).
+function Schedule:CancelShown(rec, now)
+    local d = rec and rec.cur and rec.cur.d
+    if not (d and d.cancelled) then return true end
+    now = now or GetServerTime()
+    rec.cancelSeen = rec.cancelSeen or now
+    return now < rec.cancelSeen + CANCEL_SHOWN
+end
+
 -- Versions and trust ---------------------------------------------------------------------------
 
 -- rec = { id, cur = version, pend = version or nil, heard = { [rev..hash] = { at, n } },
---         liveSeen = a date I saw started (a live group listed for it) }
+--         liveSeen = a date I saw started (a live group listed for it),
+--         cancelSeen = when I first saw it cancelled (in my list) }
 -- version = { rev, hash, d, conf = true when confirmed, fl = I got it from the leader myself,
 --             wit = { [sender key] = true } (players who said they got it from the leader) }
 
@@ -523,7 +538,8 @@ local function Prune()
     local list = {}
     for id, rec in pairs(w.recs) do
         local d = rec.cur and rec.cur.d
-        if not d or now > d.start + (d.rep and not d.cancelled and ROLL_STOP or 0) + KEEP_AFTER then
+        -- (a cancelled weekly group too: an old copy of it lives that long, and must meet the cancel)
+        if not d or now > d.start + (d.rep and ROLL_STOP or 0) + KEEP_AFTER then
             w.recs[id] = nil
         else
             list[#list + 1] = rec

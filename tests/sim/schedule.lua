@@ -589,6 +589,54 @@ S[#S + 1] = { name = "sched: a weekly group comes back every week",
         return fails
     end }
 
+S[#S + 1] = { name = "sched: a cancelled weekly group doesn't come back",
+    about = "a player keeps a weekly group's copy and goes offline; the leader cancels it; the player "
+        .. "comes back a day after its date (an old copy lives 4 weeks): nobody ends with it alive again",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, m = p[1], p[8]
+        local id = Post(lead, 2, { rep = { 0, 2 * DAY } })
+        w:Run(30)
+        m:Logout()
+        w:Run(30)
+        lead.ns.Schedule:Cancel(id)
+        w:Run(DAY)
+        m:Login(2)
+        w:Run(120)
+        local fails = {}
+        for _, c in ipairs(w:Online()) do
+            local v = Cur(c, id)
+            if v and not v.d.cancelled then fails[#fails + 1] = c.name .. ": holds it, not cancelled" end
+        end
+        return fails
+    end }
+
+S[#S + 1] = { name = "sched: a cancelled group shows 30 min after I first see it",
+    about = "a player offline during the cancel sees it at login, for 30 min from then; the record stays",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, m = p[1], p[7]
+        local id = Post(lead, 20)
+        w:Run(30)
+        m:Logout()
+        lead.ns.Schedule:Cancel(id)
+        w:Run(3600)
+        m:Login(2)
+        w:Run(60)
+        local S = m.ns.Schedule
+        local fails = {}
+        local rec = S:Get(id)
+        if not (rec and rec.cur.d.cancelled) then return { "the player didn't get the cancel" } end
+        if not S:CancelShown(rec) then fails[#fails + 1] = "hidden at once" end
+        w:Run(25 * 60)
+        if not S:CancelShown(rec) then fails[#fails + 1] = "hidden after 25 min" end
+        w:Run(10 * 60)
+        if S:CancelShown(rec) then fails[#fails + 1] = "still shown after 35 min" end
+        if not S:Get(id) then fails[#fails + 1] = "the record was dropped" end
+        if not lead.ns.Schedule:CancelShown(lead.ns.Schedule:Get(id)) then fails[#fails + 1] = "the leader, who never looked, has it hidden" end
+        return fails
+    end }
+
 S[#S + 1] = { name = "sched: a weekly group nobody moves on is dropped",
     about = "its leader (and co-leader) gone for 4 weeks: everyone drops it; until then it stays",
     run = function(seed, opts)
