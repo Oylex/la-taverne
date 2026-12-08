@@ -1104,6 +1104,7 @@ end
 local function NewDungeonPicker(parent, width, getText, opts)
     local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
     b:SetSize(width, 26)
+    b.opts = opts -- (the owner may change it: the group list's filter swaps dungeons and raids)
     BoxBackdrop(b, { 0, 0, 0, 0.7 }, { 0.75, 0.6, 0.2, 1 })
     b.arrow = b:CreateTexture(nil, "ARTWORK")
     b.arrow:SetSize(20, 20)
@@ -2562,8 +2563,8 @@ local function BuildGroupsPanel()
     p.newbie:SetScript("OnLeave", function() GameTooltip:Hide() end)
     local G = ns.Groups
 
-    -- Filters, always shown under the bar, on two lines. Line 1: all / dungeons / activities, and
-    -- for the last two one dropdown of their dungeons or types. Line 2: the two checkboxes, and
+    -- Filters, always shown under the bar, on two lines. Line 1: all / dungeons / raids /
+    -- activities, and for the last three one dropdown of their dungeons, raids or types. Line 2: the two checkboxes, and
     -- Reset (with how many filters are on). Reset leaves the bar above alone (it's about me).
     local fp = CreateFrame("Frame", nil, p, "BackdropTemplate")
     fp:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -2)
@@ -2573,19 +2574,22 @@ local function BuildGroupsPanel()
     BoxBackdrop(fp, { 1, 0.82, 0, 0.12 }, { 1, 0.82, 0, 0.8 })
     p.filterPanel = fp
 
-    fp.kind = NewSwitch(fp, 96, {
+    fp.kind = NewSwitch(fp, 90, {
         { text = L["All"], value = "all" },
         { text = L["Dungeons"], value = "dungeons" },
-        { text = L["Activities"], value = "activities", tip = L["Groups that aren't dungeons: quests, world bosses, farming, PvP..."] },
+        { text = L["Raids"], value = "raids" },
+        { text = L["Activities"], value = "activities", tip = L["Groups that aren't dungeons or raids: quests, world bosses, farming, PvP..."] },
     }, function() return G:GetBrowseKind() end, function(kind) G:SetBrowseKind(kind) end)
     fp.kind:SetPoint("TOPLEFT", 8, -7)
 
-    -- The dungeons (kind "dungeons"): one, or all of them.
+    -- The dungeons or raids (kind "dungeons", "raids"): one, or all of them.
+    local function AllText() return G:GetBrowseKind() == "raids" and L["All raids"] or L["All dungeons"] end
     fp.dungeons = NewDungeonPicker(fp, 300, function()
         local sub = G:GetSubFilter()
-        return sub and ns.DungeonName(sub) or L["All dungeons"]
+        return sub and ns.DungeonName(sub) or AllText()
     end, {
         withTest = true, noActivities = true,
+        only = function(d) return (d.raid == true) == (G:GetBrowseKind() == "raids") end,
         isSelected = function(key) return G:GetSubFilter() == key end,
         selected = function() return G:GetSubFilter() end,
         onPick = function(key) G:SetSubFilter(key) end,
@@ -2619,7 +2623,7 @@ local function BuildGroupsPanel()
     fp.level = FilterCheck(L["At my level"], L["Dungeons, and activities in a zone, at my level (a few levels either way). An activity without a zone is always shown."],
         function() return G:GetFilters().level == true end, function(on) G:SetFilter("level", on) end)
     PlaceAfterLabel(fp.level, fp.role, 24)
-    -- Activities only: hidden on the Dungeons tab.
+    -- Activities only: hidden on the Dungeons and Raids tabs.
     fp.zone = FilterCheck(L["In my zone"], L["Activities in the zone you're in. Dungeons, and activities without a zone, are always shown."],
         function() return G:GetFilters().zone == true end, function(on) G:SetFilter("zone", on) end)
     PlaceAfterLabel(fp.zone, fp.level, 24)
@@ -2634,11 +2638,15 @@ local function BuildGroupsPanel()
     function fp:Refresh()
         self.kind:Update()
         local kind = G:GetBrowseKind()
-        self.dungeons:SetShown(kind == "dungeons")
+        local list = kind == "dungeons" or kind == "raids"
+        self.dungeons:SetShown(list)
         self.types:SetShown(kind == "activities")
-        if kind == "dungeons" then self.dungeons:Update() end
+        if list then
+            self.dungeons.opts.clearText = kind == "raids" and L["All raids"] or L["All dungeons"]
+            self.dungeons:Update()
+        end
         if kind == "activities" then self.types:GenerateMenu() end
-        self.zone:SetShown(kind ~= "dungeons")
+        self.zone:SetShown(not list)
         for _, cb in ipairs({ self.role, self.level, self.zone }) do cb:SetChecked(cb.get()) end
         local n = G:CountFilters()
         self.reset:SetText(n > 0 and format(L["Reset (%d)"], n) or L["Reset"])
@@ -3092,7 +3100,7 @@ local function BuildCreateForm(parent)
     f.kind = NewSwitch(f, 100, {
         { text = L["Dungeon"], value = "dungeon" },
         { text = L["Raid"], value = "raid" },
-        { text = L["Activity"], value = "activity", tip = L["Groups that aren't dungeons: quests, world bosses, farming, PvP..."] },
+        { text = L["Activity"], value = "activity", tip = L["Groups that aren't dungeons or raids: quests, world bosses, farming, PvP..."] },
     }, function() return f.activity and "activity" or f.raid and "raid" or "dungeon" end, function(kind)
         f.activity = kind == "activity" or nil
         local raid = kind == "raid" or nil

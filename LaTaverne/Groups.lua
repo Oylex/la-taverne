@@ -287,12 +287,13 @@ function Groups:SetMyRole(role, on)
 end
 
 -- Group list filters, per character. All off by default: everything shows.
---   kind    "dungeons" or "activities" (nil: all)
---   sub     a dungeon key (kind "dungeons") or an activity type (kind "activities"); nil: all.
+--   kind    "dungeons", "raids" or "activities" (nil: all)
+--   sub     a dungeon or raid key (kind "dungeons", "raids") or an activity type (kind
+--           "activities"); nil: all.
 --           Only counts while it fits the kind: a hidden choice never filters.
 --   role, level   checkboxes
---   zone    checkbox: activities in the zone I'm in (not on the Dungeons tab, where it never
---           filters). Dungeons and activities without a zone always pass.
+--   zone    checkbox: activities in the zone I'm in (not on the Dungeons or Raids tab, where it
+--           never filters). Dungeons and activities without a zone always pass.
 -- Not filters (reset leaves them): my roles and "new player" (GetMyRoles, IsNewPlayer).
 function Groups:GetFilters()
     local db = CharDB()
@@ -302,15 +303,21 @@ function Groups:GetFilters()
     return db.filters
 end
 
+-- The kinds besides "all": each group is one of them (KindOf).
+local KINDS = { dungeons = true, raids = true, activities = true }
+local function KindOf(key)
+    return ns.IsActivity(key) and "activities" or ns.IsRaid(key) and "raids" or "dungeons"
+end
+
 function Groups:GetBrowseKind()
     local kind = self:GetFilters().kind
-    return (kind == "dungeons" or kind == "activities") and kind or "all"
+    return KINDS[kind] and kind or "all"
 end
 
 -- A new kind starts from all of its dungeons or types.
 function Groups:SetBrowseKind(kind)
     local f = self:GetFilters()
-    f.kind = (kind == "dungeons" or kind == "activities") and kind or nil
+    f.kind = KINDS[kind] and kind or nil
     f.sub = nil
     Changed()
 end
@@ -321,7 +328,7 @@ function Groups:GetSubFilter()
     local kind = self:GetBrowseKind()
     local d = f.sub and ns.DungeonByKey(f.sub)
     if not d or kind == "all" then return nil end
-    if (kind == "activities") ~= (d.activity == true) then return nil end
+    if KindOf(f.sub) ~= kind then return nil end
     return f.sub
 end
 
@@ -330,9 +337,10 @@ function Groups:SetSubFilter(key)
     Changed()
 end
 
--- "In my zone": on, and not on the Dungeons tab (hidden there).
+-- "In my zone": on, and not on the Dungeons or Raids tab (hidden there).
 function Groups:ZoneFilterOn()
-    return self:GetFilters().zone == true and self:GetBrowseKind() ~= "dungeons"
+    local kind = self:GetBrowseKind()
+    return self:GetFilters().zone == true and (kind == "all" or kind == "activities")
 end
 
 -- In the zone I'm in, for "In my zone": dungeons and activities without a zone always are.
@@ -363,9 +371,8 @@ end
 -- Does a group pass my filters? ("In progress" is handled by the list itself.)
 function Groups:PassesFilters(l)
     local f = self:GetFilters()
-    local activity = ns.IsActivity(l.dungeon)
     local kind = self:GetBrowseKind()
-    if (kind == "dungeons" and activity) or (kind == "activities" and not activity) then return false end
+    if kind ~= "all" and KindOf(l.dungeon) ~= kind then return false end
     local sub = self:GetSubFilter()
     if sub and ns.DungeonKey(l.dungeon) ~= sub then return false end
     if f.role and not self:NeedsMyRole(l) then return false end
