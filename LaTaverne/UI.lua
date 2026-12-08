@@ -372,6 +372,27 @@ local function SetListData(box, list)
     box:SetDataProvider(CreateDataProvider(list), ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition)
 end
 
+-- A list of dungeons opens on the right part: the first one chosen (chosen(d)), or else the
+-- first one that isn't gray for me (green: the easiest still worth it; lower ones are above).
+-- dungeonOf(item) gives an item's dungeon (or nil: a line that isn't one).
+local function ScrollToStart(box, items, dungeonOf, chosen)
+    local first
+    for i, item in ipairs(items) do
+        local d = dungeonOf(item)
+        if d and chosen and chosen(d) then first = i break end
+    end
+    if not first then
+        for i, item in ipairs(items) do
+            local d = dungeonOf(item)
+            local kind = d and ns.DungeonDifficulty(d)
+            if kind and kind ~= "trivial" then first = i break end
+        end
+    end
+    if box.ScrollToElementDataIndex and ScrollBoxConstants then
+        box:ScrollToElementDataIndex(first or 1, ScrollBoxConstants.AlignBegin, nil, ScrollBoxConstants.NoScrollInterpolation)
+    end
+end
+
 -- Tooltip: a title, then lines. Paragraphs (a long line, or the one after it) get an empty line
 -- between them so they read apart; short lines (a list of dungeons, roles) stay together.
 local PARAGRAPH = 50 -- letters (color codes count too: close enough)
@@ -1081,6 +1102,7 @@ local function BuildPicker()
         if self.opts.clearText then items[1] = { clear = true } end
         for _, d in ipairs(PickableDungeons(self.opts.withTest, self.opts.noActivities, self.opts.only)) do items[#items + 1] = { dungeon = d } end
         self:SetHeight(math.min(#items, PICK_ROWS) * PICK_ROW + 12)
+        self.items = items
         SetListData(self.list, items)
         if self.owner and self.owner.Update then self.owner:Update() end
     end
@@ -1097,6 +1119,9 @@ local function TogglePicker(owner, opts)
     picker:SetWidth(math.max(owner:GetWidth(), 340))
     picker:Refresh()
     picker:Show()
+    -- On the chosen dungeon, or the first green one.
+    ScrollToStart(picker.list, picker.items, function(item) return item.dungeon end,
+        opts.isSelected and function(d) return opts.isSelected(d.key) end)
 end
 
 -- The button that opens the list: looks like the game's dropdowns (dark, arrow on the right).
@@ -2351,7 +2376,7 @@ local function BuildAvailabilityForm(parent, onDone)
         { text = KIND_NAMES.dungeons, value = "dungeons" },
         { text = KIND_NAMES.raids, value = "raids" },
         { text = KIND_NAMES.activities, value = "activities" },
-    }, function() return f.tab end, function(kind) f.tab = kind f:Refresh() end)
+    }, function() return f.tab end, function(kind) f.tab = kind f.rescroll = true f:Refresh() end)
     f.kind:SetPoint("TOPRIGHT", inner, "TOPRIGHT", -24, TOP - 82)
     -- Above it: the kinds mix (it isn't one or the other).
     f.mixHint = NewLabel(inner, L["Tick as many as you like, from all three at once."], "GameFontHighlightSmall")
@@ -2517,6 +2542,7 @@ local function BuildAvailabilityForm(parent, onDone)
             duration = s.duration or P.DEFAULT_DURATION, note = s.note or "" }
         draft.any = not next(draft.dungeons)
         self.tab = "dungeons"
+        self.rescroll = true
         self.note:SetText(draft.note)
     end
     f:SetScript("OnShow", function(self) self:Load() end)
@@ -2564,7 +2590,13 @@ local function BuildAvailabilityForm(parent, onDone)
         end
         self.any:SetChecked(draft.any)
         self.chosen:SetChecked(not draft.any)
-        SetListData(self.list, self:Choices())
+        local choices = self:Choices()
+        SetListData(self.list, choices)
+        -- Opened, or another kind: on the first one ticked, or the first green one.
+        if self.rescroll then
+            self.rescroll = nil
+            ScrollToStart(self.list, choices, function(d) return d end, function(d) return draft.dungeons[d.key] end)
+        end
         self:UpdateKinds()
         self:UpdateZones()
         self.list:SetAlpha(draft.any and 0.45 or 1)
