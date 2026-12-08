@@ -2325,6 +2325,9 @@ local function BuildAvailabilityForm(parent, onDone)
         { text = KIND_NAMES.activities, value = "activities" },
     }, function() return f.tab end, function(kind) f.tab = kind f:Refresh() end)
     f.kind:SetPoint("TOPRIGHT", inner, "TOPRIGHT", -24, TOP - 82)
+    -- Above it: the kinds mix (it isn't one or the other).
+    f.mixHint = NewLabel(inner, L["Tick as many as you like, from all three at once."], "GameFontHighlightSmall")
+    f.mixHint:SetPoint("BOTTOMRIGHT", f.kind, "TOPRIGHT", 0, 6)
     f.list = NewScrollList(inner, 22, function(row, d)
         if not row.built then
             row.check = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
@@ -2444,6 +2447,7 @@ local function BuildAvailabilityForm(parent, onDone)
         end
         self.kind:Update()
         self.kind:SetAlpha(draft.any and 0.45 or 1)
+        self.mixHint:SetAlpha(draft.any and 0.45 or 1)
     end
 
     function f:Refresh()

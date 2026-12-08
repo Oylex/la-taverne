@@ -757,6 +757,7 @@ if GetLocale() == "frFR" then
     L["Available"] = "Disponible"
     L["Available for"] = "Disponible pour"
     L["Chosen in the list"] = "Choisis dans la liste"
+    L["Tick as many as you like, from all three at once."] = "Cochez-en autant que vous voulez, dans les trois à la fois."
     L["Create this group"] = "Créer ce groupe"
     L["Click %s to whisper them."] = "Cliquez sur %s pour lui chuchoter."
     L["For how long"] = "Pour combien de temps"
