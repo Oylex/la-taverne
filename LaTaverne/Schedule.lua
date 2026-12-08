@@ -30,9 +30,11 @@ local ADDON, ns = ...
 --             answer only with what's newer or missing, after a random delay, and stay quiet once
 --             two answers for it came. Up to date = no answer at all.
 --   SCH_SIGN  a sign-up or a withdrawal, addressed to the leader: { id, to, op, roles, c, l, late,
---             out }. Kept and sent again (when the leader is heard) until acknowledged. The
+--             out, sn }. Kept and sent again (when the leader is heard) until acknowledged. The
 --             co-leader takes it when the leader is offline.
---   SCH_ACK   the receipt: { id, to, op }.
+--   SCH_ACK   the receipt: { id, to, op, sn }. sn: the sign-up's serial (SCH_SIGN's sn, a number
+--             that grows with each change of mine), so a late receipt for an earlier change
+--             doesn't pass for the latest one (from older versions: no sn, op alone; not n: Comm's alliance messages use it).
 -- Everything goes to the guild and, when there is one, to the Guild Alliance (allied guilds count
 -- as the guild for groups). Test mode: Comm sends "guild" messages to the test channel instead.
 --
@@ -63,6 +65,7 @@ local LEAD_WAIT = 300             -- the leader this late (and not seen offline)
 local LEAD_STEP = 60              -- then one more minute per accepted player before me on the roster
 local RESYNC_MIN = 60             -- after a chat lockdown: asked again at most this often (s)
 local CATCH_UP = 90               -- after login, changes are gathered this long, then shown at once (s)
+local LIVE_EARLY = 6 * 3600       -- a live group for a planned one counts for a date at most this far ahead
 
 Schedule.WEEK = WEEK
 Schedule.AHEAD_MAX = AHEAD_MAX
@@ -788,21 +791,24 @@ local function LeaderChores()
         MoveOn(id)
         local rec = w.recs[id]
         local d = rec and rec.cur and rec.cur.d
-        if d and rec.liveSeen and d.started ~= rec.liveSeen and rec.liveSeen + START_WINDOW > GetServerTime() then
+        local now = GetServerTime()
+        if d and rec.liveSeen and d.started ~= rec.liveSeen and rec.liveSeen + START_WINDOW > now
+            and rec.liveSeen <= now + LIVE_EARLY then
             Schedule:MarkStarted(id, rec.liveSeen)
         end
     end
 end
 
 -- A live group was listed for this planned group (Groups.lua, its plan field): that date has
--- started, whoever started it.
+-- started, whoever started it. Not a date far ahead: a live group still listed once its date is
+-- over (a raid lasts) would otherwise mark next week's date started.
 function Schedule:NoteLive(id)
     local rec = self:Get(id)
     if not rec or not rec.cur or rec.cur.d.cancelled then return end
     local now = GetServerTime()
     if rec.liveSeen and rec.liveSeen + START_WINDOW > now then return end
     local date = NextDate(rec, now, true)
-    if rec.liveSeen == date then return end
+    if rec.liveSeen == date or date > now + LIVE_EARLY then return end
     rec.liveSeen = date
     Changed()
 end
@@ -810,10 +816,12 @@ end
 -- Member API -------------------------------------------------------------------------------------
 
 -- signup = { leader, op = "join" | "leave", roles, c, l, late (a date), out (dates), sent, acked }
-local function SendSign(id, s)
+-- fresh: a change of mine (its serial goes up), not the same sent again.
+local function SendSign(id, s, fresh)
     s.sent = GetServerTime()
+    if fresh or not s.n then s.n = (s.n or 0) + 1 end
     Broadcast("SCH_SIGN", { id = id, to = s.leader, op = s.op, roles = s.roles, c = s.c, l = s.l, late = s.late,
-        out = s.out })
+        out = s.out, sn = s.n })
 end
 
 function Schedule:SignUp(id, roles, class, level)
@@ -826,8 +834,8 @@ function Schedule:SignUp(id, roles, class, level)
     local was = mine[id]
     local keep = was and was.op == "join"
     mine[id] = { leader = v.d.leader, op = "join", roles = roles, c = class, l = level,
-        late = keep and was.late or nil, out = keep and was.out or nil }
-    SendSign(id, mine[id])
+        late = keep and was.late or nil, out = keep and was.out or nil, n = was and was.n }
+    SendSign(id, mine[id], true)
     Changed()
     return true
 end
@@ -837,7 +845,7 @@ function Schedule:Withdraw(id)
     local s = mine and mine[id]
     if not s then return false end
     s.op, s.acked = "leave", nil
-    SendSign(id, s)
+    SendSign(id, s, true)
     Changed()
     return true
 end
@@ -850,7 +858,7 @@ function Schedule:SetLate(id, on)
     local rec = self:Get(id)
     if not s or s.op ~= "join" or not rec or not rec.cur then return false end
     s.late, s.acked = on and NextDate(rec) or nil, nil
-    SendSign(id, s)
+    SendSign(id, s, true)
     Changed()
     return true
 end
@@ -869,7 +877,7 @@ function Schedule:SetOut(id, date, on)
     table.sort(list)
     s.out, s.acked = #list > 0 and list or nil, nil
     if s.late == date and on then s.late = nil end
-    SendSign(id, s)
+    SendSign(id, s, true)
     Changed()
     return true
 end
@@ -1378,7 +1386,17 @@ end
 local function OnSign(sender, p, isSelf)
     if isSelf or type(p) ~= "table" or type(p.id) ~= "string" or not Name(p.to) then return end
     local d = MineToChange(p.id)
-    if not d or ns.NameKey(p.to) ~= ns.NameKey(d.leader) then return end
+    local n = Int(p.sn, 1, 1e9)
+    if not d then
+        -- Cancelled (mine, to me): nothing to change, but a receipt, or it's sent again for weeks.
+        local w = World()
+        local v = w and w.recs[p.id] and w.recs[p.id].cur
+        if v and v.d.cancelled and ns.IsMe(p.to) and Leads(v.d, ns.FullName("player")) then
+            Broadcast("SCH_ACK", { id = p.id, to = sender, op = p.op, sn = n })
+        end
+        return
+    end
+    if ns.NameKey(p.to) ~= ns.NameKey(d.leader) then return end
     -- (to the leader: the co-leader takes it while the leader is away)
     if not ns.IsMe(p.to) and Online(d.leader) then return end
     local key = ns.NameKey(sender)
@@ -1418,7 +1436,7 @@ local function OnSign(sender, p, isSelf)
         changed = true
     end
     if changed then Publish(p.id, d) end
-    Broadcast("SCH_ACK", { id = p.id, to = sender, op = p.op })
+    Broadcast("SCH_ACK", { id = p.id, to = sender, op = p.op, sn = n })
 end
 
 local function OnAck(sender, p, isSelf)
@@ -1426,6 +1444,8 @@ local function OnAck(sender, p, isSelf)
     local mine = MySignups()
     local s = mine and mine[p.id]
     if not s or not Takers(p.id, s)[ns.NameKey(sender)] or s.op ~= p.op then return end
+    -- (a receipt for an earlier change; numbers may come as text)
+    if p.sn ~= nil and s.n ~= nil and tonumber(p.sn) ~= tonumber(s.n) then return end
     if s.op == "leave" then mine[p.id] = nil else s.acked = true end
     Changed()
 end
@@ -1453,7 +1473,8 @@ function Schedule:Sync(again)
         if v and Leads(v.d, ns.FullName("player")) and not v.d.cancelled then SendVersion(rec, v) end
     end
     ResendTo(nil)
-    LeaderChores()
+    -- (not LeaderChores: my saved copy may be older than what others hold; it runs once the
+    -- login's catch-up is over)
 end
 
 -- After a chat lockdown: what was sent meanwhile may be lost. I ask again (only what's newer
@@ -1526,7 +1547,8 @@ function Schedule:OnLogin()
     C_Timer.NewTicker(REMIND_EVERY, function()
         Schedule:CheckReminders()
         Schedule:CheckLockdown()
-        LeaderChores()
+        -- (once the login's catch-up is over: by then my copies are the latest others hold)
+        if live then LeaderChores() end
     end)
     -- Sign-ups not acknowledged: sent again while the leader (or the co-leader) is online.
     C_Timer.NewTicker(LEADER_RECHECK, function()
