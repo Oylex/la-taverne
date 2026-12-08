@@ -4,6 +4,11 @@ A World of Warcraft addon (the `LaTaverne/` folder) for dungeon groups, availabi
 shared with allied guilds. The game runs Lua 5.1. `README.md` is for players, `GUILD-RELAY.md`
 explains the guild relay, `TESTING.md` lists what still needs testing in game.
 
+`CurseForge.md` is `README.md` for the CurseForge page (the user pastes it there). Keep both the same:
+any change to one goes in the other. They differ only where CurseForge needs it: `style="text-align:center;"`
+for centering (GitHub uses `align`) and the video as CurseForge's player (an iframe GitHub drops; GitHub
+gets a linked thumbnail). `diff README.md CurseForge.md` must show only those lines.
+
 ## Before opening a pull request
 
 Both checks must pass. GitHub runs them on every push and pull request too.

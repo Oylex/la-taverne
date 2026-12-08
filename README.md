@@ -6,6 +6,14 @@
 
 **La Taverne joins your guild and its allied guilds as if they were one: shared guild chat, a group finder for dungeons and other activities, who's available to play, who's online, and where everyone is on the map.**
 
+### Video tutorial · Tutoriel vidéo
+
+<p align="center"><a href="https://www.youtube.com/watch?v=wT882QuwbbY"><img src="https://img.youtube.com/vi/wT882QuwbbY/maxresdefault.jpg" alt="La Taverne: video tutorial (in French) · tutoriel vidéo" width="560"></a></p>
+
+How to install and use La Taverne, in French ([watch on YouTube](https://www.youtube.com/watch?v=wT882QuwbbY)). Thanks to Jimmy Gilbert (Coach Techno) for making it!
+
+Comment installer et utiliser La Taverne ([voir sur YouTube](https://www.youtube.com/watch?v=wT882QuwbbY)). Merci à Jimmy Gilbert (Coach Techno) d'avoir fait cette vidéo !
+
 *Français plus bas.*
 
 ---
@@ -154,6 +162,7 @@ Please open an issue on GitHub, or leave a comment on CurseForge. If La Taverne 
 
 - World map dots and your group's ring, OpenMap support, the guild relay, the invitation card, the Recruiting tab and `/taverne roster`: FlisherOfatale. Controller interface support: NuCl34R.
 - Allied guild chat in the guild window follows GuildUnion's approach (MIT, by Sadance).
+- The video tutorial: Jimmy Gilbert (Coach Techno).
 - Uses Ace3 (AceComm, AceSerializer, CallbackHandler), ChatThrottleLib, LibStub, LibDataBroker and LibDBIcon.
 
 ### License
@@ -308,6 +317,7 @@ Ouvrez une issue sur GitHub, ou laissez un commentaire sur CurseForge. Si La Tav
 
 - Points sur la carte du monde et anneau de votre groupe, compatibilité OpenMap, relais de guilde, carte d'invitation, onglet Recrutement et `/taverne roster` : FlisherOfatale. Compatibilité avec l'interface manette : NuCl34R.
 - Le chat allié dans la fenêtre de guilde reprend l'approche de GuildUnion (MIT, par Sadance).
+- Le tutoriel vidéo : Jimmy Gilbert (Coach Techno).
 - Utilise Ace3 (AceComm, AceSerializer, CallbackHandler), ChatThrottleLib, LibStub, LibDataBroker et LibDBIcon.
 
 ### Licence
