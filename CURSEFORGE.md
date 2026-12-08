@@ -20,7 +20,7 @@
 
 ### At a glance
 
-- **Groups:** post a group for a dungeon or another activity (quests, world bosses, farming, PvP...), now or planned for later, or join one, from your guild and the allied guilds. La Taverne sends the party invites.
+- **Groups:** post a group for a dungeon, a raid or another activity (quests, world bosses, farming, PvP...), now or planned for later, or join one, from your guild and the allied guilds. La Taverne sends the party invites.
 - **Availability:** say you're free to play, for which roles and dungeons. Leaders see you and invite you in one click.
 - **Shared guild chat:** your guild chat and the allied guilds' are one, with real item and spell links. Members without La Taverne are included too, through the guild relay.
 - **Alliance:** who is online with La Taverne in each guild, and what each guild has going on.
@@ -40,6 +40,7 @@ Everything works inside your own guild right away. Linking allied guilds is done
 ### Groups
 
 - **Post a group** in a few clicks: the dungeon, your role and the roles you're looking for, a note, and options like "New players welcome" or "Discord required". Ten-player dungeons are supported.
+- **Raids:** Barrow Deeps (10 players), Hyjal Summit (20) and Onyxia's Lair (40), posted or planned like a dungeon; the party becomes a raid as it fills up.
 - **Activities:** groups that aren't dungeons (quests, world bosses, farming, PvP, other). Give it a title, a zone if you like, and a size from 2 to 40 (above 5, a raid).
 - **Plan a group for later:** choose **Later**, then a day (up to a week ahead) and a time, in your game clock's time; everyone sees it in their own. It can also come back **every week**, on the days you tick: players stay from week to week and can say they can't come on one date. Players sign up with their roles, even while you're offline, and you accept them, keep them as backups or decline them; once the group is full, the next ones go to the backups, and you invite backups when a place frees up. Planned groups are in the group list, folded under **Planned**. You can edit or cancel yours; when the time or the dungeon changes, the players who signed up are asked if they still come. Everyone in it gets a reminder 10 minutes before; at the start, one click invites everyone accepted (a co-leader you name can do it if you're away, or a player can take the lead), and players can say they'll be late or can't come. You're told in chat when something changes for you, and what changed while you were offline shows in a small window when you log in.
 - **Browse** the open groups of your guild and the allied guilds, filtered by the roles you can play, your level, the dungeons or activity types you want, and the activities in your zone. Level ranges use the game's difficulty colors.
@@ -176,7 +177,7 @@ The code is under the MIT license. The names "La Taverne" and "Nation du Québec
 
 ### En bref
 
-- **Groupes :** publiez un groupe pour un donjon ou une autre activité (quêtes, boss mondiaux, farm, JcJ...), maintenant ou planifié pour plus tard, ou rejoignez-en un, dans votre guilde et les guildes alliées. La Taverne envoie les invitations de groupe.
+- **Groupes :** publiez un groupe pour un donjon, un raid ou une autre activité (quêtes, boss mondiaux, farm, JcJ...), maintenant ou planifié pour plus tard, ou rejoignez-en un, dans votre guilde et les guildes alliées. La Taverne envoie les invitations de groupe.
 - **Disponibilités :** indiquez que vous êtes libre pour jouer, pour quels rôles et quels donjons. Les chefs vous voient et vous invitent en un clic.
 - **Chat de guilde partagé :** votre chat de guilde et celui des guildes alliées n'en font qu'un, avec de vrais liens d'objets et de sorts. Les membres sans La Taverne en font partie aussi, grâce au relais de guilde.
 - **Alliance :** qui est en ligne avec La Taverne dans chaque guilde, et ce qui se passe dans chacune.
@@ -196,6 +197,7 @@ Tout marche tout de suite dans votre guilde. Le lien avec les guildes alliées s
 ### Groupes
 
 - **Publiez un groupe** en quelques clics : le donjon, votre rôle et les rôles recherchés, une note, et des options comme « Nouveaux joueurs bienvenus » ou « Discord requis ». Les donjons à dix joueurs sont pris en charge.
+- **Raids :** Les profondeurs des Saisons (10 joueurs), Sommet d’Hyjal (20) et Le repaire d’Onyxia (40), publiés ou planifiés comme un donjon ; le groupe devient un raid en se remplissant.
 - **Activités :** les groupes qui ne sont pas des donjons (quêtes, boss mondiaux, farm, JcJ, autre). Donnez-lui un titre, une zone si vous voulez, et une taille de 2 à 40 (au-delà de 5, un raid).
 - **Planifiez un groupe pour plus tard :** choisissez **Plus tard**, puis un jour (jusqu'à une semaine à l'avance) et une heure, à l'heure de votre horloge du jeu ; chacun la voit selon la sienne. Il peut aussi revenir **chaque semaine**, les jours cochés : les joueurs restent d'une semaine à l'autre et peuvent dire qu'ils ne viennent pas à une date. Les joueurs s'inscrivent avec leurs rôles, même quand vous êtes hors ligne, et vous les acceptez, les gardez en réserve ou les refusez ; une fois le groupe complet, les suivants vont en réserve, et vous invitez une réserve quand une place se libère. Les groupes planifiés sont dans la liste des groupes, repliés sous **Planifiés**. Vous pouvez modifier ou annuler les vôtres ; quand l'heure ou le donjon change, on demande aux inscrits s'ils viennent toujours. Chacun reçoit un rappel 10 minutes avant ; au début, un clic invite tous les joueurs acceptés (un co-chef que vous choisissez peut le faire si vous êtes absent, ou un joueur peut prendre la tête), et les joueurs peuvent dire qu'ils seront en retard ou ne peuvent pas venir. Vous êtes prévenu dans le chat quand quelque chose change pour vous, et ce qui a changé pendant votre absence s'affiche dans une petite fenêtre à la connexion.
 - **Parcourez** les groupes ouverts de votre guilde et des guildes alliées, filtrés selon les rôles que vous pouvez jouer, votre niveau, les donjons ou types d'activité voulus, et les activités de votre zone. Les tranches de niveau prennent les couleurs de difficulté du jeu.

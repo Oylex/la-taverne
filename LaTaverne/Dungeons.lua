@@ -1,6 +1,6 @@
 -- WoW Forever dungeon list, with level ranges and group size.
 -- fr = French name when known; otherwise the English name is shown.
--- size = 10 for 10-player dungeons (technically raids). Default is 5.
+-- size = 10 for 10-player dungeons (technically raids). Default is 5. raid = true: a raid (its size).
 -- faction = "Horde" / "Alliance" for dungeons only one faction can reach: hidden from the other.
 local ADDON, ns = ...
 
@@ -41,6 +41,11 @@ ns.Dungeons = {
     { key = "STRATLIVE",min = 58, max = 60, en = "Stratholme - Main Gate",          fr = "Stratholme (porte principale)" },
     { key = "STRATUD",  min = 58, max = 60, en = "Stratholme - Service Entrance",   fr = "Stratholme (porte de service)" },
     { key = "UBRS",     min = 59, max = 60, en = "Upper Blackrock Spire",           fr = "Sommet du pic Rochenoire", size = 10 },
+    -- Raids (raid = true): the Raid type of the create form, smallest first. Versions before them
+    -- show an unknown key as "Other (see note)" with the title: a raid's group carries its name.
+    { key = "BARROW",                       en = "Barrow Deeps",                    fr = "Les profondeurs des Saisons", size = 10, raid = true },
+    { key = "HYJAL",                        en = "Hyjal Summit",                    fr = "Sommet d’Hyjal",     size = 20, raid = true },
+    { key = "ONYXIA",                       en = "Onyxia's Lair",                   fr = "Le repaire d’Onyxia", size = 40, raid = true },
     -- Also the last activity type (below): kept in this list for the filters and wanted dungeons.
     { key = "OTHER",                        en = "Other (see note)",                fr = "Autre (voir la note)",
       activity = true, short = { en = "Other", fr = "Autre" }, icon = "Interface\\Icons\\INV_Misc_QuestionMark" },
@@ -119,6 +124,12 @@ end
 
 function ns.DungeonName(key)
     return Name(byKey[ns.DungeonKey(key)])
+end
+
+-- Is this key a raid?
+function ns.IsRaid(key)
+    local d = byKey[key]
+    return d ~= nil and d.raid == true
 end
 
 -- Is this key an activity type (Other included)? An unknown key counts as Other.

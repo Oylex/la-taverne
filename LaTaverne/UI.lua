@@ -992,11 +992,13 @@ local function NewDungeonHover(parent, fontString)
 end
 
 -- The dungeons I can pick (test dungeon in test mode, my faction's). noActivities: without "Other
--- (see note)", an activity type now (the create form, the group list's filter).
-local function PickableDungeons(withTest, noActivities)
+-- (see note)", an activity type now (the create form, the group list's filter). only(d): keep
+-- those it says (the create form: dungeons or raids).
+local function PickableDungeons(withTest, noActivities, only)
     local out = {}
     for _, d in ipairs(ns.Dungeons) do
-        if ns.DungeonShown(d) and (withTest or not d.test) and not (noActivities and d.activity) then out[#out + 1] = d end
+        if ns.DungeonShown(d) and (withTest or not d.test) and not (noActivities and d.activity)
+            and (not only or only(d)) then out[#out + 1] = d end
     end
     return out
 end
@@ -1077,7 +1079,7 @@ local function BuildPicker()
     function f:Refresh()
         local items = {}
         if self.opts.clearText then items[1] = { clear = true } end
-        for _, d in ipairs(PickableDungeons(self.opts.withTest, self.opts.noActivities)) do items[#items + 1] = { dungeon = d } end
+        for _, d in ipairs(PickableDungeons(self.opts.withTest, self.opts.noActivities, self.opts.only)) do items[#items + 1] = { dungeon = d } end
         self:SetHeight(math.min(#items, PICK_ROWS) * PICK_ROW + 12)
         SetListData(self.list, items)
         if self.owner and self.owner.Update then self.owner:Update() end
@@ -3043,9 +3045,10 @@ local function BuildCreateForm(parent)
     -- The chosen dungeon shows with its range, in its difficulty color.
     local dropdown = NewDungeonPicker(f, 360, function()
         local d = f.dungeon and ns.DungeonByKey(f.dungeon)
-        return d and ns.DungeonLabel(d) or ("|cff808080" .. L["Choose a dungeon"] .. "|r")
+        return d and ns.DungeonLabel(d) or ("|cff808080" .. (f.raid and L["Choose a raid"] or L["Choose a dungeon"]) .. "|r")
     end, {
         withTest = true, noActivities = true,
+        only = function(d) return (d.raid == true) == (f.raid == true) end,
         isSelected = function(key) return f.dungeon == key end,
         selected = function() return f.dungeon end,
         onPick = function(key) f.dungeon = key; f.error = nil; f:Refresh() end,
@@ -3082,14 +3085,20 @@ local function BuildCreateForm(parent)
     end)
     availHint:Hide()
 
-    -- Type: dungeon or activity, the first row. An activity hides the dungeon row and shows its
-    -- type, title and zone (two rows); everything below moves down (f.body).
+    -- Type: dungeon, raid or activity, the first row. A raid is a dungeon picked from the raids'
+    -- list (its size with it). An activity hides the dungeon row and shows its type, title and
+    -- zone (two rows); everything below moves down (f.body).
     NewLabel(f, L["Type"]):SetPoint("TOPLEFT", 8, -50)
-    f.kind = NewSwitch(f, 110, {
+    f.kind = NewSwitch(f, 100, {
         { text = L["Dungeon"], value = "dungeon" },
+        { text = L["Raid"], value = "raid" },
         { text = L["Activity"], value = "activity", tip = L["Groups that aren't dungeons: quests, world bosses, farming, PvP..."] },
-    }, function() return f.activity and "activity" or "dungeon" end, function(kind)
+    }, function() return f.activity and "activity" or f.raid and "raid" or "dungeon" end, function(kind)
         f.activity = kind == "activity" or nil
+        local raid = kind == "raid" or nil
+        -- (a dungeon chosen isn't a raid, and the other way)
+        if raid ~= f.raid then f.dungeon = nil end
+        f.raid = raid
         f.error = nil
         f:Refresh()
     end)
@@ -3392,6 +3401,7 @@ local function BuildCreateForm(parent)
         self.editing = id
         self.later = true
         self.activity = ns.IsActivity(d.dungeon) or nil
+        self.raid = ns.IsRaid(d.dungeon) or nil
         self.dungeon = not self.activity and d.dungeon or nil
         self.activityKey = self.activity and ns.DungeonKey(d.dungeon) or nil
         self.activitySize = self.activity and d.size or nil
@@ -3432,6 +3442,7 @@ local function BuildCreateForm(parent)
         if r then
             UI.repost = nil
             self.activity = ns.IsActivity(r.dungeon) or nil
+            self.raid = ns.IsRaid(r.dungeon) or nil
             self.dungeon = not self.activity and r.dungeon or nil
             self.activityKey = self.activity and ns.DungeonKey(r.dungeon) or nil
             self.activitySize = self.activity and r.size or nil
@@ -3461,6 +3472,7 @@ local function BuildCreateForm(parent)
             else
                 self.dungeon = UI.presetDungeon
                 self.activity = nil
+                self.raid = ns.IsRaid(UI.presetDungeon) or nil
             end
             UI.presetDungeon = nil
             self.error = nil
@@ -3482,6 +3494,7 @@ local function BuildCreateForm(parent)
         post:SetText(editing and L["Save changes"] or later and L["Plan group"] or L["Post group"])
         dropdown:SetShown(not activity)
         self.dungeonLabel:SetShown(not activity)
+        self.dungeonLabel:SetText(self.raid and L["Raid"] or L["Dungeon"])
         for _, w in ipairs({ self.activityLabel, self.activityType, self.title, self.zoneLabel, self.zone, self.zoneInfo }) do
             w:SetShown(activity)
         end
@@ -3579,7 +3592,7 @@ local function BuildCreateForm(parent)
         elseif activity and not ns.Groups.CleanTitle(self.title:GetText()) then
             err = L["Give the activity a title."]
         elseif not activity and not self.dungeon then
-            err = L["Choose a dungeon."]
+            err = self.raid and L["Choose a raid."] or L["Choose a dungeon."]
         elseif not self.myRole then
             err = L["Choose your role."]
         elseif later and not start then
@@ -3606,6 +3619,7 @@ local function BuildCreateForm(parent)
         self.zone:ClearFocus()
         self.dungeon = nil
         self.activity = nil
+        self.raid = nil
         self.activityKey, self.activitySize, self.zoneID = nil, nil, nil
         self.title:SetText("")
         self.title:ClearFocus()

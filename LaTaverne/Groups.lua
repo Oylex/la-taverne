@@ -1265,7 +1265,8 @@ function Groups:Create(dungeon, roles, invites, note, composition, options)
         id = me .. "#" .. now,
         leader = me,
         dungeon = dungeon,
-        title = activity and CleanTitle(options.title) or nil,
+        -- (a raid: its name, for versions that don't know it and show it as Other with the title)
+        title = activity and CleanTitle(options.title) or (ns.IsRaid(dungeon) and ns.DungeonName(dungeon)) or nil,
         zone = activity and ValidZone(options.zone) or nil,
         note = (note or ""):sub(1, NOTE_MAX),
         created = now,
