@@ -1372,10 +1372,43 @@ S[#S + 1] = { name = "sched: declined stays declined through withdrawing",
         w:Run(20)
         m.ns.Schedule:Withdraw(id)
         w:Run(30)
+        local freed = not Entry(lead, id, m.name)
         m.ns.Schedule:SignUp(id, { "HEALER" }, "PRIEST", 60)
         w:Run(400)
         local e = Entry(lead, id, m.name)
-        return (e and e.s == "declined") and {} or { "back as " .. tostring(e and e.s) }
+        return not freed and { "withdrawing didn't free the place" } or (e and e.s == "declined") and {} or { "back as " .. tostring(e and e.s) }
+    end }
+
+S[#S + 1] = { name = "sched: a made-up version heard first doesn't shut out the real one",
+    about = "the leader away; a made-up version (higher hash) then the real one, with that number, "
+        .. "from two players who got it from the leader: the real one is confirmed",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead = p[1]
+        local id = Post(lead, 20)
+        w:Run(30)
+        local v = Cur(lead, id)
+        lead:Logout()
+        w:Run(10)
+        local real = DeepCopy(v.d)
+        real.note = "real"
+        local hr = lead.ns.Schedule.Hash(real)
+        local fake
+        for i = 1, 200 do
+            fake = DeepCopy(v.d)
+            fake.note = "fake " .. i
+            if lead.ns.Schedule.Hash(fake) > hr then break end
+        end
+        SendMadeUp(p[9], id, v.rev + 1, fake)
+        w:Run(5)
+        SendMadeUp(p[3], id, v.rev + 1, real)
+        w:Run(5)
+        SendMadeUp(p[9], id, v.rev + 1, fake)
+        w:Run(5)
+        SendMadeUp(p[4], id, v.rev + 1, real)
+        w:Run(10)
+        local got = Cur(p[8], id)
+        return (got.hash == hr and got.conf) and {} or { "the real version isn't confirmed (" .. tostring(got.d.note) .. ")" }
     end }
 
 S[#S + 1] = { name = "sched: a live group handed to a player not on the roster still counts",

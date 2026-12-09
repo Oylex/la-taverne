@@ -316,7 +316,9 @@ local function CleanData(d)
         for _, g in ipairs(d.gone) do
             local name = type(g) == "table" and Name(g.n)
             local a = name and Int(g.a, 1, 4e9)
-            if a and #gone < GONE_MAX then gone[#gone + 1] = { n = name, a = a } end
+            if a and #gone < GONE_MAX then
+                gone[#gone + 1] = { n = name, a = a, w = Int(g.w, 1, 4e9), x = g.x and true or nil }
+            end
         end
         out.gone = #gone > 0 and gone or nil
     end
@@ -580,7 +582,7 @@ local function Take(id, rev, hash, d, sender, fl, isSelf, raw)
         -- Same number, other content: only the leader's settles it. The leader and the co-leader
         -- both changed it at once: the higher hash wins everywhere, so every copy ends the same.
         if fromLeader and (not cur.conf or isSelf or hash > cur.hash) then
-            rec.cur, rec.pend = NewVersion(rev, hash, d, raw), nil
+            rec.cur, rec.pend, rec.alts = NewVersion(rev, hash, d, raw), nil, nil
             Witness(rec.cur, sender, fl, true)
             return true
         end
@@ -592,22 +594,34 @@ local function Take(id, rev, hash, d, sender, fl, isSelf, raw)
     elseif fromLeader or not cur.conf then
         -- Newer than mine.
         rec.cur = NewVersion(rev, hash, d, raw)
-        if pend and pend.rev <= rev then rec.pend = nil end
+        if pend and pend.rev <= rev then rec.pend, rec.alts = nil, nil end
         Witness(rec.cur, sender, fl, fromLeader)
         return true
     end
     -- Mine is confirmed (or this one is the same number), this one isn't: kept aside (shown as
     -- "may have changed") until two who got it from the leader confirm it.
-    -- (the same number as the one kept, other content: the higher hash, as everywhere. Heard in
-    -- turns, taking the last would start its witnesses over each time: neither confirmed.)
-    if not pend or rev > pend.rev or (rev == pend.rev and hash > pend.hash and not pend.conf) then
-        rec.pend = NewVersion(rev, hash, d, raw)
+    -- (the same number as the one kept, other content: each keeps its own witnesses, in
+    -- rec.alts; the first confirmed wins. Kept by the last heard, one made up would wipe the
+    -- real one's witnesses each time; by the higher hash, one made up would shut it out.)
+    if not pend or rev > pend.rev then
+        rec.pend, rec.alts = NewVersion(rev, hash, d, raw), nil
         pend = rec.pend
+    elseif rev == pend.rev and hash ~= pend.hash and not pend.conf then
+        rec.alts = rec.alts or {}
+        local alt = rec.alts[hash]
+        if not alt then
+            if Count(rec.alts) >= 3 then return false end
+            alt = NewVersion(rev, hash, d, raw)
+            rec.alts[hash] = alt
+        end
+        Witness(alt, sender, fl, false)
+        if alt.conf then rec.cur, rec.pend, rec.alts = alt, nil, nil end
+        return true
     end
     if Same(pend, { rev = rev, hash = hash }) then
         Witness(pend, sender, fl, false)
         if pend.conf then
-            rec.cur, rec.pend = pend, nil
+            rec.cur, rec.pend, rec.alts = pend, nil, nil
         end
     end
     return true
@@ -800,7 +814,7 @@ local function MineToChange(id)
     -- (copied too: changed in place, it would change the version held, then not match its hash)
     if type(base.gone) == "table" then
         local gone = {}
-        for i, g in ipairs(base.gone) do gone[i] = type(g) == "table" and { n = g.n, a = g.a } or g end
+        for i, g in ipairs(base.gone) do gone[i] = type(g) == "table" and { n = g.n, a = g.a, w = g.w, x = g.x } or g end
         d.gone = gone
     end
     return d, rec
@@ -1703,6 +1717,14 @@ local function GoneAt(d, key)
     return 0
 end
 
+-- Was this player declined when they withdrew? (Signing up again, they stay declined.)
+local function WasDeclined(d, key)
+    for _, g in ipairs(d.gone or {}) do
+        if ns.NameKey(g.n) == key then return g.x == true end
+    end
+    return false
+end
+
 -- A player off the list of those who withdrew (signed up again, or withdrawing again).
 local function Ungone(d, key)
     for i = #(d.gone or {}), 1, -1 do
@@ -1761,7 +1783,7 @@ local function OnSign(sender, p, isSelf)
         if roles then
             if not entry then
                 if #d.roster < MAX_ROSTER then
-                    d.roster[#d.roster + 1] = { n = sender, s = "waiting", roles = roles,
+                    d.roster[#d.roster + 1] = { n = sender, s = WasDeclined(d, key) and "declined" or "waiting", roles = roles,
                         c = type(p.c) == "string" and p.c or nil, l = Int(p.l, 1, 100), t = said,
                         late = late, out = out, a = at }
                     Ungone(d, key)
@@ -1784,10 +1806,6 @@ local function OnSign(sender, p, isSelf)
                 if at and (entry.a or 0) < at then entry.a, changed = at, true end
             end
         end
-    elseif p.op == "leave" and entry and entry.s == "declined" then
-        -- (declined stays declined: withdrawing then signing up again doesn't undo it. Settled
-        -- at once on their side, like an old change.)
-        stale = true
     elseif p.op == "leave" and entry and Int(p.at, 1, 4e9) and math.min(p.at, now) + SKEW < (entry.a or 0) then
         -- (a withdrawal older than their last sign-up change, made on their other PC: not taken)
         SendVersion(World().recs[p.id])
@@ -1797,7 +1815,9 @@ local function OnSign(sender, p, isSelf)
         KeepCo(d)
         Ungone(d, key)
         d.gone = d.gone or {}
-        table.insert(d.gone, 1, { n = sender, a = Int(p.at, 1, 4e9) and math.min(p.at, now) or now })
+        -- (w: when I took it; x: declined, so signing up again stays declined)
+        table.insert(d.gone, 1, { n = sender, a = Int(p.at, 1, 4e9) and math.min(p.at, now) or now, w = now,
+            x = entry.s == "declined" or nil })
         while #d.gone > GONE_MAX do table.remove(d.gone) end
         changed = true
     end
@@ -1991,9 +2011,11 @@ function Schedule:CheckLost(id, s)
                 return
             end
         end
-        -- (the list full, all withdrawn after my sign-up: mine may have been pushed out of it,
+        -- (the list full, all taken by the leader after my sign-up: mine may have been pushed out of it,
         -- can't tell. Not sent again: it could undo a withdrawal.)
-        if #gone >= GONE_MAX and gone[#gone].a > s.at then
+        local oldest = math.huge
+        for _, g in ipairs(gone) do oldest = math.min(oldest, g.w or g.a) end
+        if #gone >= GONE_MAX and oldest > s.at then
             mine[id] = nil
             Changed()
             return
