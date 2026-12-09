@@ -7013,6 +7013,14 @@ local function BuildOptionsPanel()
     requestSound:SetPoint("TOPLEFT", 12, rowY + 2)
     WithTooltip(requestSound, { L["A sound when someone asks to join my group"],
         L["Also when a player accepts your invitation. The chat line is always there."] })
+    -- After an update with something big: its headlines in a small window (WhatsNew.lua).
+    rowY = Row()
+    p.whatsNew = NewCheckbox(c, L["Show what's new after an update"], function(self)
+        ns.db.whatsNew = self:GetChecked() and true or false
+    end)
+    p.whatsNew:SetPoint("TOPLEFT", 12, rowY + 2)
+    WithTooltip(p.whatsNew, { L["Show what's new after an update"],
+        L["A small window with the headlines, the first time you log in after an update that brings something big. Not for fixes. The What's new button at the bottom shows it again."] })
     -- A group invites me (InviteCard.lua): the card on screen, and its sound.
     rowY = Row()
     local inviteCard = NewCheckbox(c, L["A card on screen when a group invites me"], function(self)
@@ -7186,6 +7194,14 @@ local function BuildOptionsPanel()
     lynx:SetSize(32, 32)
     lynx:SetPoint("BOTTOMRIGHT", version, "BOTTOMLEFT", -6, -6)
     lynx:SetTexture("Interface\\AddOns\\LaTaverne\\media\\lynx_icon")
+    -- What's new: the last big update's headlines again (WhatsNew.lua).
+    if ns.WhatsNew:HasAny() then
+        local news = NewButton(p, L["What's new"], 110, 20)
+        news:SetPoint("RIGHT", lynx, "LEFT", -8, 4)
+        news:SetScript("OnClick", function() ns.WhatsNew:ShowLatest() end)
+        news:SetScript("OnEnter", function(self) ShowTooltip(self, { L["What's new"], L["The headlines of the last big update."] }) end)
+        news:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
 
     function p:Refresh()
         if not bind.waiting then bind:SetText(BindingText()) end
@@ -7209,6 +7225,7 @@ local function BuildOptionsPanel()
         inviteCard:SetChecked(ns.db.inviteCard ~= false)
         inviteSound:SetChecked(ns.db.inviteSound ~= false)
         requestSound:SetChecked(ns.db.requestSound ~= false)
+        self.whatsNew:SetChecked(ns.db.whatsNew ~= false)
         quiet:SetChecked(ns.db.quiet == true)
         mapShare:SetChecked(ns.db.allyMap.share)
         mapGuild:SetChecked(ns.db.allyMap.showGuild)

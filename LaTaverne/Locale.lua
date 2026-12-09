@@ -195,6 +195,25 @@ if GetLocale() == "frFR" then
     L["The planned group's backups: click to invite one, with the role you accepted them as."] = "Les réserves du groupe planifié : cliquez pour en inviter une, avec le rôle que vous lui avez donné."
     L["Planned groups: while you were away"] = "Groupes planifiés : pendant votre absence"
     L["Open La Taverne"] = "Ouvrir La Taverne"
+
+    -- What's new (WhatsNew.lua)
+    L["What's new in La Taverne"] = "Quoi de neuf dans La Taverne"
+    L["What's new"] = "Quoi de neuf"
+    L["Version %s"] = "Version %s"
+    L["Got it"] = "Compris"
+    L["Show what's new after an update"] = "Afficher les nouveautés après une mise à jour"
+    L["A small window with the headlines, the first time you log in after an update that brings something big. Not for fixes. The What's new button at the bottom shows it again."] =
+        "Une petite fenêtre avec les grandes lignes, la première fois que vous vous connectez après une mise à jour qui apporte quelque chose d'important. Pas pour les correctifs. Le bouton Quoi de neuf en bas la montre à nouveau."
+    L["The headlines of the last big update."] = "Les grandes nouveautés de la dernière mise à jour."
+    L["Plan a group for later, once or every week. Players sign up, you choose who comes, and everyone is reminded when it starts."] =
+        "Planifiez un groupe pour plus tard, une fois ou chaque semaine. Les joueurs s'inscrivent, vous choisissez qui vient, et chacun reçoit un rappel au début."
+    L["Barrow Deeps, Hyjal Summit and Onyxia's Lair: post or plan them like a dungeon."] =
+        "Les profondeurs des Saisons, le Sommet d’Hyjal et le repaire d’Onyxia : publiez-les ou planifiez-les comme un donjon."
+    L["Warsong Gulch, Arathi Basin, Darkspear Islands and Alterac Valley, in groups of up to 5."] =
+        "Goulet des Chanteguerres, Bassin Arathi, Îles des Sombrelances et Vallée d’Alterac, en groupes de 5 au maximum."
+    L["Available for more"] = "Disponible pour plus"
+    L["Say you're available for dungeons, raids, battlegrounds and activities, each with its own choice."] =
+        "Dites que vous êtes disponible pour des donjons, des raids, des champs de bataille et des activités, chacun avec son propre choix."
     L["And %d more: see them in La Taverne."] = "Et %d de plus : voyez-les dans La Taverne."
     L["%s signed up (%s)."] = "%s s'est inscrit (%s)."
     L["%s withdrew."] = "%s s'est retiré."

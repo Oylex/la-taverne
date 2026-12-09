@@ -70,7 +70,7 @@ read_globals = {
     "AddonCompartmentFrame", "BackdropTemplateMixin", "ChatFontNormal", "ChatFrame1",
     "ChatFrameMixin", "DEFAULT_CHAT_FRAME", "FriendsFrame", "GameFontHighlight", "GameTooltip",
     "InputIconTextureSetUtility", "MapCanvasDataProviderMixin", "MapCanvasPinMixin", "TooltipDataProcessor", "UIParent",
-    "UISpecialFrames",
+    "UISpecialFrames", "UIFrameFadeIn",
 
     -- Constants and strings
     "CANCEL", "CHAT_GUILD_GET", "CHAT_TIMESTAMP_FORMAT", "CLASS_ICON_TCOORDS", "ChatTypeInfo",
