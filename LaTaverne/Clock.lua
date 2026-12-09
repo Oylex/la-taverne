@@ -122,7 +122,7 @@ end
 function Clock.Until(t, now)
     local s = t - (now or GetServerTime())
     if s < 0 then
-        local m = floor(-s / 60)
+        local m = math.max(1, floor(-s / 60)) -- (not "0 min ago")
         if m < 60 then return format(L["started %d min ago"], m) end
         return format(L["started %d h ago"], floor(m / 60))
     end

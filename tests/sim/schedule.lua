@@ -1360,6 +1360,24 @@ S[#S + 1] = { name = "sched: an older change arriving late doesn't undo a newer 
         return fails
     end }
 
+S[#S + 1] = { name = "sched: declined stays declined through withdrawing",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, m = p[1], p[6]
+        local id = Post(lead, 20)
+        w:Run(20)
+        m.ns.Schedule:SignUp(id, { "HEALER" }, "PRIEST", 60)
+        w:Run(20)
+        lead.ns.Schedule:Decide(id, m.name, "declined")
+        w:Run(20)
+        m.ns.Schedule:Withdraw(id)
+        w:Run(30)
+        m.ns.Schedule:SignUp(id, { "HEALER" }, "PRIEST", 60)
+        w:Run(400)
+        local e = Entry(lead, id, m.name)
+        return (e and e.s == "declined") and {} or { "back as " .. tostring(e and e.s) }
+    end }
+
 S[#S + 1] = { name = "sched: a live group handed to a player not on the roster still counts",
     run = function(seed, opts)
         local w, p = Setup(seed, opts)

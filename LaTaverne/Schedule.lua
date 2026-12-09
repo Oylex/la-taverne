@@ -89,7 +89,7 @@ local REV_AHEAD = 100             -- a new version numbered past others heard, a
 local BEHIND_WAIT = 120          -- my copy behind one heard (not confirmed): changes wait this long for it (s)
 local LOST_AFTER = 120           -- my sign-up acknowledged this long ago, the roster still behind it: sent again (s)
 local GONE_MAX = 20              -- players who withdrew, kept on the group (when), so their other PC knows
-local SKEW = 5                   -- change times this close: the same moment (two PCs''' clocks differ a little) (s)
+local SKEW = 5                   -- change times this close: the same moment (two PCs' clocks differ a little) (s)
 
 Schedule.WEEK = WEEK
 Schedule.AHEAD_MAX = AHEAD_MAX
@@ -282,7 +282,7 @@ local function CleanData(d)
         zone = Int(d.zone, 1, 99999),
         note = CleanText(d.note, NOTE_MAX),
         size = Int(d.size, 2, 40),
-        timeRev = Int(d.timeRev, 0, 1000) or 0,
+        timeRev = Int(d.timeRev, 0, 1e6) or 0,
         started = Int(d.started, 1, 4e9),
         newbies = d.newbies and true or nil,
         discord = d.discord and true or nil,
@@ -303,7 +303,7 @@ local function CleanData(d)
                 n = n + 1
                 roster[n] = { n = name, s = e.s, r = ROLE_SET[e.r] and e.r or nil, roles = CleanRoles(e.roles),
                     c = type(e.c) == "string" and #e.c <= 16 and e.c or nil, l = Int(e.l, 1, 100),
-                    t = Int(e.t, 0, 1000), late = Int(e.late, 1, 4e9),
+                    t = Int(e.t, 0, 1e6), late = Int(e.late, 1, 4e9),
                     out = CleanInts(e.out, 1, 4e9, MAX_DATES), a = Int(e.a, 1, 4e9) }
             end
         end
@@ -598,7 +598,9 @@ local function Take(id, rev, hash, d, sender, fl, isSelf, raw)
     end
     -- Mine is confirmed (or this one is the same number), this one isn't: kept aside (shown as
     -- "may have changed") until two who got it from the leader confirm it.
-    if not pend or rev > pend.rev or (rev == pend.rev and hash ~= pend.hash and not pend.conf) then
+    -- (the same number as the one kept, other content: the higher hash, as everywhere. Heard in
+    -- turns, taking the last would start its witnesses over each time: neither confirmed.)
+    if not pend or rev > pend.rev or (rev == pend.rev and hash > pend.hash and not pend.conf) then
         rec.pend = NewVersion(rev, hash, d, raw)
         pend = rec.pend
     end
@@ -1738,7 +1740,7 @@ local function OnSign(sender, p, isSelf)
     if p.op == "join" then
         local roles = CleanRoles(p.roles)
         -- The time they said yes to (none from builds before tr: the current one).
-        local tr = Int(p.tr, 0, 1000)
+        local tr = Int(p.tr, 0, 1e6)
         local said = tr and math.min(tr, d.timeRev or 0) or (d.timeRev or 0)
         local late = Int(p.late, 1, 4e9)
         if late and late + START_WINDOW <= now then late = nil end
@@ -1782,6 +1784,10 @@ local function OnSign(sender, p, isSelf)
                 if at and (entry.a or 0) < at then entry.a, changed = at, true end
             end
         end
+    elseif p.op == "leave" and entry and entry.s == "declined" then
+        -- (declined stays declined: withdrawing then signing up again doesn't undo it. Settled
+        -- at once on their side, like an old change.)
+        stale = true
     elseif p.op == "leave" and entry and Int(p.at, 1, 4e9) and math.min(p.at, now) + SKEW < (entry.a or 0) then
         -- (a withdrawal older than their last sign-up change, made on their other PC: not taken)
         SendVersion(World().recs[p.id])

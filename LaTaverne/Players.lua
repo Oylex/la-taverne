@@ -275,7 +275,12 @@ function Players:Start()
     if not next(ns.Groups:GetMyRoles()) then return false, L["Tick at least one role you can play first."] end
     -- (nothing chosen would go out as any dungeon, which older versions read it as)
     local s = Settings()
-    if not next(s.dungeons) and not next(s.any) then
+    -- ("any" of a kind closed at my level, raids below 60: nothing either)
+    local anyOpen = false
+    for kind in pairs(s.any) do
+        if Players.AnyOpen(kind, UnitLevel("player")) then anyOpen = true end
+    end
+    if not next(s.dungeons) and not anyOpen then
         return false, L["Choose something for at least one kind: any, or ticked in its list."], "choose"
     end
     local duration = Settings().duration or Players.DEFAULT_DURATION
