@@ -86,6 +86,7 @@ local RESYNC_MIN = 60             -- after a chat lockdown: asked again at most 
 local CATCH_UP = 90               -- after login, changes are gathered this long, then shown at once (s)
 local LIVE_EARLY = 6 * 3600       -- a live group for a planned one counts for a date at most this far ahead
 local REV_AHEAD = 100             -- a new version numbered past others heard, at most this far past mine
+local CANDS = 8                  -- versions waiting to be confirmed, kept at once for a group
 local BEHIND_WAIT = 120          -- my copy behind one heard (not confirmed): changes wait this long for it (s)
 local LOST_AFTER = 120           -- my sign-up acknowledged this long ago, the roster still behind it: sent again (s)
 local GONE_MAX = 20              -- players who withdrew, kept on the group (when), so their other PC knows
@@ -317,10 +318,19 @@ local function CleanData(d)
             local name = type(g) == "table" and Name(g.n)
             local a = name and Int(g.a, 1, 4e9)
             if a and #gone < GONE_MAX then
-                gone[#gone + 1] = { n = name, a = a, w = Int(g.w, 1, 4e9), x = g.x and true or nil }
+                gone[#gone + 1] = { n = name, a = a, w = Int(g.w, 1, 4e9) }
             end
         end
         out.gone = #gone > 0 and gone or nil
+    end
+    -- Declined players who withdrew: signing up again, they're back declined.
+    if type(d.nope) == "table" and not out.cancelled then
+        local nope = {}
+        for _, n in ipairs(d.nope) do
+            local name = Name(n)
+            if name and #nope < MAX_ROSTER then nope[#nope + 1] = name end
+        end
+        out.nope = #nope > 0 and nope or nil
     end
     return out
 end
@@ -328,8 +338,8 @@ end
 -- The fields CleanData knows. Any other is a newer version's: kept as it came, and passed on.
 local KNOWN = { leader = true, start = true, rep = true, off = true, co = true, dungeon = true, title = true,
     zone = true, note = true, size = true, comp = true, timeRev = true, started = true, newbies = true,
-    discord = true, dc = true, roster = true, cancelled = true, gone = true }
-local KNOWN_GONE = { n = true, a = true, w = true, x = true }
+    discord = true, dc = true, roster = true, cancelled = true, gone = true, nope = true }
+local KNOWN_GONE = { n = true, a = true, w = true }
 local KNOWN_ENTRY = { n = true, s = true, r = true, roles = true, c = true, l = true, t = true, late = true, out = true, a = true }
 
 -- clean (CleanData's) with the fields it doesn't know taken back from src (the group's and each
@@ -507,7 +517,8 @@ end
 -- Versions and trust ---------------------------------------------------------------------------
 
 -- rec = { id, cur = version, pend = version or nil, heard = { [rev..hash] = { at, n } },
---         alts = { [hash] = version } (others with pend's number, each its own witnesses; not saved),
+--         cands = { [rev:hash] = version } (waiting to be confirmed, each its own witnesses; pend is
+--         the newest of them, shown; kept until the next login)
 --         liveSeen = a date I saw started (a live group listed for it),
 --         cancelSeen = when I first saw it cancelled (in my list) }
 -- version = { rev, hash, d, conf = true when confirmed, fl = I got it from the leader myself,
@@ -581,6 +592,24 @@ end
 -- What I'd show: the version a player sees (confirmed if there is one).
 function Schedule:Current(rec) return rec and rec.cur end
 
+-- The candidate shown (rec.pend): the newest; nil when none.
+local function Pending(rec)
+    local best
+    for _, x in pairs(rec.cands or {}) do
+        if not best or x.rev > best.rev or (x.rev == best.rev and Count(x.wit) > Count(best.wit)) then best = x end
+    end
+    return best
+end
+
+-- A new current version: candidates it passed are dropped.
+local function Settled(rec)
+    for k, x in pairs(rec.cands or {}) do
+        if x.rev <= rec.cur.rev then rec.cands[k] = nil end
+    end
+    if rec.cands and not next(rec.cands) then rec.cands = nil end
+    rec.pend = Pending(rec)
+end
+
 -- A version arrived (SCH, or one I made). Returns true when what I hold changed.
 local function Take(id, rev, hash, d, sender, fl, isSelf, raw)
     local w = World()
@@ -591,7 +620,7 @@ local function Take(id, rev, hash, d, sender, fl, isSelf, raw)
         rec = { id = id }
         w.recs[id] = rec
     end
-    local cur, pend = rec.cur, rec.pend
+    local cur = rec.cur
     if not isSelf then Heard(rec, rev, hash, fromLeader and WITNESSES or 1, sender) end
 
     if not cur then
@@ -608,64 +637,55 @@ local function Take(id, rev, hash, d, sender, fl, isSelf, raw)
         -- Same number, other content: only the leader's settles it. The leader and the co-leader
         -- both changed it at once: the higher hash wins everywhere, so every copy ends the same.
         if fromLeader and (not cur.conf or isSelf or hash > cur.hash) then
-            rec.cur, rec.pend, rec.alts = NewVersion(rev, hash, d, raw), nil, nil
+            rec.cur = NewVersion(rev, hash, d, raw)
             Witness(rec.cur, sender, fl, true)
+            Settled(rec)
             return true
         end
         -- A copy that missed it (offline then) hears the winner from players: two who got it from
         -- the leader confirm it, like a newer one (below).
-        if hash < cur.hash or (pend and pend.rev > rev) then return false end
+        if hash < cur.hash then return false end
     elseif rev < cur.rev then
         return false -- an older one
     elseif fromLeader or not cur.conf then
         -- Newer than mine.
         rec.cur = NewVersion(rev, hash, d, raw)
-        if pend and pend.rev <= rev then rec.pend, rec.alts = nil, nil end
         Witness(rec.cur, sender, fl, fromLeader)
+        Settled(rec)
         return true
     end
-    -- Mine is confirmed (or this one is the same number), this one isn't: kept aside (shown as
-    -- "may have changed") until two who got it from the leader confirm it.
-    -- (the same number as the one kept, other content: each keeps its own witnesses, in
-    -- rec.alts; the first confirmed wins. Kept by the last heard, one made up would wipe the
-    -- real one's witnesses each time; by the higher hash, one made up would shut it out.)
-    if not pend or rev > pend.rev then
-        rec.pend, rec.alts = NewVersion(rev, hash, d, raw), nil
-        pend = rec.pend
-    elseif rev == pend.rev and hash ~= pend.hash and not pend.conf then
-        rec.alts = rec.alts or {}
-        local alt = rec.alts[hash]
-        if not alt then
-            -- (only from a player who says they got it from the leader: no witness otherwise. One
-            -- slot each: a player's earlier one, witnessed by nobody else, makes room; full, the
-            -- least witnessed goes. A liar can't fill them all and shut the real one out.)
-            if not fl then return false end
-            local by = ns.NameKey(sender)
-            for h, x in pairs(rec.alts) do
-                if x.by == by and Count(x.wit) <= 1 then rec.alts[h] = nil end
+    -- Mine is confirmed (or this one is the same number), this one isn't: kept aside, a candidate
+    -- (shown as "may have changed"), until two who got it from the leader confirm it. Each
+    -- candidate has its own witnesses, whatever its number: the first confirmed wins. (One kept
+    -- alone, a made-up one heard first, or with a huge number, would shut the real one out.)
+    if rev > cur.rev + REV_AHEAD then return false end -- (a made-up number)
+    rec.cands = rec.cands or {}
+    local key = rev .. ":" .. hash
+    local c = rec.cands[key]
+    if not c then
+        -- One each: a player's earlier one, witnessed by nobody else, makes room. Full: not
+        -- taken (it takes CANDS players lying together to fill them).
+        local by = ns.NameKey(sender)
+        for k, x in pairs(rec.cands) do
+            if x.by == by and (Count(x.wit) == 0 or (Count(x.wit) == 1 and x.wit[by])) then
+                rec.cands[k] = nil
             end
-            if Count(rec.alts) >= 3 then
-                local least, lh
-                for h, x in pairs(rec.alts) do
-                    if not least or Count(x.wit) < Count(least.wit) then least, lh = x, h end
-                end
-                rec.alts[lh] = nil
-            end
-            alt = NewVersion(rev, hash, d, raw)
-            alt.by = by
-            rec.alts[hash] = alt
         end
-        Witness(alt, sender, fl, false)
-        if alt.conf then rec.cur, rec.pend, rec.alts = alt, nil, nil end
+        if Count(rec.cands) >= CANDS then return false end
+        c = NewVersion(rev, hash, d, raw)
+        c.by = by
+        rec.cands[key] = c
+    end
+    local was = Count(c.wit)
+    Witness(c, sender, fl, false)
+    if c.conf then
+        rec.cur = c
+        Settled(rec)
         return true
     end
-    if Same(pend, { rev = rev, hash = hash }) then
-        Witness(pend, sender, fl, false)
-        if pend.conf then
-            rec.cur, rec.pend, rec.alts = pend, nil, nil
-        end
-    end
-    return true
+    local before = rec.pend
+    rec.pend = Pending(rec)
+    return rec.pend ~= before or Count(c.wit) ~= was
 end
 
 -- Sending ----------------------------------------------------------------------------------------
@@ -756,6 +776,7 @@ end
 
 -- Expiry ---------------------------------------------------------------------------------------
 
+local pruned = false -- (the first Prune of the session: the login's)
 local function Prune()
     local w = World()
     if not w then return end
@@ -763,7 +784,8 @@ local function Prune()
     local list = {}
     for id, rec in pairs(w.recs) do
         local d = rec.cur and rec.cur.d
-        rec.alts = nil -- (heard again from the answers: not kept)
+        -- (candidates: kept until the next login, then heard again from the answers)
+        if not pruned then rec.cands, rec.pend = nil, nil end
         -- (a cancelled weekly group too: an old copy of it lives that long, and must meet the cancel)
         if not d or now > d.start + (d.rep and ROLL_STOP or 0) + KEEP_AFTER then
             w.recs[id] = nil
@@ -780,6 +802,7 @@ local function Prune()
             if not w.recs[id] then mine[id] = nil end
         end
     end
+    pruned = true
 end
 
 -- Leader API ---------------------------------------------------------------------------------------
@@ -854,6 +877,11 @@ local function MineToChange(id)
     end
     d.roster = roster
     -- (copied too: changed in place, it would change the version held, then not match its hash)
+    if type(base.nope) == "table" then
+        local nope = {}
+        for i, n in ipairs(base.nope) do nope[i] = n end
+        d.nope = nope
+    end
     if type(base.gone) == "table" then
         local gone = {}
         for i, g in ipairs(base.gone) do
@@ -1765,8 +1793,8 @@ end
 
 -- Was this player declined when they withdrew? (Signing up again, they stay declined.)
 local function WasDeclined(d, key)
-    for _, g in ipairs(d.gone or {}) do
-        if ns.NameKey(g.n) == key then return g.x == true end
+    for _, n in ipairs(d.nope or {}) do
+        if ns.NameKey(n) == key then return true end
     end
     return false
 end
@@ -1833,6 +1861,10 @@ local function OnSign(sender, p, isSelf)
                         c = type(p.c) == "string" and p.c or nil, l = Int(p.l, 1, 100), t = said,
                         late = late, out = out, a = at }
                     Ungone(d, key)
+                    for i = #(d.nope or {}), 1, -1 do
+                        if ns.NameKey(d.nope[i]) == key then table.remove(d.nope, i) end
+                    end
+                    if d.nope and #d.nope == 0 then d.nope = nil end
                     changed = true
                 else
                     -- (no room on the roster: the receipt says so, and they try again later)
@@ -1861,17 +1893,15 @@ local function OnSign(sender, p, isSelf)
         KeepCo(d)
         Ungone(d, key)
         d.gone = d.gone or {}
-        -- (w: when I took it; x: declined, so signing up again stays declined)
-        table.insert(d.gone, 1, { n = sender, a = Int(p.at, 1, 4e9) and math.min(p.at, now) or now, w = now,
-            x = entry.s == "declined" or nil })
-        -- (full: the oldest goes, a declined player's last, so signing up again stays declined)
-        while #d.gone > GONE_MAX do
-            local drop = #d.gone
-            for i = #d.gone, 1, -1 do
-                if not d.gone[i].x then drop = i break end
-            end
-            table.remove(d.gone, drop)
+        -- (w: when I took it)
+        table.insert(d.gone, 1, { n = sender, a = Int(p.at, 1, 4e9) and math.min(p.at, now) or now, w = now })
+        -- (declined: remembered, so signing up again stays declined)
+        if entry.s == "declined" and not WasDeclined(d, key) then
+            d.nope = d.nope or {}
+            table.insert(d.nope, 1, sender)
+            while #d.nope > MAX_ROSTER do table.remove(d.nope) end
         end
+        while #d.gone > GONE_MAX do table.remove(d.gone) end -- (the oldest taken goes)
         changed = true
     end
     if changed then

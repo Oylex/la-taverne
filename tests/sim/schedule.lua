@@ -1417,6 +1417,70 @@ S[#S + 1] = { name = "sched: a made-up version heard first doesn't shut out the 
         return (got.hash == hr and got.conf) and {} or { "the real version isn't confirmed (" .. tostring(got.d.note) .. ")" }
     end }
 
+S[#S + 1] = { name = "sched: a made-up huge number doesn't freeze a group",
+    about = "a player sends a version numbered far ahead; the leader's next change still reaches "
+        .. "everyone and is confirmed",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead = p[1]
+        local id = Post(lead, 20)
+        w:Run(30)
+        local d = DeepCopy(Cur(lead, id).d)
+        d.note = "made up"
+        SendMadeUp(p[9], id, 999999, d)
+        w:Run(10)
+        SendMadeUp(p[9], id, Cur(lead, id).rev + 50, d)
+        w:Run(10)
+        p[8]:Logout() -- (holds the made-up one; hears the real one from players at login)
+        w:Run(5)
+        -- (the leader waits 2 min at most, as if their copy were behind: then it goes ahead)
+        if not lead.ns.Schedule:Update(id, { note = "real" }) then
+            w:Run(130)
+            lead.ns.Schedule:Update(id, { note = "real" })
+        end
+        w:Run(60)
+        lead:Logout() -- (the leader away: only players can tell it)
+        w:Run(5)
+        p[8]:Login(2)
+        w:Run(120)
+        local fails = {}
+        for _, c in ipairs(w:Online()) do
+            local v = Cur(c, id)
+            if not (v and v.d.note == "real") then
+                fails[#fails + 1] = c.name .. ": " .. tostring(v and v.d.note)
+            end
+        end
+        return fails
+    end }
+
+S[#S + 1] = { name = "sched: declined is remembered through many withdrawals",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, m = p[1], p[6]
+        local id = Post(lead, 20)
+        w:Run(20)
+        m.ns.Schedule:SignUp(id, { "HEALER" }, "PRIEST", 60)
+        w:Run(20)
+        lead.ns.Schedule:Decide(id, m.name, "declined")
+        w:Run(20)
+        m.ns.Schedule:Withdraw(id)
+        w:Run(30)
+        -- (others withdraw after: more than the list of who withdrew holds)
+        local Sl = lead.ns.Schedule
+        for i = 1, 25 do
+            local d = Cur(lead, id).d
+            d.gone = d.gone or {}
+            table.insert(d.gone, 1, { n = "Other" .. i .. "-Realm", a = Now(w), w = Now(w) })
+            while #d.gone > 20 do table.remove(d.gone) end
+        end
+        Sl:Update(id, { note = "n" })
+        w:Run(30)
+        m.ns.Schedule:SignUp(id, { "HEALER" }, "PRIEST", 60)
+        w:Run(400)
+        local e = Entry(lead, id, m.name)
+        return (e and e.s == "declined") and {} or { "back as " .. tostring(e and e.s) }
+    end }
+
 S[#S + 1] = { name = "sched: a live group handed to a player not on the roster still counts",
     run = function(seed, opts)
         local w, p = Setup(seed, opts)
