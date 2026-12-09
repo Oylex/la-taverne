@@ -1835,7 +1835,7 @@ local function InitGroupRow(row, l, invite)
     row.button:SetScript("OnClick", nil)
     row.decline:Hide()
 
-    -- My group, or the one I'm in: just said, in the button's place (the green My group button
+    -- The group I'm in: just said, in the button's place (the green My group button
     -- at the top right of the list goes there).
     local function JustSay(text)
         row.button:Hide()
@@ -1850,7 +1850,9 @@ local function InitGroupRow(row, l, invite)
         end
     end
     if ns.Groups:IsMine(l) then
-        JustSay("|cff20ff20" .. L["Your group"] .. "|r")
+        -- (a shortcut to it, green like the My group button at the top)
+        row.button:SetText("|cff20ff20" .. L["Your group"] .. "|r")
+        row.button:SetScript("OnClick", function() UI:ShowPage("mygroup") end)
         return
     end
 
