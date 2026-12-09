@@ -4168,8 +4168,9 @@ local function BuildPlannedPanel()
     end)
     p.start = NewButton(p, L["Start now"], 120)
     p.start:SetPoint("RIGHT", p.edit, "LEFT", -6, 0)
+    p.start:SetMotionScriptsWhileDisabled(true)
     p.start:SetScript("OnEnter", function(self)
-        ShowTooltip(self, { L["Start now"], L["Lists the group now and invites the players going."] })
+        ShowTooltip(self, { L["Start now"], L["Lists the group now and invites the players going."], L["Up to 6 h before its time."] })
     end)
     p.start:SetScript("OnLeave", function() GameTooltip:Hide() end)
     p.start:SetScript("OnClick", function() UI:StartPlanned(UI.plannedId) end)
@@ -4302,7 +4303,7 @@ local function BuildPlannedPanel()
         local me = ns.IsMe(e.n)
         if me then text = "|cff20ff20" .. L["You"] .. "|r" .. (e.r and ("  " .. RoleText(e.r)) or "") end
         row.status:SetText(text)
-        -- (no buttons on my row, nor on the leader'''s: a co-leader doesn'''t decide for the leader)
+        -- (no buttons on my row, nor on the leader's: a co-leader doesn't decide for the leader)
         local leaderRow = d and ns.NameKey(e.n) == ns.NameKey(d.leader)
         for _, b in ipairs({ row.accept, row.backup, row.decline }) do b:SetShown(not me and not leaderRow) end
         if me or leaderRow then return end
@@ -4352,7 +4353,8 @@ local function BuildPlannedPanel()
         self.when:SetText(whenText)
         self.co:GenerateMenu()
         self.co:SetDefaultText(d.co and NameText(d.co) or L["Nobody"])
-        self.start:SetEnabled(not ns.Groups:ForPlan(rec.id))
+        -- (from 6 h before its date: earlier, it would mark a date days away started)
+        self.start:SetEnabled(not ns.Groups:ForPlan(rec.id) and GetServerTime() >= S:When(rec) - S.LIVE_EARLY)
         -- Weekly: call off the next date, or bring back the first one called off.
         local now = GetServerTime()
         local offDate
@@ -4462,6 +4464,10 @@ function UI:StartPlanned(id)
         ns.Print(L["This planned group has already started."])
         return false
     end
+    if GetServerTime() < S:When(rec) - S.LIVE_EARLY then
+        ns.Print(L["A planned group can be started up to 6 h before its time."])
+        return false
+    end
     local ok, why = G:CanPost()
     if not ok then
         ns.Print(why)
@@ -4509,7 +4515,7 @@ function Planned.PlannedLink(id)
 end
 
 -- My state for the start: asked to confirm a new time ("retime"), what the roster says I am:
--- a backup or a player not answered yet isn'''t treated as going.
+-- a backup or a player not answered yet isn't treated as going.
 function Planned.StartState(rec, state)
     if state ~= "retime" then return state end
     local st = ns.Schedule:RosterStatus(rec)

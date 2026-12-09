@@ -91,6 +91,7 @@ Schedule.KEEP_AFTER = KEEP_AFTER
 Schedule.NOTE_MAX = NOTE_MAX
 Schedule.START_WINDOW = START_WINDOW
 Schedule.OVERLAP = OVERLAP
+Schedule.LIVE_EARLY = LIVE_EARLY
 
 local floor = math.floor
 
@@ -646,7 +647,11 @@ local function Publish(id, d, mine)
         if r and r > top and r <= own + REV_AHEAD then top = r end
     end
     if rec and rec.pend then Consider(rec.pend.rev) end
-    for k in pairs(rec and rec.heard or {}) do Consider(tonumber(k:match("^(%d+):"))) end
+    for k, h in pairs(rec and rec.heard or {}) do
+        -- (heard lately only: the saved list may hold older ones)
+        local age = type(h) == "table" and tonumber(h.at) and GetServerTime() - h.at
+        if age and age >= 0 and age <= HEARD_FOR then Consider(tonumber(k:match("^(%d+):"))) end
+    end
     local rev = top + 1
     local hash = Hash(raw or clean)
     Take(id, rev, hash, clean, ns.FullName("player"), true, true, raw)
@@ -1356,7 +1361,10 @@ local function RemindIn(w, real)
             end
             local s = signups[id]
             local state = stage and StateOf(rec, s)
-            if state and state ~= "leader" and Schedule:IsOut(rec, date) then state = nil end
+            -- (out that date: the sign-up of this world'''s, or my place on its roster)
+            local out
+            if s then out = s.op == "join" and Has(s.out, date) else out = Has((MyEntry(rec) or {}).out, date) end
+            if state and state ~= "leader" and out then state = nil end
             local alt
             if stage and not state then
                 alt = AltIn(w, rec, chars)

@@ -82,6 +82,8 @@ if GetLocale() == "frFR" then
     L["Sign-up sent"] = "Inscription envoyée"
     L["Sign-up waiting: leader offline"] = "Inscription en attente : chef hors ligne"
     L["Group full: sign-up not taken yet"] = "Groupe complet : inscription pas encore prise"
+    L["Up to 6 h before its time."] = "Jusqu'à 6 h avant son heure."
+    L["A planned group can be started up to 6 h before its time."] = "Un groupe planifié peut être lancé jusqu'à 6 h avant son heure."
     L["This group was changed elsewhere and your copy is catching up: try again in a moment."] =
         "Ce groupe a été changé ailleurs et votre copie se met à jour : réessayez dans un instant."
     L["Withdraw"] = "Se retirer"
