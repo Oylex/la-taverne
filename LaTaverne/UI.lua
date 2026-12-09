@@ -4068,8 +4068,11 @@ local function BuildCreateForm(parent)
                 local id = f.editing
                 fields = fields or {}
                 fields.all = true
-                if not (start and ns.Schedule:Update(id, fields)) then
+                local saved, why = false, nil
+                if start then saved, why = ns.Schedule:Update(id, fields) end
+                if not saved then
                     Error(ns.demo and L["Demo mode: the buttons do nothing."]
+                        or why == "behind" and L["This group was changed elsewhere and your copy is catching up: try again in a moment."]
                         or L["The changes couldn't be saved: check the day and time."])
                     return
                 end
@@ -4222,7 +4225,11 @@ local function BuildPlannedPanel()
         local id = UI.plannedId
         if not t then return end
         local function Save()
-            if S:Update(id, { start = t, rep = rep or false }) then
+            local ok, why = S:Update(id, { start = t, rep = rep or false })
+            if why == "behind" then
+                ns.Print(L["This group was changed elsewhere and your copy is catching up: try again in a moment."])
+            end
+            if ok then
                 ns.Print(format(L["New time: %s."], rep and Planned.WhenText(t, rep) or ns.Clock.When(t)))
                 p.loaded = nil
                 p:Refresh()
@@ -4505,7 +4512,9 @@ function Planned.ShowStartPopup(id)
     local rec = S:Get(id)
     local d = rec and rec.cur and rec.cur.d
     if not d or d.cancelled or S:IsOver(rec) or G:ForPlan(id) then return end
-    if GetServerTime() >= S:When(rec) + S.START_WINDOW then return end
+    -- (the date starting now, kept: once the group is listed, the next date is next week's)
+    local date = S:When(rec)
+    if GetServerTime() >= date + S.START_WINDOW then return end
     local name = Planned.PlannedName(rec)
     local state = S:MyState(rec)
     if state == "leader" then
@@ -4536,12 +4545,12 @@ function Planned.ShowStartPopup(id)
             buttons = {
                 { text = L["OK"] },
                 { text = L["I'll be late"], onClick = function()
-                    if S:SetLate(id, true) then ns.Print(L["The leader sees that you'll be late."]) end
+                    if S:SetLate(id, true, date) then ns.Print(L["The leader sees that you'll be late."]) end
                 end },
                 { text = L["I can't come"], onClick = function()
                     -- (weekly: this date only, still in the group for the next ones)
                     if S:IsWeekly(rec) then
-                        if S:SetOut(id, S:When(rec), true) then ns.Print(L["The leader sees you can't come this time."]) end
+                        if S:SetOut(id, date, true) then ns.Print(L["The leader sees you can't come this time."]) end
                     else
                         S:Withdraw(id)
                     end

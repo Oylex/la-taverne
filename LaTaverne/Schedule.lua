@@ -82,6 +82,7 @@ local RESYNC_MIN = 60             -- after a chat lockdown: asked again at most 
 local CATCH_UP = 90               -- after login, changes are gathered this long, then shown at once (s)
 local LIVE_EARLY = 6 * 3600       -- a live group for a planned one counts for a date at most this far ahead
 local REV_AHEAD = 100             -- a new version numbered past others heard, at most this far past mine
+local BEHIND_WAIT = 120          -- my copy behind one heard (not confirmed): changes wait this long for it (s)
 
 Schedule.WEEK = WEEK
 Schedule.AHEAD_MAX = AHEAD_MAX
@@ -489,6 +490,11 @@ local function Heard(rec, rev, hash, weight, sender)
     rec.heard = rec.heard or {}
     local k = rev .. ":" .. hash
     local h = rec.heard[k]
+    -- (old entries dropped: it's saved, and would only grow)
+    for k2, h2 in pairs(rec.heard) do
+        if k2 ~= k and (type(h2) ~= "table" or not tonumber(h2.at) or GetServerTime() - h2.at > HEARD_FOR
+            or GetServerTime() < h2.at) then rec.heard[k2] = nil end
+    end
     local now = GetServerTime()
     if not h or now - h.at > HEARD_FOR or now < h.at or type(h.who) ~= "table" then h = { at = now, n = 0, who = {} } end
     local key = sender and ns.NameKey(sender) or "?"
@@ -664,6 +670,7 @@ local function Prune()
             w.recs[id] = nil
         else
             list[#list + 1] = rec
+            rec.heard = nil -- (answers heard only count for a few seconds: not kept)
         end
     end
     if #list > MAX_RECS then
@@ -716,11 +723,28 @@ end
 
 -- My group's data, to change and Publish: a copy, with the fields of a newer version it came
 -- with (Publish passes them on).
+-- nil, nil, "behind": a newer version was heard and isn't confirmed yet (changed on my other
+-- PC?). A change built on my older copy would undo it everywhere: for BEHIND_WAIT, it waits
+-- while the latest is asked for; then it goes ahead (a made-up newer version can't block me).
+local lastBehindAsk
 local function MineToChange(id)
     local w = World()
     local rec = w and w.recs[id]
     local v = rec and rec.cur
     if not v or v.d.cancelled or not Leads(v.d, ns.FullName("player")) then return nil end
+    if rec.pend and rec.pend.rev > v.rev then
+        local now = GetServerTime()
+        if not rec.behindSince or now < rec.behindSince then rec.behindSince = now end
+        if now - rec.behindSince < BEHIND_WAIT then
+            if not lastBehindAsk or GetTime() - lastBehindAsk > 20 then
+                lastBehindAsk = GetTime()
+                Schedule:Sync(true)
+            end
+            return nil, nil, "behind"
+        end
+    else
+        rec.behindSince = nil
+    end
     local base = v.raw and WithExtras(v.d, v.raw) or v.d
     local d = {}
     for k, x in pairs(base) do d[k] = x end
@@ -783,8 +807,8 @@ Schedule.SameWeek = SameWeek
 -- co = false: no co-leader. A new day, time or dungeon (activity type) raises timeRev: members
 -- confirm again.
 function Schedule:Update(id, fields)
-    local d = MineToChange(id)
-    if not d then return false end
+    local d, _, why = MineToChange(id)
+    if not d then return false, why end
     local oldStart, oldDungeon, oldRep = d.start, d.dungeon, Joined(d.rep)
     if fields.all then
         for _, k in ipairs(SETTINGS) do d[k] = fields[k] end
@@ -930,6 +954,18 @@ local function LeaderChores()
     end
 end
 
+-- May this player start the group (list it live)? Its leader, co-leader, or a player accepted in it.
+function Schedule:MayStart(rec, name)
+    local d = rec and rec.cur and rec.cur.d
+    if not d or not name then return false end
+    if Leads(d, name) then return true end
+    local k = ns.NameKey(name)
+    for _, e in ipairs(d.roster or {}) do
+        if ns.NameKey(e.n) == k and e.s == "accepted" then return true end
+    end
+    return false
+end
+
 -- A live group was listed for this planned group (Groups.lua, its plan field): that date has
 -- started, whoever started it. Not a date far ahead: a live group still listed once its date is
 -- over (a raid lasts) would otherwise mark next week's date started. leader: the live group's
@@ -938,14 +974,7 @@ end
 function Schedule:NoteLive(id, leader, created)
     local rec = self:Get(id)
     if not rec or not rec.cur or rec.cur.d.cancelled then return end
-    local d = rec.cur.d
-    if leader and not Leads(d, leader) then
-        local k, ok = ns.NameKey(leader), false
-        for _, e in ipairs(d.roster or {}) do
-            if ns.NameKey(e.n) == k and e.s == "accepted" then ok = true end
-        end
-        if not ok then return end
-    end
+    if leader and not self:MayStart(rec, leader) then return end
     local now = GetServerTime()
     -- (a live group listed for an earlier date, still up: not this date's)
     if created and created < self:LiveFrom(rec, now) then return end
@@ -995,13 +1024,13 @@ function Schedule:Withdraw(id)
 end
 
 -- "I'll be late" (or not any more) for the next date: the leader sees it on the roster. Goes
--- like a sign-up.
-function Schedule:SetLate(id, on)
+-- like a sign-up. date: the date (default: the next one).
+function Schedule:SetLate(id, on, date)
     local mine = MySignups()
     local s = mine and mine[id]
     local rec = self:Get(id)
     if not s or s.op ~= "join" or not rec or not rec.cur then return false end
-    s.late, s.acked = on and NextDate(rec) or nil, nil
+    s.late, s.acked = on and (date or NextDate(rec)) or nil, nil
     SendSign(id, s, true)
     Changed()
     return true
@@ -1363,10 +1392,10 @@ local function Snap(rec)
                 s.roster[k] = { n = e.n, s = e.s, roles = Joined(e.roles), late = e.late, out = Joined(e.out), t = e.t or 0 }
             end
         end
-    else
-        for _, e in ipairs(d.roster or {}) do
-            if ns.NameKey(e.n) == me then s.st, s.r = e.s, e.r end
-        end
+    end
+    -- My own place (a co-leader too: once no longer co-leader, a change of it is told)
+    for _, e in ipairs(d.roster or {}) do
+        if ns.NameKey(e.n) == me then s.st, s.r = e.s, e.r end
     end
     return s
 end
@@ -1416,8 +1445,8 @@ local function Diff(rec, old, new, out)
         for k, o in pairs(old.roster) do
             if not new.roster[k] and o.s ~= "declined" then Add("withdrew", { name = o.n, accepted = o.s == "accepted" }) end
         end
-    elseif not new.lead and not old.lead then
-        -- (no longer co-leader: their place didn't change, nothing to tell)
+    elseif not new.lead then
+        -- (no longer co-leader: compared with my place as co-leader, saved too)
         if new.st ~= old.st then
             if new.st == "accepted" then
                 Add("accepted", { role = new.r })
@@ -1518,8 +1547,16 @@ local function ParseHave(list)
     return have
 end
 
+-- (a sync comes on the guild and the alliance channels both: answered once)
+local syncHeard = {}
+local SYNC_SAME = 10 -- (s)
 local function OnSync(sender, p, isSelf)
     if isSelf or type(p) ~= "table" then return end
+    local who = ns.NameKey(sender)
+    if not who then return end
+    local t = GetTime()
+    if syncHeard[who] and t - syncHeard[who] >= 0 and t - syncHeard[who] < SYNC_SAME then return end
+    syncHeard[who] = t
     local w = World()
     if not w then return end
     local have = ParseHave(p.have)

@@ -756,7 +756,11 @@ end
 function Groups:ForPlan(id)
     local rec = ns.Schedule and ns.Schedule:Get(id)
     local from = rec and ns.Schedule:LiveFrom(rec)
-    local function Fits(l) return l.plan == id and (not from or (tonumber(l.created) or 0) >= from) end
+    -- (and listed by one of its players: anyone else's listing naming it hides nothing)
+    local function Fits(l)
+        return l.plan == id and (not from or (tonumber(l.created) or 0) >= from)
+            and (not rec or ns.Schedule:MayStart(rec, l.leader))
+    end
     local mine = self:GetMine()
     if mine and Fits(mine) then return mine end
     for _, l in ipairs(self:GetListings()) do

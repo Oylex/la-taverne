@@ -1075,26 +1075,56 @@ S[#S + 1] = { name = "sched: a new time and the answer in one catch-up",
         return fails
     end }
 
-S[#S + 1] = { name = "sched: a leader whose copy is behind still changes the group",
-    about = "the guild holds rev 5 (the leader's other PC); the leader's copy has rev 1, rev 5 heard "
-        .. "but not confirmed: the leader's change is numbered past it, and everyone takes it",
+-- The guild holds rev 5 of id (made on the leader's other PC: a title, "five"); the leader's
+-- copy has its rev 1, and rev 5 heard but not confirmed. online: who holds rev 5 (default all).
+local function Behind(w, lead, id, online)
+    local five = DeepCopy(Cur(lead, id).d)
+    five.title = "five"
+    local h = lead.ns.Schedule.Hash(five)
+    for _, c in ipairs(online or w:Online()) do
+        local rec = c.ns.Schedule:Get(id)
+        local v = { rev = 5, hash = h, d = DeepCopy(five), wit = {}, conf = true, fl = true }
+        if c == lead then rec.pend = v else rec.cur = v end
+    end
+end
+
+S[#S + 1] = { name = "sched: a leader whose copy is behind catches up before changing it",
+    about = "the guild holds rev 5 (the leader's other PC), the leader's copy rev 1 with rev 5 not "
+        .. "confirmed: the change waits, the leader's copy catches up, then the change keeps rev 5's",
     run = function(seed, opts)
         local w, p = Setup(seed, opts)
         local lead = p[1]
         local id = Post(lead, 20)
         w:Run(20)
-        local base = Cur(lead, id)
-        local five = DeepCopy(base.d)
-        five.note = "from the other PC"
-        local h = lead.ns.Schedule.Hash(five)
-        for _, c in ipairs(w:Online()) do
-            local rec = c.ns.Schedule:Get(id)
-            local v = { rev = 5, hash = h, d = DeepCopy(five), wit = {}, conf = true, fl = true }
-            if c == lead then rec.pend = v else rec.cur = v end
-        end
+        Behind(w, lead, id)
+        local fails = {}
+        local ok, why = lead.ns.Schedule:Update(id, { note = "changed again" })
+        if ok or why ~= "behind" then fails[#fails + 1] = "changed on the old copy: " .. tostring(why) end
+        w:Run(30)
+        if Cur(lead, id).rev ~= 5 then fails[#fails + 1] = "the leader's copy didn't catch up: rev " .. Cur(lead, id).rev end
         lead.ns.Schedule:Update(id, { note = "changed again" })
         w:Run(30)
-        return Expect({}, w, id, 6, true, function(v) return v.d.note ~= "changed again" and ("note: " .. tostring(v.d.note)) or nil end)
+        return Expect(fails, w, id, 6, true, function(v)
+            if v.d.note ~= "changed again" then return "note: " .. tostring(v.d.note) end
+            if v.d.title ~= "five" then return "rev 5's change undone" end
+        end)
+    end }
+
+S[#S + 1] = { name = "sched: a newer version nobody confirms blocks the leader 2 min at most",
+    about = "rev 5 heard (made up, or only one player has it): the leader's change waits 2 min, then "
+        .. "goes, numbered past it",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead = p[1]
+        local id = Post(lead, 20)
+        w:Run(20)
+        Behind(w, lead, id, { lead })
+        local fails = {}
+        if lead.ns.Schedule:Update(id, { note = "changed again" }) then fails[#fails + 1] = "not waiting" end
+        w:Run(130)
+        if not lead.ns.Schedule:Update(id, { note = "changed again" }) then fails[#fails + 1] = "still refused after 2 min" end
+        w:Run(30)
+        return Expect(fails, w, id, 6, true, function(v) return v.d.note ~= "changed again" and ("note: " .. tostring(v.d.note)) or nil end)
     end }
 
 S[#S + 1] = { name = "sched: only the group's own players start a date",
@@ -1156,6 +1186,45 @@ S[#S + 1] = { name = "sched: a one-off group moved after its live group was seen
             if c.ns.Schedule:IsOver(c.ns.Schedule:Get(id)) then fails[#fails + 1] = c.name .. ": over after moving it" end
         end
         return fails
+    end }
+
+S[#S + 1] = { name = "sched: a co-leader declined is told; removed as co-leader only, isn't",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, co = p[1], p[2]
+        w:Run(100)
+        local id = Post(lead, 20)
+        w:Run(20)
+        Join(w, lead, id, co)
+        lead.ns.Schedule:Update(id, { co = co.name })
+        w:Run(20)
+        local got = Listen(co)
+        lead.ns.Schedule:Update(id, { co = false })
+        w:Run(20)
+        local fails = {}
+        if #got.live ~= 0 then fails[#fails + 1] = "co-leader removed, told: " .. table.concat(got.live, ",") end
+        lead.ns.Schedule:Update(id, { co = co.name })
+        w:Run(20)
+        lead.ns.Schedule:Decide(id, co.name, "declined")
+        w:Run(20)
+        if table.concat(got.live, ",") ~= "co,declined" then fails[#fails + 1] = "told: " .. table.concat(got.live, ",") end
+        return fails
+    end }
+
+S[#S + 1] = { name = "sched: answers heard aren't kept",
+    about = "many versions heard: the saved list of answers keeps only the last few seconds'",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead = p[1]
+        local id = Post(lead, 20)
+        w:Run(20)
+        for i = 1, 30 do
+            lead.ns.Schedule:Update(id, { note = "note " .. i })
+            w:Run(20)
+        end
+        local n = 0
+        for _ in pairs(p[7].ns.Schedule:Get(id).heard or {}) do n = n + 1 end
+        return n <= 2 and {} or { n .. " answers kept" }
     end }
 
 S[#S + 1] = { name = "sched: answers counted once per player",
