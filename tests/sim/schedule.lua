@@ -16,7 +16,7 @@ local function Setup(seed, opts, loss)
     for i = 1, 5 do p[#p + 1] = w:AddPlayer("Alpha", "Alpha" .. i) end
     for i = 1, 5 do p[#p + 1] = w:AddPlayer("Beta", "Beta" .. i) end
     for _, c in ipairs(p) do c:Login(1) end
-    w:Run(30)
+    w:Run(100) -- (past the login catch-up: a leader takes sign-ups from then)
     return w, p
 end
 
@@ -171,7 +171,7 @@ S[#S + 1] = { name = "sched: sign-up while the leader is offline",
         local fails = {}
         if m.ns.Schedule:MySignup(id).acked then fails[#fails + 1] = "acknowledged while the leader was offline" end
         p[1]:Login(2)
-        w:Run(90)
+        w:Run(150)
         local s = m.ns.Schedule:MySignup(id)
         if not s or not s.acked then fails[#fails + 1] = "not acknowledged after the leader came back" end
         return Expect(fails, w, id, 2, true, function(v)
@@ -255,7 +255,7 @@ S[#S + 1] = { name = "sched: my place in the group, through a new time",
         w:Run(5)
         Want(m, "sending", "signed up, leader away")
         lead:Login(2)
-        w:Run(90)
+        w:Run(150)
         Want(m, "waiting", "the leader got it")
         lead.ns.Schedule:Decide(id, m.name, "accepted", "HEALER")
         w:Run(20)
@@ -1249,17 +1249,26 @@ S[#S + 1] = { name = "sched: a sign-up acknowledged but lost is sent again",
         m.ns.Schedule:SignUp(id, { "HEALER" }, "PRIEST", 60)
         w:Run(20)
         local fails = {}
-        if not m.ns.Schedule:MySignup(id).acked then fails[#fails + 1] = "not acknowledged" end
-        -- (the version that had them lost: the leader's next one doesn't)
-        local roster = Cur(lead, id).d.roster
-        for i = #roster, 1, -1 do
-            if roster[i].n == m.name then table.remove(roster, i) end
+        local s = m.ns.Schedule:MySignup(id)
+        if not s.acked then fails[#fails + 1] = "not acknowledged" end
+        -- (another version with that number, without them, won everywhere: the co-leader's)
+        local won = DeepCopy(Cur(lead, id).d)
+        for i = #won.roster, 1, -1 do
+            if won.roster[i].n == m.name then table.remove(won.roster, i) end
         end
-        lead.ns.Schedule:Update(id, { note = "other" })
-        w:Run(30)
-        if Entry(p[8], id, m.name) then fails[#fails + 1] = "(test) the sign-up wasn't lost" end
+        won.note = "the co-leader's"
+        local h = lead.ns.Schedule.Hash(won)
+        for _, c in ipairs(w:Online()) do
+            c.ns.Schedule:Get(id).cur = { rev = s.ackRev, hash = h, d = DeepCopy(won), wit = {}, conf = true, fl = true }
+        end
         w:Run(400)
         if not Entry(p[8], id, m.name) then fails[#fails + 1] = "not sent again" end
+        -- Withdrawn on the other PC (a later version without them): not sent again.
+        m.ns.Schedule:Get(id).cur.d.roster = {}
+        m.ns.Schedule:Get(id).cur.rev = m.ns.Schedule:Get(id).cur.rev + 5
+        local before = m.ns.Schedule:MySignup(id).n
+        w:Run(400)
+        if m.ns.Schedule:MySignup(id).n ~= before then fails[#fails + 1] = "sent again after a later version without them" end
         return fails
     end }
 
@@ -1274,6 +1283,25 @@ S[#S + 1] = { name = "sched: a live group handed to a player not on the roster s
         local S2 = p[7].ns.Schedule
         S2:NoteLive(id, other.name, Now(w), { x = { name = m.name } })
         return S2:Get(id).liveSeen and {} or { "not counted: its leader isn't on the roster, an accepted player is in it" }
+    end }
+
+S[#S + 1] = { name = "sched: not this week said on my other PC counts here",
+    about = "this PC's sign-up is acknowledged and older: the roster's out wins",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, m = p[1], p[6]
+        local id = Post(lead, 2, { rep = { 0, 2 * DAY } })
+        w:Run(20)
+        Join(w, lead, id, m)
+        local S2 = m.ns.Schedule
+        local date = S2:When(S2:Get(id))
+        -- (said on the other PC: the roster has it, this PC's sign-up doesn't)
+        Entry(m, id, m.name).out = { date }
+        local fails = {}
+        if not S2:IsOut(S2:Get(id), date) then fails[#fails + 1] = "this PC's old sign-up wins" end
+        S2:SetOut(id, date, false)
+        if S2:IsOut(S2:Get(id), date) then fails[#fails + 1] = "coming after all, not acknowledged yet: still out" end
+        return fails
     end }
 
 S[#S + 1] = { name = "sched: answers heard aren't kept",

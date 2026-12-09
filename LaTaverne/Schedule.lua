@@ -83,7 +83,6 @@ local CATCH_UP = 90               -- after login, changes are gathered this long
 local LIVE_EARLY = 6 * 3600       -- a live group for a planned one counts for a date at most this far ahead
 local REV_AHEAD = 100             -- a new version numbered past others heard, at most this far past mine
 local BEHIND_WAIT = 120          -- my copy behind one heard (not confirmed): changes wait this long for it (s)
-local LOST_AFTER = 120           -- acknowledged, still not on the roster this long after: sent again (s)
 
 Schedule.WEEK = WEEK
 Schedule.AHEAD_MAX = AHEAD_MAX
@@ -404,6 +403,23 @@ function Schedule:LiveFrom(rec, now)
     local d = rec and rec.cur and rec.cur.d
     if not d then return nil end
     return Upcoming(d, now or GetServerTime())[1] - LIVE_EARLY
+end
+
+-- The date starting (or to start) now, to start it: a weekly group's first date not over and
+-- not called off, even marked started (its live group may have fallen apart); a one-off group's
+-- start.
+function Schedule:StartingDate(rec, now)
+    local d = rec and rec.cur and rec.cur.d
+    if not d then return nil end
+    if not d.rep then return d.start end
+    local best
+    for _, o in ipairs(Upcoming(d, now or GetServerTime())) do
+        for _ = 1, 5 do
+            if Has(d.off, o) then o = o + WEEK else break end
+        end
+        if not best or o < best then best = o end
+    end
+    return best
 end
 
 function Schedule:IsWeekly(rec)
@@ -1038,7 +1054,7 @@ local function MyChangeable(id)
     for _, e in ipairs(d.roster or {}) do
         if ns.NameKey(e.n) == me and e.s ~= "declined" and not Leads(d, me) then
             mine[id] = { leader = d.leader, op = "join", roles = e.roles or (e.r and { e.r }) or { "DAMAGER" },
-                c = e.c, l = e.l, late = e.late, out = e.out, tr = e.t or 0, acked = true, ackedAt = GetServerTime() }
+                c = e.c, l = e.l, late = e.late, out = e.out, tr = e.t or 0, acked = true }
             return mine[id]
         end
     end
@@ -1108,19 +1124,23 @@ end
 
 -- Am I out ("not this week") for this date? What I said (even before the leader has it), or
 -- the roster says (said on my other PC).
+-- The "not this week" and "late" that count for me: my sign-up's while the leader hasn't
+-- acknowledged it, else the roster's (it has the last said, maybe on my other PC). nil: not in it.
+local function OutLate(rec, s)
+    if s and s.op == "leave" then return nil end
+    if s and not s.acked then return s end
+    return MyEntry(rec)
+end
+
 function Schedule:IsOut(rec, date)
-    local s = rec and self:MySignup(rec.id)
-    if s then return s.op == "join" and Has(s.out, date) end
-    local e = MyEntry(rec)
-    return e ~= nil and Has(e.out, date)
+    local x = rec and OutLate(rec, self:MySignup(rec.id))
+    return x ~= nil and Has(x.out, date)
 end
 
 -- Late for this date?
 function Schedule:IsLate(rec, date)
-    local s = rec and self:MySignup(rec.id)
-    if s then return s.op == "join" and s.late == date end
-    local e = MyEntry(rec)
-    return e ~= nil and e.late == date
+    local x = rec and OutLate(rec, self:MySignup(rec.id))
+    return x ~= nil and x.late == date
 end
 
 -- Who takes my sign-ups for this group: its leader, or the co-leader while the leader is away.
@@ -1361,9 +1381,8 @@ local function RemindIn(w, real)
             end
             local s = signups[id]
             local state = stage and StateOf(rec, s)
-            -- (out that date: the sign-up of this world'''s, or my place on its roster)
-            local out
-            if s then out = s.op == "join" and Has(s.out, date) else out = Has((MyEntry(rec) or {}).out, date) end
+            -- (out that date: the sign-up of this world's, or my place on its roster)
+            local out = Has((OutLate(rec, s) or {}).out, date)
             if state and state ~= "leader" and out then state = nil end
             local alt
             if stage and not state then
@@ -1648,6 +1667,9 @@ local function OnSign(sender, p, isSelf)
         return
     end
     if ns.NameKey(p.to) ~= ns.NameKey(d.leader) then return end
+    -- (during my login's catch-up, my copy may be older than others': not taken, no receipt; the
+    -- player's addon sends it again)
+    if not live then return end
     -- (to the leader: the co-leader takes it while the leader is away)
     if not ns.IsMe(p.to) and Online(d.leader) then return end
     local key = ns.NameKey(sender)
@@ -1696,7 +1718,8 @@ local function OnSign(sender, p, isSelf)
         changed = true
     end
     if changed then Publish(p.id, d) end
-    Broadcast("SCH_ACK", { id = p.id, to = sender, op = p.op, sn = n, full = full })
+    local v = World().recs[p.id].cur
+    Broadcast("SCH_ACK", { id = p.id, to = sender, op = p.op, sn = n, full = full, rev = v.rev, h = v.hash })
 end
 
 local function OnAck(sender, p, isSelf)
@@ -1713,7 +1736,9 @@ local function OnAck(sender, p, isSelf)
         -- online (taken once there's room).
         s.full = true
     else
-        s.acked, s.full, s.ackedAt = true, nil, GetServerTime()
+        s.acked, s.full = true, nil
+        -- (the version my sign-up went into: if another with its number wins, it's sent again)
+        s.ackRev, s.ackHash = tonumber(p.rev), type(p.h) == "string" and p.h or nil
     end
     Changed()
 end
@@ -1823,13 +1848,13 @@ function Schedule:OnLogin()
         local mine = MySignups()
         if not mine then return end
         for id, s in pairs(mine) do
-            -- Acknowledged, but not on the group's roster a while later: the version that had me
-            -- lost to another (the leader and the co-leader at once, or a leader's old copy at
-            -- login). Sent again.
+            -- Acknowledged in a version that lost to another with its number (the leader and the
+            -- co-leader at once), and not in the winner: sent again. (A later version without me:
+            -- I withdrew, maybe on my other PC: nothing.)
             local rec = Schedule:Get(id)
-            local d = rec and rec.cur and rec.cur.d
-            if s.acked and s.op == "join" and d and not d.cancelled and not MyEntry(rec)
-                and GetServerTime() - (s.ackedAt or 0) > LOST_AFTER then
+            local v = rec and rec.cur
+            if s.acked and s.op == "join" and s.ackRev and v and not v.d.cancelled and v.rev == s.ackRev
+                and v.hash ~= s.ackHash and not MyEntry(rec) then
                 s.acked = nil
             end
             if not s.acked then
