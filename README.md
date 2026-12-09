@@ -109,6 +109,7 @@ For moving a character, often an alt, from one guild of the alliance to another.
 - **Sharing is on**, from the first notice in chat. It never shares from inside a dungeon, raid or battleground. To turn it off: **Options > Map**.
 - Your party and raid show with a gold ring, bigger than the game's own dots. **Flash my group (5 s)** makes them beat so you find them at a glance: the round button in the map's bottom left corner while you're in a group (on OpenMap's map too), or the lynx tab's menu on the game's map.
 - To show or hide your guild's and the allies' dots: the lynx tab on the world map, the minimap button's right-click menu, or **Options > Map**.
+- Zoomed out to Azeroth, the dots of both continents show together, each on its own continent.
 - **Zone call:** ask for help where you are: a hard quest or an elite, under attack (PvP), a campfire with buffs, or a quest partner. Open it from the round button in the map's corner, the minimap button's menu or a key binding. Players in that zone get a chat line; your guild and the allied guilds see an icon on your dot, and a click on it whispers you. A call lasts 3 or 10 minutes, and ends when you leave the zone. To skip the chat lines: **Options > Alerts**.
 
 ### Auto-invite
@@ -139,6 +140,7 @@ Window size, the chat window for La Taverne's lines, the minimap button and its 
 ### Works with
 
 - **OpenMap:** the dots also show on OpenMap's map, at any zoom, and their tooltips look like OpenMap's. Its menu gets La Taverne's two map switches, and its own "Guild members on the map" switch hides La Taverne's guild and allied dots too. A player who already shares through OpenMap doesn't get a second dot.
+- **MapWise:** when you zoom out from a zone on MapWise's map, the dots of the rest of the continent and of the other continent show at once, without clicking a continent first.
 - **Chattynator:** allied guild chat shows in Chattynator's windows like your own guild's. To choose the tab for La Taverne's own messages, use the tab's settings in Chattynator (Add-ons).
 - **GuildUnion:** **Import > From GuildUnion** copies its guilds and tags, and both addons' lines fit side by side in the Guild Info. While both are installed, keep only one of them sharing guild chat (in La Taverne: **Options**), or allied lines show twice.
 - **Controller (gamepad) interface:** La Taverne is used with the controller: the d-pad moves between the window's elements, A chooses, Y goes back or closes, LB / RB change section. B and X stay the game's, and in combat the controller goes back to the game. Menus and confirmation windows work without "action blocked" errors. To open La Taverne with a button: game Options, Keybindings, AddOns.
@@ -264,6 +266,7 @@ Pour passer un personnage, souvent un alt, d'une guilde de l'alliance à une aut
 - **Le partage est actif**, à partir du premier avis dans le chat. Il ne partage jamais depuis un donjon, un raid ou un champ de bataille. Pour le désactiver : **Options > Carte**.
 - Votre groupe et votre raid ont un anneau doré, plus gros que les points du jeu. **Faire clignoter mon groupe (5 s)** les fait battre pour les repérer d'un coup d'œil : le bouton rond en bas à gauche de la carte quand vous êtes en groupe (sur la carte d'OpenMap aussi), ou le menu de l'onglet lynx sur la carte du jeu.
 - Pour afficher ou cacher les points de votre guilde et des alliés : l'onglet lynx sur la carte du monde, le menu du clic droit sur le bouton de la minicarte, ou **Options > Carte**.
+- En vue d'Azeroth, les points des deux continents s'affichent ensemble, chacun sur son continent.
 - **Appel de zone :** demandez de l'aide là où vous êtes : une quête difficile ou un élite, une attaque (JcJ), un feu de camp avec des buffs, ou un partenaire de quête. Ouvrez-le avec le bouton rond dans le coin de la carte, le menu du bouton de la minicarte ou un raccourci. Les joueurs de cette zone ont une ligne dans le chat ; votre guilde et les guildes alliées voient une icône sur votre point, et un clic dessus vous chuchote. Un appel dure 3 ou 10 minutes, et se termine quand vous quittez la zone. Pour ne pas avoir les lignes dans le chat : **Options > Alertes**.
 
 ### Invitation automatique
@@ -294,6 +297,7 @@ Taille de la fenêtre, fenêtre de chat pour les lignes de La Taverne, bouton de
 ### Compatible avec
 
 - **OpenMap :** les points s'affichent aussi sur la carte d'OpenMap, à tous les niveaux de zoom, et leurs infobulles ressemblent à celles d'OpenMap. Son menu reçoit les deux options de carte de La Taverne, et sa propre option « Membres de guilde sur la carte » cache aussi les points de guilde et d'alliés de La Taverne. Un joueur qui partage déjà sa position par OpenMap n'a pas de deuxième point.
+- **MapWise :** quand vous dézoomez depuis une zone sur la carte de MapWise, les points du reste du continent et de l'autre continent s'affichent tout de suite, sans devoir cliquer sur un continent.
 - **Chattynator :** le chat des guildes alliées s'affiche dans les fenêtres de Chattynator comme celui de votre guilde. Pour choisir l'onglet des messages de La Taverne, passez par les paramètres de l'onglet dans Chattynator (Add-ons).
 - **GuildUnion :** **Importer > Depuis GuildUnion** reprend ses guildes et ses tags, et les lignes des deux addons tiennent ensemble dans les infos de guilde. Tant que les deux sont installés, ne laissez qu'un seul des deux partager le chat de guilde (dans La Taverne : **Options**), sinon les lignes alliées s'affichent deux fois.
 - **Interface manette :** La Taverne s'utilise à la manette : la croix passe d'un élément à l'autre de la fenêtre, A choisit, Y revient en arrière ou ferme, LB / RB changent de section. B et X restent au jeu, et en combat la manette revient au jeu. Les menus et les fenêtres de confirmation fonctionnent sans erreurs « action bloquée ». Pour ouvrir La Taverne avec un bouton : Options du jeu, Raccourcis, AddOns.

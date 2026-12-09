@@ -79,5 +79,5 @@ read_globals = {
     "RAID_CLASS_COLORS", "SOUNDKIT", "UNKNOWNOBJECT",
 
     -- Libraries and the addons we work with
-    "LibStub", "BugGrabber", "OpenMapAPI", "OpenMapDB",
+    "LibStub", "BugGrabber", "OpenMapAPI", "OpenMapDB", "MapWiseAPI",
 }

@@ -168,6 +168,10 @@ passed: see "Done").
       guild: do the lines match (in English and French clients)?
 
 ## Done
+- 2026-12-05: map across continents, with MapWise: me in the Eastern Kingdoms, an ally on
+  Kalimdor. On Azeroth, both continents' dots show, each on its continent. MapWise, zoomed out
+  from the zone the map opens on: the dots of the whole continent and of the other one show at
+  once, and still after closing and opening the map.
 - 2026-11-28: map, in a group: the gold ring round each member's dot shows on OpenMap's map, at
   its fixed size (22, a 16 dot inside).
 - 2026-11-28: Recruiting tab, alone: the guild list shows every guild of the alliance with its
