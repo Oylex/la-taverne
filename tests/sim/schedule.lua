@@ -1325,6 +1325,36 @@ S[#S + 1] = { name = "sched: changed on my other PC, this PC follows the roster"
         return fails
     end }
 
+S[#S + 1] = { name = "sched: an older change arriving late doesn't undo a newer one",
+    about = "a change made on one PC, sent after a later one from the other PC: not taken; an old "
+        .. "withdrawal neither",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, a = p[1], p[7]
+        local id = Post(lead, 20, { rep = { 0, 2 * DAY } })
+        w:Run(20)
+        Join(w, lead, id, a)
+        local S = a.ns.Schedule
+        local date = S:When(S:Get(id))
+        local fails = {}
+        -- (the other PC's change, earlier, kept and sent late)
+        local old = DeepCopy(S:MySignup(id))
+        S:SetOut(id, date, true)
+        w:Run(20)
+        old.at, old.out, old.acked = Now(w) - 30, nil, nil
+        local mine = S:MySignup(id)
+        for k in pairs(mine) do mine[k] = nil end
+        for k, x in pairs(old) do mine[k] = x end
+        w:Run(400)
+        local e = Entry(lead, id, a.name)
+        if not (e and e.out and e.out[1] == date) then fails[#fails + 1] = "the older change undid not this week" end
+        -- An old withdrawal, the same.
+        mine.op, mine.at, mine.acked = "leave", Now(w) - 600, nil
+        w:Run(400)
+        if not Entry(lead, id, a.name) then fails[#fails + 1] = "an old withdrawal took them off" end
+        return fails
+    end }
+
 S[#S + 1] = { name = "sched: a live group handed to a player not on the roster still counts",
     run = function(seed, opts)
         local w, p = Setup(seed, opts)

@@ -38,7 +38,7 @@ local ADDON, ns = ...
 --             too deep is dropped.
 --   SCH_SIGN  a sign-up or a withdrawal, addressed to the leader: { id, to, op, roles, c, l, late,
 --             out, sn, tr, at }. at: when I made the change (the roster keeps it as the entry's "a";
---             a withdrawal'''s goes to the group'''s "gone" list). tr: the timeRev of the time I said yes to (Sign up, I'm coming):
+--             a withdrawal's goes to the group's "gone" list). tr: the timeRev of the time I said yes to (Sign up, I'm coming):
 --             "late" and "not this week" send it unchanged, so they don't confirm a new time. Kept and sent again (when the leader is heard) until acknowledged. The
 --             co-leader takes it when the leader is offline.
 --   SCH_ACK   the receipt: { id, to, op, sn, full }. sn: the sign-up's serial (SCH_SIGN's sn, a number
@@ -46,7 +46,7 @@ local ADDON, ns = ...
 --             doesn't pass for the latest one (from older versions: no sn, op alone; not n: Comm's alliance messages use it).
 --             full: the roster is full, the sign-up wasn't taken (it's sent again later; older
 --             versions read it as a plain receipt).
---             at: this leader'''s addon keeps "at" on the roster. Then my addon, on any PC, checks a
+--             at: this leader's addon keeps "at" on the roster. Then my addon, on any PC, checks a
 --             while later: the roster behind my change, it was lost (sent again); ahead of it, or
 --             withdrawn since, it was changed on my other PC (the roster says).
 -- Everything goes to the guild and, when there is one, to the Guild Alliance (allied guilds count
@@ -794,6 +794,12 @@ local function MineToChange(id)
         roster[i] = copy
     end
     d.roster = roster
+    -- (copied too: changed in place, it would change the version held, then not match its hash)
+    if type(base.gone) == "table" then
+        local gone = {}
+        for i, g in ipairs(base.gone) do gone[i] = type(g) == "table" and { n = g.n, a = g.a } or g end
+        d.gone = gone
+    end
     return d, rec
 end
 
@@ -1033,7 +1039,7 @@ end
 -- Member API -------------------------------------------------------------------------------------
 
 -- signup = { leader, op = "join" | "leave", roles, c, l, late (a date), out (dates), sent, acked,
---   at (when I made it), stamped (its leader'''s addon keeps "at" on the roster) }
+--   at (when I made it), stamped (its leader's addon keeps "at" on the roster) }
 -- fresh: a change of mine (its serial goes up), not the same sent again.
 local function SendSign(id, s, fresh)
     s.sent = GetServerTime()
@@ -1686,6 +1692,14 @@ local function OnSync(sender, p, isSelf)
     end
 end
 
+-- When this player withdrew (the list of those who withdrew lately), or 0.
+local function GoneAt(d, key)
+    for _, g in ipairs(d.gone or {}) do
+        if ns.NameKey(g.n) == key then return g.a or 0 end
+    end
+    return 0
+end
+
 -- A player off the list of those who withdrew (signed up again, or withdrawing again).
 local function Ungone(d, key)
     for i = #(d.gone or {}), 1, -1 do
@@ -1732,6 +1746,14 @@ local function OnSign(sender, p, isSelf)
         -- (when they made it; not past now: a made-up time can't win over every later change)
         local at = Int(p.at, 1, 4e9)
         if at and at > now then at = now end
+        -- (older than what the roster has from them, or than their withdrawal: a change made
+        -- before a later one on their other PC, arriving late. Not taken: the receipt, and my
+        -- version so their copy shows the later one.)
+        if at and (at < ((entry and entry.a) or GoneAt(d, key))) then
+            SendVersion(World().recs[p.id])
+            Broadcast("SCH_ACK", { id = p.id, to = sender, op = p.op, sn = n, at = true })
+            return
+        end
         if roles then
             if not entry then
                 if #d.roster < MAX_ROSTER then
@@ -1758,6 +1780,9 @@ local function OnSign(sender, p, isSelf)
                 if at and (entry.a or 0) < at then entry.a, changed = at, true end
             end
         end
+    elseif p.op == "leave" and entry and Int(p.at, 1, 4e9) and math.min(p.at, now) < (entry.a or 0) then
+        -- (a withdrawal older than their last sign-up change, made on their other PC: not taken)
+        SendVersion(World().recs[p.id])
     elseif p.op == "leave" and entry then
         table.remove(d.roster, index)
         KeepCo(d)
@@ -1788,7 +1813,7 @@ local function OnAck(sender, p, isSelf)
         mine[p.id] = nil
     elseif s.op == "leave" then
         -- (kept until a version without me comes: if this one loses to another, sent again)
-        s.acked, s.stamped = true, true
+        s.acked, s.stamped = true, p.at and true or nil
         if not MyEntry(Schedule:Get(p.id)) then mine[p.id] = nil end
     elseif p.full then
         -- The roster is full: not taken. Not acknowledged, so it's sent again while the leader is
@@ -1796,7 +1821,8 @@ local function OnAck(sender, p, isSelf)
         s.full = true
     else
         s.acked, s.full = true, nil
-        if p.at then s.stamped = true end
+        -- (a leader's addon from before "at": the roster doesn't keep my change's time)
+        s.stamped = p.at and true or nil
     end
     Changed()
 end
@@ -1933,8 +1959,12 @@ function Schedule:CheckLost(id, s)
     local e = MyEntry(rec)
     if s.op == "leave" then
         if e and (e.a or 0) < s.at then s.acked = nil else mine[id] = nil end
+        Changed()
     elseif e then
-        if e.s ~= "declined" and (e.a or 0) < s.at then s.acked = nil end
+        if e.s ~= "declined" and (e.a or 0) < s.at then
+            s.acked = nil
+            Changed()
+        end
     else
         local me = MyKey()
         for _, g in ipairs(v.d.gone or {}) do
@@ -1945,6 +1975,7 @@ function Schedule:CheckLost(id, s)
             end
         end
         s.acked = nil
+        Changed()
     end
 end
 
