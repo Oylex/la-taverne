@@ -4354,7 +4354,8 @@ local function BuildPlannedPanel()
         self.co:GenerateMenu()
         self.co:SetDefaultText(d.co and NameText(d.co) or L["Nobody"])
         -- (from 6 h before its date: earlier, it would mark a date days away started)
-        self.start:SetEnabled(not ns.Groups:ForPlan(rec.id) and GetServerTime() >= S:StartingDate(rec) - S.LIVE_EARLY)
+        local from = S:StartingDate(rec)
+        self.start:SetEnabled(from ~= nil and not ns.Groups:ForPlan(rec.id) and GetServerTime() >= from - S.LIVE_EARLY)
         -- Weekly: call off the next date, or bring back the first one called off.
         local now = GetServerTime()
         local offDate
@@ -4466,6 +4467,10 @@ function UI:StartPlanned(id)
     end
     -- (the date starting now, even marked started: its live group may have fallen apart)
     local date = S:StartingDate(rec)
+    if not date then
+        ns.Print(L["This planned group is over."])
+        return false
+    end
     if GetServerTime() < date - S.LIVE_EARLY then
         ns.Print(L["A planned group can be started up to 6 h before its time."])
         return false

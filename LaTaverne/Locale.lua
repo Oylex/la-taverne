@@ -127,6 +127,7 @@ if GetLocale() == "frFR" then
     L["One of the accepted players. They can start the group, change it, and answer sign-ups while you're away."] = "Un des joueurs acceptés. Il peut lancer le groupe, le modifier et répondre aux inscriptions en votre absence."
     L["Late"] = "En retard"
     L["This planned group has already started."] = "Ce groupe planifié a déjà commencé."
+    L["This planned group is over."] = "Ce groupe planifié est terminé."
     L["Your planned group starts now: %s."] = "Votre groupe planifié commence maintenant : %s."
     L["Only a party leader can start it: leave your party or ask for the lead, then click Start now on its page."] = "Seul un chef de groupe peut le lancer : quittez votre groupe ou demandez à être chef, puis cliquez sur Lancer maintenant dans sa page."
     L["Open its page"] = "Ouvrir sa page"

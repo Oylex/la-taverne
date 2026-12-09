@@ -37,7 +37,8 @@ local ADDON, ns = ...
 --             and sent on as it came (raw), and a change made here keeps them; data too big or
 --             too deep is dropped.
 --   SCH_SIGN  a sign-up or a withdrawal, addressed to the leader: { id, to, op, roles, c, l, late,
---             out, sn, tr }. tr: the timeRev of the time I said yes to (Sign up, I'm coming):
+--             out, sn, tr, at }. at: when I made the change (the roster keeps it as the entry's "a";
+--             a withdrawal'''s goes to the group'''s "gone" list). tr: the timeRev of the time I said yes to (Sign up, I'm coming):
 --             "late" and "not this week" send it unchanged, so they don't confirm a new time. Kept and sent again (when the leader is heard) until acknowledged. The
 --             co-leader takes it when the leader is offline.
 --   SCH_ACK   the receipt: { id, to, op, sn, full }. sn: the sign-up's serial (SCH_SIGN's sn, a number
@@ -45,6 +46,9 @@ local ADDON, ns = ...
 --             doesn't pass for the latest one (from older versions: no sn, op alone; not n: Comm's alliance messages use it).
 --             full: the roster is full, the sign-up wasn't taken (it's sent again later; older
 --             versions read it as a plain receipt).
+--             at: this leader'''s addon keeps "at" on the roster. Then my addon, on any PC, checks a
+--             while later: the roster behind my change, it was lost (sent again); ahead of it, or
+--             withdrawn since, it was changed on my other PC (the roster says).
 -- Everything goes to the guild and, when there is one, to the Guild Alliance (allied guilds count
 -- as the guild for groups). Test mode: Comm sends "guild" messages to the test channel instead.
 --
@@ -83,6 +87,8 @@ local CATCH_UP = 90               -- after login, changes are gathered this long
 local LIVE_EARLY = 6 * 3600       -- a live group for a planned one counts for a date at most this far ahead
 local REV_AHEAD = 100             -- a new version numbered past others heard, at most this far past mine
 local BEHIND_WAIT = 120          -- my copy behind one heard (not confirmed): changes wait this long for it (s)
+local LOST_AFTER = 120           -- my sign-up acknowledged this long ago, the roster still behind it: sent again (s)
+local GONE_MAX = 20              -- players who withdrew, kept on the group (when), so their other PC knows
 
 Schedule.WEEK = WEEK
 Schedule.AHEAD_MAX = AHEAD_MAX
@@ -297,19 +303,30 @@ local function CleanData(d)
                 roster[n] = { n = name, s = e.s, r = ROLE_SET[e.r] and e.r or nil, roles = CleanRoles(e.roles),
                     c = type(e.c) == "string" and #e.c <= 16 and e.c or nil, l = Int(e.l, 1, 100),
                     t = Int(e.t, 0, 1000), late = Int(e.late, 1, 4e9),
-                    out = CleanInts(e.out, 1, 4e9, MAX_DATES) }
+                    out = CleanInts(e.out, 1, 4e9, MAX_DATES), a = Int(e.a, 1, 4e9) }
             end
         end
     end
     out.roster = roster
+    -- Who withdrew lately, and when (their sign-up's time): their other PC, with an older
+    -- sign-up, then knows it was withdrawn, not lost.
+    if type(d.gone) == "table" and not out.cancelled then
+        local gone = {}
+        for _, g in ipairs(d.gone) do
+            local name = type(g) == "table" and Name(g.n)
+            local a = name and Int(g.a, 1, 4e9)
+            if a and #gone < GONE_MAX then gone[#gone + 1] = { n = name, a = a } end
+        end
+        out.gone = #gone > 0 and gone or nil
+    end
     return out
 end
 
 -- The fields CleanData knows. Any other is a newer version's: kept as it came, and passed on.
 local KNOWN = { leader = true, start = true, rep = true, off = true, co = true, dungeon = true, title = true,
     zone = true, note = true, size = true, comp = true, timeRev = true, started = true, newbies = true,
-    discord = true, dc = true, roster = true, cancelled = true }
-local KNOWN_ENTRY = { n = true, s = true, r = true, roles = true, c = true, l = true, t = true, late = true, out = true }
+    discord = true, dc = true, roster = true, cancelled = true, gone = true }
+local KNOWN_ENTRY = { n = true, s = true, r = true, roles = true, c = true, l = true, t = true, late = true, out = true, a = true }
 
 -- clean (CleanData's) with the fields it doesn't know taken back from src (the group's and each
 -- roster entry's, matched by name), so a change made here doesn't drop a newer version's fields.
@@ -407,11 +424,12 @@ end
 
 -- The date starting (or to start) now, to start it: a weekly group's first date not over and
 -- not called off, even marked started (its live group may have fallen apart); a one-off group's
--- start.
+-- start. nil: none (a one-off group over).
 function Schedule:StartingDate(rec, now)
     local d = rec and rec.cur and rec.cur.d
     if not d then return nil end
-    if not d.rep then return d.start end
+    -- (a one-off group past its start window is over: nothing to start)
+    if not d.rep then return (now or GetServerTime()) < d.start + START_WINDOW and d.start or nil end
     local best
     for _, o in ipairs(Upcoming(d, now or GetServerTime())) do
         for _ = 1, 5 do
@@ -1014,14 +1032,29 @@ end
 
 -- Member API -------------------------------------------------------------------------------------
 
--- signup = { leader, op = "join" | "leave", roles, c, l, late (a date), out (dates), sent, acked }
+-- signup = { leader, op = "join" | "leave", roles, c, l, late (a date), out (dates), sent, acked,
+--   at (when I made it), stamped (its leader'''s addon keeps "at" on the roster) }
 -- fresh: a change of mine (its serial goes up), not the same sent again.
 local function SendSign(id, s, fresh)
     s.sent = GetServerTime()
     if fresh or not s.n then s.n = (s.n or 0) + 1 end
+    -- (when I made this change: the roster keeps it, so my addon, on any PC, knows if the roster
+    -- is behind it or ahead of it)
+    if fresh or not s.at then s.at = s.sent end
     Broadcast("SCH_SIGN", { id = id, to = s.leader, op = s.op, roles = s.roles, c = s.c, l = s.l, late = s.late,
-        out = s.out, sn = s.n, tr = s.tr })
+        out = s.out, sn = s.n, tr = s.tr, at = s.at })
 end
+
+-- My entry on the group's roster, or nil.
+local function MyEntry(rec)
+    local me = MyKey()
+    for _, e in ipairs(rec and rec.cur and rec.cur.d.roster or {}) do
+        if ns.NameKey(e.n) == me then return e end
+    end
+    return nil
+end
+
+local MyChangeable -- (below)
 
 function Schedule:SignUp(id, roles, class, level)
     local w = World()
@@ -1030,7 +1063,7 @@ function Schedule:SignUp(id, roles, class, level)
     roles = CleanRoles(roles)
     if not v or v.d.cancelled or not roles then return false end
     local mine = MySignups()
-    local was = mine[id]
+    local was = MyChangeable(id) or mine[id]
     local keep = was and was.op == "join"
     mine[id] = { leader = v.d.leader, op = "join", roles = roles, c = class, l = level,
         late = keep and was.late or nil, out = keep and was.out or nil, n = was and was.n,
@@ -1042,23 +1075,31 @@ end
 
 -- My sign-up for this group to change: the one saved here, or, signed up on my other PC (it
 -- lives in that PC's saved data), one made from my place on the roster.
-local function MyChangeable(id)
+-- An acknowledged sign-up, its roster entry as new or newer (changed on my other PC): what
+-- the roster says, so a change made here doesn't undo it.
+local function FromRoster(s, e)
+    s.roles = e.roles or (e.r and { e.r }) or s.roles or { "DAMAGER" }
+    s.c, s.l, s.late, s.out, s.tr = e.c or s.c, e.l or s.l, e.late, e.out, e.t or s.tr or 0
+    s.at, s.stamped = e.a or s.at, s.stamped or e.a ~= nil
+end
+
+function MyChangeable(id)
     local mine = MySignups()
     if not mine then return nil end
-    if mine[id] then return mine[id] end
     local w = World()
     local rec = w and w.recs[id]
     local d = rec and rec.cur and rec.cur.d
-    if not d or d.cancelled then return nil end
-    local me = MyKey()
-    for _, e in ipairs(d.roster or {}) do
-        if ns.NameKey(e.n) == me and e.s ~= "declined" and not Leads(d, me) then
-            mine[id] = { leader = d.leader, op = "join", roles = e.roles or (e.r and { e.r }) or { "DAMAGER" },
-                c = e.c, l = e.l, late = e.late, out = e.out, tr = e.t or 0, acked = true }
-            return mine[id]
-        end
+    local s = mine[id]
+    local e = d and not d.cancelled and MyEntry(rec)
+    if e and (e.s == "declined" or Leads(d, MyKey())) then e = nil end
+    if s then
+        if e and s.acked and s.op == "join" and (e.a or 0) >= (s.at or 0) then FromRoster(s, e) end
+        return s
     end
-    return nil
+    if not e then return nil end
+    mine[id] = { leader = d.leader, op = "join", acked = true }
+    FromRoster(mine[id], e)
+    return mine[id]
 end
 
 function Schedule:Withdraw(id)
@@ -1106,15 +1147,6 @@ function Schedule:MySignup(id)
     return mine and mine[id]
 end
 
--- My entry on the group's roster, or nil.
-local function MyEntry(rec)
-    local me = MyKey()
-    for _, e in ipairs(rec and rec.cur and rec.cur.d.roster or {}) do
-        if ns.NameKey(e.n) == me then return e end
-    end
-    return nil
-end
-
 -- My status on the roster ("accepted", "backup", "waiting", "declined"), whatever a new time
 -- asks: "retime" is the same for all of them.
 function Schedule:RosterStatus(rec)
@@ -1122,8 +1154,6 @@ function Schedule:RosterStatus(rec)
     return e and e.s
 end
 
--- Am I out ("not this week") for this date? What I said (even before the leader has it), or
--- the roster says (said on my other PC).
 -- The "not this week" and "late" that count for me: my sign-up's while the leader hasn't
 -- acknowledged it, else the roster's (it has the last said, maybe on my other PC). nil: not in it.
 local function OutLate(rec, s)
@@ -1211,7 +1241,10 @@ end
 local function StateOf(rec, s)
     local d = rec.cur.d
     if Leads(d, ns.FullName("player")) then return "leader" end
-    if s and s.op == "leave" then return "leaving" end
+    if s and s.op == "leave" then
+        -- (withdrawal acknowledged, no longer on the roster: done)
+        if s.acked and not MyEntry(rec) then s = nil else return "leaving" end
+    end
     local key = MyKey()
     for _, e in ipairs(d.roster or {}) do
         if ns.NameKey(e.n) == key then
@@ -1653,6 +1686,14 @@ local function OnSync(sender, p, isSelf)
     end
 end
 
+-- A player off the list of those who withdrew (signed up again, or withdrawing again).
+local function Ungone(d, key)
+    for i = #(d.gone or {}), 1, -1 do
+        if ns.NameKey(d.gone[i].n) == key then table.remove(d.gone, i) end
+    end
+    if d.gone and #d.gone == 0 then d.gone = nil end
+end
+
 local function OnSign(sender, p, isSelf)
     if isSelf or type(p) ~= "table" or type(p.id) ~= "string" or not Name(p.to) then return end
     local d = MineToChange(p.id)
@@ -1688,12 +1729,16 @@ local function OnSign(sender, p, isSelf)
         if late and late + START_WINDOW <= now then late = nil end
         local out = CleanInts(p.out, now - START_WINDOW, 4e9, MAX_DATES)
         if not d.rep then out = nil end
+        -- (when they made it; not past now: a made-up time can't win over every later change)
+        local at = Int(p.at, 1, 4e9)
+        if at and at > now then at = now end
         if roles then
             if not entry then
                 if #d.roster < MAX_ROSTER then
                     d.roster[#d.roster + 1] = { n = sender, s = "waiting", roles = roles,
                         c = type(p.c) == "string" and p.c or nil, l = Int(p.l, 1, 100), t = said,
-                        late = late, out = out }
+                        late = late, out = out, a = at }
+                    Ungone(d, key)
                     changed = true
                 else
                     -- (no room on the roster: the receipt says so, and they try again later)
@@ -1710,16 +1755,26 @@ local function OnSign(sender, p, isSelf)
                     if entry.r and not Has(roles, entry.r) then entry.r = nil end
                     changed = true
                 end
+                if at and (entry.a or 0) < at then entry.a, changed = at, true end
             end
         end
     elseif p.op == "leave" and entry then
         table.remove(d.roster, index)
         KeepCo(d)
+        Ungone(d, key)
+        d.gone = d.gone or {}
+        table.insert(d.gone, 1, { n = sender, a = Int(p.at, 1, 4e9) and math.min(p.at, now) or now })
+        while #d.gone > GONE_MAX do table.remove(d.gone) end
         changed = true
     end
-    if changed then Publish(p.id, d) end
-    local v = World().recs[p.id].cur
-    Broadcast("SCH_ACK", { id = p.id, to = sender, op = p.op, sn = n, full = full, rev = v.rev, h = v.hash })
+    if changed then
+        Publish(p.id, d)
+    elseif entry and p.op == "join" then
+        -- (sent again, already in: their copy is behind mine, the version that has it is sent)
+        SendVersion(World().recs[p.id])
+    end
+    -- (at: this addon keeps the change's time on the roster)
+    Broadcast("SCH_ACK", { id = p.id, to = sender, op = p.op, sn = n, full = full, at = true })
 end
 
 local function OnAck(sender, p, isSelf)
@@ -1729,16 +1784,19 @@ local function OnAck(sender, p, isSelf)
     if not s or not Takers(p.id, s)[ns.NameKey(sender)] or s.op ~= p.op then return end
     -- (a receipt for an earlier change; numbers may come as text)
     if p.sn ~= nil and s.n ~= nil and tonumber(p.sn) ~= tonumber(s.n) then return end
-    if s.op == "leave" then
+    if s.op == "leave" and not p.at then
         mine[p.id] = nil
+    elseif s.op == "leave" then
+        -- (kept until a version without me comes: if this one loses to another, sent again)
+        s.acked, s.stamped = true, true
+        if not MyEntry(Schedule:Get(p.id)) then mine[p.id] = nil end
     elseif p.full then
         -- The roster is full: not taken. Not acknowledged, so it's sent again while the leader is
         -- online (taken once there's room).
         s.full = true
     else
         s.acked, s.full = true, nil
-        -- (the version my sign-up went into: if another with its number wins, it's sent again)
-        s.ackRev, s.ackHash = tonumber(p.rev), type(p.h) == "string" and p.h or nil
+        if p.at then s.stamped = true end
     end
     Changed()
 end
@@ -1848,15 +1906,7 @@ function Schedule:OnLogin()
         local mine = MySignups()
         if not mine then return end
         for id, s in pairs(mine) do
-            -- Acknowledged in a version that lost to another with its number (the leader and the
-            -- co-leader at once), and not in the winner: sent again. (A later version without me:
-            -- I withdrew, maybe on my other PC: nothing.)
-            local rec = Schedule:Get(id)
-            local v = rec and rec.cur
-            if s.acked and s.op == "join" and s.ackRev and v and not v.d.cancelled and v.rev == s.ackRev
-                and v.hash ~= s.ackHash and not MyEntry(rec) then
-                s.acked = nil
-            end
+            Schedule:CheckLost(id, s)
             if not s.acked then
                 for key in pairs(Takers(id, s)) do
                     if Online(key) then
@@ -1867,6 +1917,35 @@ function Schedule:OnLogin()
             end
         end
     end)
+end
+
+-- My acknowledged sign-up (or withdrawal), against the roster a while later. The roster keeps
+-- the time of my last change it took: behind mine, my change was lost (its version lost to
+-- another, the leader and the co-leader at once): sent again. Ahead of mine, or I'm on the list
+-- of those who withdrew since: changed on my other PC, the roster says.
+function Schedule:CheckLost(id, s)
+    local mine = MySignups()
+    local rec = self:Get(id)
+    local v = rec and rec.cur
+    if not (mine and s.acked and s.stamped and s.at and v and v.conf) or v.d.cancelled then return end
+    if rec.pend and rec.pend.rev > v.rev then return end -- (my copy is catching up)
+    if GetServerTime() - s.at <= LOST_AFTER then return end
+    local e = MyEntry(rec)
+    if s.op == "leave" then
+        if e and (e.a or 0) < s.at then s.acked = nil else mine[id] = nil end
+    elseif e then
+        if e.s ~= "declined" and (e.a or 0) < s.at then s.acked = nil end
+    else
+        local me = MyKey()
+        for _, g in ipairs(v.d.gone or {}) do
+            if ns.NameKey(g.n) == me and g.a >= s.at then
+                mine[id] = nil
+                Changed()
+                return
+            end
+        end
+        s.acked = nil
+    end
 end
 
 -- For the Debug page: copies held (not confirmed, cancelled, mine) and my sign-ups the leader's

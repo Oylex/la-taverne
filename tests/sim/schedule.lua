@@ -219,6 +219,8 @@ S[#S + 1] = { name = "sched: withdraw, accepted, declined",
         p[6].ns.Schedule:Withdraw(id)
         w:Run(30)
         local fails = {}
+        if p[6].ns.Schedule:MyState(p[6].ns.Schedule:Get(id)) then fails[#fails + 1] = "still in it after withdrawing" end
+        w:Run(400)
         if p[6].ns.Schedule:MySignup(id) then fails[#fails + 1] = "the withdrawal wasn't acknowledged" end
         local v = Cur(p[1], id)
         return Expect(fails, w, id, v.rev, true, function(x)
@@ -1238,37 +1240,88 @@ S[#S + 1] = { name = "sched: signed up on my other PC, I can still say I'm out o
         return fails
     end }
 
+-- A version made up and put on every copy, confirmed: as if another, made at the same time as
+-- the leader's, won everywhere. change(d) edits a copy of the leader's data; rev: its number.
+local function Install(w, lead, id, rev, change)
+    local d = DeepCopy(Cur(lead, id).d)
+    change(d)
+    local h = lead.ns.Schedule.Hash(d)
+    for _, c in ipairs(w:Online()) do
+        local rec = c.ns.Schedule:Get(id)
+        rec.cur, rec.pend = { rev = rev, hash = h, d = DeepCopy(d), wit = {}, conf = true, fl = true }, nil
+    end
+end
+
+local function Drop(d, name)
+    for i = #d.roster, 1, -1 do
+        if d.roster[i].n == name then table.remove(d.roster, i) end
+    end
+end
+
 S[#S + 1] = { name = "sched: a sign-up acknowledged but lost is sent again",
-    about = "acknowledged, then a version without it wins (leader and co-leader at once): the "
-        .. "player's addon sends it again",
+    about = "acknowledged, then a version without it wins (the leader and the co-leader at once) and "
+        .. "later ones come: the player's addon sends it again; a 'not this week' lost the same way too",
     run = function(seed, opts)
         local w, p = Setup(seed, opts)
-        local lead, m = p[1], p[6]
-        local id = Post(lead, 20)
+        local lead, m, a = p[1], p[6], p[7]
+        local id = Post(lead, 20, { rep = { 0, 2 * DAY } })
         w:Run(20)
+        Join(w, lead, id, a)
         m.ns.Schedule:SignUp(id, { "HEALER" }, "PRIEST", 60)
         w:Run(20)
         local fails = {}
-        local s = m.ns.Schedule:MySignup(id)
-        if not s.acked then fails[#fails + 1] = "not acknowledged" end
-        -- (another version with that number, without them, won everywhere: the co-leader's)
-        local won = DeepCopy(Cur(lead, id).d)
-        for i = #won.roster, 1, -1 do
-            if won.roster[i].n == m.name then table.remove(won.roster, i) end
-        end
-        won.note = "the co-leader's"
-        local h = lead.ns.Schedule.Hash(won)
-        for _, c in ipairs(w:Online()) do
-            c.ns.Schedule:Get(id).cur = { rev = s.ackRev, hash = h, d = DeepCopy(won), wit = {}, conf = true, fl = true }
-        end
+        if not m.ns.Schedule:MySignup(id).acked then fails[#fails + 1] = "not acknowledged" end
+        local date = a.ns.Schedule:When(a.ns.Schedule:Get(id))
+        a.ns.Schedule:SetOut(id, date, true)
+        w:Run(20)
+        local old = Entry(lead, id, a.name)
+        if not (old and old.out) then fails[#fails + 1] = "(test) the leader didn't take not this week" end
+        -- (another version without both changes won, and the number moved on since)
+        Install(w, lead, id, Cur(lead, id).rev + 3, function(d)
+            Drop(d, m.name)
+            for _, e in ipairs(d.roster) do
+                if e.n == a.name then e.out, e.a = nil, (e.a or 1) - 100 end
+            end
+        end)
         w:Run(400)
-        if not Entry(p[8], id, m.name) then fails[#fails + 1] = "not sent again" end
-        -- Withdrawn on the other PC (a later version without them): not sent again.
-        m.ns.Schedule:Get(id).cur.d.roster = {}
-        m.ns.Schedule:Get(id).cur.rev = m.ns.Schedule:Get(id).cur.rev + 5
-        local before = m.ns.Schedule:MySignup(id).n
+        if not Entry(p[8], id, m.name) then fails[#fails + 1] = "the sign-up wasn't sent again" end
+        local e = Entry(p[8], id, a.name)
+        if not (e and e.out and e.out[1] == date) then fails[#fails + 1] = "not this week wasn't sent again" end
+        return fails
+    end }
+
+S[#S + 1] = { name = "sched: changed on my other PC, this PC follows the roster",
+    about = "withdrawn on the other PC: this one doesn't sign up again; 'not this week' said there: "
+        .. "'late' said here keeps it",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, m, a = p[1], p[6], p[7]
+        local id = Post(lead, 20, { rep = { 0, 2 * DAY } })
+        w:Run(20)
+        Join(w, lead, id, a)
+        m.ns.Schedule:SignUp(id, { "HEALER" }, "PRIEST", 60)
+        w:Run(20)
+        local fails = {}
+        -- (later, on their other PCs: m withdrew, a said not this week)
+        w:Run(60)
+        local S = a.ns.Schedule
+        local date = S:When(S:Get(id))
+        local later = Now(w)
+        Install(w, lead, id, Cur(lead, id).rev + 1, function(d)
+            Drop(d, m.name)
+            d.gone = { { n = m.name, a = later } }
+            for _, e in ipairs(d.roster) do
+                if e.n == a.name then e.out, e.a = { date }, later end
+            end
+        end)
         w:Run(400)
-        if m.ns.Schedule:MySignup(id).n ~= before then fails[#fails + 1] = "sent again after a later version without them" end
+        if Entry(p[8], id, m.name) then fails[#fails + 1] = "signed up again after withdrawing on the other PC" end
+        if m.ns.Schedule:MySignup(id) then fails[#fails + 1] = "this PC still holds the sign-up" end
+        S:SetLate(id, true, date + 2 * DAY)
+        w:Run(20)
+        local e = Entry(lead, id, a.name)
+        if not (e and e.out and e.out[1] == date) then fails[#fails + 1] = "late said here undid not this week" end
+        if not (e and e.late == date + 2 * DAY) then fails[#fails + 1] = "late not taken" end
         return fails
     end }
 
