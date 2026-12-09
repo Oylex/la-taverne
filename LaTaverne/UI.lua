@@ -124,10 +124,65 @@ local function FlagLines(l)
     return lines
 end
 
+-- Planned groups' helpers (Schedule.lua), in one table: the file is at Lua's limit of 200 locals.
+local Planned = {}
+
+-- A planned group (Schedule.lua): when it starts, in the player's clock, and how sure that is.
+function Planned.PlannedWhen(l)
+    if l.cancelled then return "|cffff4040" .. L["Cancelled"] .. "|r" end
+    local mark = ns.Schedule:Mark(l.scheduled)
+    return "|cff9fdfff" .. ns.Clock.When(l.start) .. "|r |cff808080(" .. ns.Clock.Until(l.start) .. ")|r"
+        .. (l.weekly and ("  |cffb0b0b0" .. L["every week"] .. "|r") or "")
+        .. (mark == "unconfirmed" and ("  |cff808080" .. L["not confirmed"] .. "|r") or "")
+        .. (mark == "changed" and ("  |cffff9900" .. L["may have changed"] .. "|r") or "")
+end
+
+-- A weekly group's days: "Every Tuesday and Thursday at 8:30 PM".
+function Planned.PlannedEvery(rec)
+    return ns.Clock.Every(ns.Schedule:WeekDates(rec))
+end
+
+-- How many are coming on its next date, as everyone sees it (names are for the leader):
+-- "Going: 4/5 · Backups: 2 · Waiting: 1".
+function Planned.PlannedCounts(rec, date)
+    local c = ns.Schedule:Counts(rec, date)
+    local parts = { format(L["Going: %d/%d"], c.going, c.size) }
+    if c.backup > 0 then parts[#parts + 1] = format(L["Backups: %d"], c.backup) end
+    if c.waiting > 0 then parts[#parts + 1] = format(L["Waiting: %d"], c.waiting) end
+    if c.out > 0 then parts[#parts + 1] = format(L["Not this week: %d"], c.out) end
+    return table.concat(parts, "  \194\183  ")
+end
+
+-- Its tooltip lines: when, how many signed up, and what the marks mean.
+function Planned.PlannedLines(l)
+    local lines = { "|cffffd100" .. L["Starts"] .. ":|r " .. ns.Clock.When(l.start) .. " |cff808080("
+        .. ns.Clock.Name() .. ")|r" }
+    if l.weekly then lines[#lines + 1] = "|cff9fdfff" .. Planned.PlannedEvery(l.scheduled) .. "|r" end
+    lines[#lines + 1] = Planned.PlannedCounts(l.scheduled, l.start)
+    if l.weekly and ns.Schedule:IsOut(l.scheduled, l.start) then
+        lines[#lines + 1] = "|cffff9900" .. L["You: not this week."] .. "|r"
+    end
+    local mark = ns.Schedule:Mark(l.scheduled)
+    if mark == "unconfirmed" then
+        lines[#lines + 1] = "|cff808080" .. L["Not confirmed: seen from other players, not from the leader yet."] .. "|r"
+    elseif mark == "changed" then
+        lines[#lines + 1] = "|cffff9900" .. L["May have changed: a newer version was heard, not confirmed by the leader yet."] .. "|r"
+    end
+    return lines
+end
+
 local function DungeonTitle(l)
     local size = ns.Groups:GetSize(l)
     local sizeText = size ~= 5 and (" |cffffd100(" .. size .. ")|r") or ""
     local range = ns.DungeonRange(ns.DungeonByKey(l.dungeon))
+    if l.scheduled then
+        if ns.Groups:IsActivity(l) then
+            local zone = ns.Groups:ZoneName(l)
+            return ns.ActivityIcon(l.dungeon) .. " " .. ns.Groups:Title(l) .. sizeText
+                .. (zone and ("  |cffbfbfbf" .. zone .. "|r") or "") .. "  " .. Planned.PlannedWhen(l)
+        end
+        return ns.Groups:Title(l) .. sizeText .. (range ~= "" and (" " .. range) or "") .. "  " .. Planned.PlannedWhen(l)
+    end
     local state = StateTag(l)
     if ns.Groups:IsActivity(l) then
         -- An activity: its type's icon in front, its zone in place of a level range.
@@ -317,6 +372,27 @@ local function SetListData(box, list)
     box:SetDataProvider(CreateDataProvider(list), ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition)
 end
 
+-- A list of dungeons opens on the right part: the first one chosen (chosen(d)), or else the
+-- first one that isn't gray for me (green: the easiest still worth it; lower ones are above).
+-- dungeonOf(item) gives an item's dungeon (or nil: a line that isn't one).
+local function ScrollToStart(box, items, dungeonOf, chosen)
+    local first
+    for i, item in ipairs(items) do
+        local d = dungeonOf(item)
+        if d and chosen and chosen(d) then first = i break end
+    end
+    if not first then
+        for i, item in ipairs(items) do
+            local d = dungeonOf(item)
+            local kind = d and ns.DungeonDifficulty(d)
+            if kind and kind ~= "trivial" then first = i break end
+        end
+    end
+    if box.ScrollToElementDataIndex and ScrollBoxConstants then
+        box:ScrollToElementDataIndex(first or 1, ScrollBoxConstants.AlignBegin, nil, ScrollBoxConstants.NoScrollInterpolation)
+    end
+end
+
 -- Tooltip: a title, then lines. Paragraphs (a long line, or the one after it) get an empty line
 -- between them so they read apart; short lines (a list of dungeons, roles) stay together.
 local PARAGRAPH = 50 -- letters (color codes count too: close enough)
@@ -325,8 +401,11 @@ local function ShowTooltip(owner, lines)
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     GameTooltip:SetText(lines[1])
     for i = 2, #lines do
-        if i > 2 and (#lines[i] > PARAGRAPH or #lines[i - 1] > PARAGRAPH) then GameTooltip:AddLine(" ") end
-        GameTooltip:AddLine(lines[i], 1, 1, 1, true)
+        -- lines.spaced: the lines say where the empty lines go (""), none added.
+        if not lines.spaced and i > 2 and (#lines[i] > PARAGRAPH or #lines[i - 1] > PARAGRAPH) then
+            GameTooltip:AddLine(" ")
+        end
+        GameTooltip:AddLine(lines[i] == "" and " " or lines[i], 1, 1, 1, true)
     end
     GameTooltip:Show()
 end
@@ -334,6 +413,8 @@ end
 -- Role icons (the dungeon finder texture) ----------------------------------------------
 
 local ROLE_TEXTURE = "Interface\\LFGFrame\\UI-LFG-ICON-ROLES"
+local SetRoleTexture
+do -- (a block: see NewDungeonPicker's)
 local ROLE_COORDS = {
     TANK = { 0, 0.26171875, 0.26171875, 0.5234375 },
     HEALER = { 0.26171875, 0.5234375, 0, 0.26171875 },
@@ -341,7 +422,7 @@ local ROLE_COORDS = {
 }
 local QUESTION_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 
-local function SetRoleTexture(texture, role)
+function SetRoleTexture(texture, role)
     local coords = role and ROLE_COORDS[role]
     if coords then
         texture:SetTexture(ROLE_TEXTURE)
@@ -350,6 +431,7 @@ local function SetRoleTexture(texture, role)
         texture:SetTexture(QUESTION_ICON)
         texture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     end
+end
 end
 
 -- Role spots: one per place in the composition (tanks, healers, then DPS). Members and accepted
@@ -890,7 +972,7 @@ end
 -- Fills a dungeon line: row.name and row.range, two font strings across the row.
 local function SetDungeonLine(row, d)
     row.name:SetText(ns.DungeonColoredName(d))
-    row.range:SetText(d.min and ("|cff" .. ns.DungeonColor(d) .. d.min .. "-" .. d.max .. "|r") or "")
+    row.range:SetText(ns.DungeonRange(d))
 end
 
 local function NewDungeonLine(row, left)
@@ -904,15 +986,18 @@ local function NewDungeonLine(row, left)
     row.name:SetWordWrap(false)
 end
 
--- A dungeon's tooltip: its name in the other languages switched on in Options. Nothing when
--- none is on (or the name is the same). head: the first line instead of the dungeon's name
+-- A dungeon's tooltip: its name in the other languages switched on in Options, and a
+-- battleground's size. Nothing when there's neither. head: the first line instead of the dungeon's name
 -- (a group's whole title, which can be cut on screen); then the tooltip always shows.
 local function DungeonTip(owner, d, head)
     if type(d) == "string" then d = ns.DungeonByKey(ns.DungeonKey(d)) end
     local others = d and ns.DungeonOtherNames(d) or {}
-    if not head and #others == 0 then return end
+    -- A battleground: its size, and the group's (5 at most).
+    local bg = d and d.bg and d.players
+    if not head and #others == 0 and not bg then return end
     local lines = { head or ns.DungeonLabel(d) }
     for _, line in ipairs(others) do lines[#lines + 1] = line end
+    if bg then lines[#lines + 1] = format(L["%d against %d. The game queues a group of 5 at most."], d.players, d.players) end
     ShowTooltip(owner, lines)
 end
 
@@ -937,11 +1022,13 @@ local function NewDungeonHover(parent, fontString)
 end
 
 -- The dungeons I can pick (test dungeon in test mode, my faction's). noActivities: without "Other
--- (see note)", an activity type now (the create form, the group list's filter).
-local function PickableDungeons(withTest, noActivities)
+-- (see note)", an activity type now (the create form, the group list's filter). only(d): keep
+-- those it says (the create form: dungeons or raids).
+local function PickableDungeons(withTest, noActivities, only)
     local out = {}
     for _, d in ipairs(ns.Dungeons) do
-        if ns.DungeonShown(d) and (withTest or not d.test) and not (noActivities and d.activity) then out[#out + 1] = d end
+        if ns.DungeonShown(d) and (withTest or not d.test) and not (noActivities and d.activity)
+            and (not only or only(d)) then out[#out + 1] = d end
     end
     return out
 end
@@ -950,6 +1037,10 @@ end
 -- opts: multi (checkboxes, stays open) or not (pick one, closes); isSelected(key); onPick(key);
 -- clearText (a first line that unticks everything, via onClear; single choice: ticked while
 -- nothing is chosen, selected() == nil).
+-- (In a do block, with the zone field's and the role icons': the file's main chunk is near Lua's
+-- limit of 200 locals. Only NewDungeonPicker comes out.)
+local NewDungeonPicker
+do
 local PICK_ROW, PICK_ROWS = 24, 14
 local picker
 local function BuildPicker()
@@ -1022,8 +1113,9 @@ local function BuildPicker()
     function f:Refresh()
         local items = {}
         if self.opts.clearText then items[1] = { clear = true } end
-        for _, d in ipairs(PickableDungeons(self.opts.withTest, self.opts.noActivities)) do items[#items + 1] = { dungeon = d } end
+        for _, d in ipairs(PickableDungeons(self.opts.withTest, self.opts.noActivities, self.opts.only)) do items[#items + 1] = { dungeon = d } end
         self:SetHeight(math.min(#items, PICK_ROWS) * PICK_ROW + 12)
+        self.items = items
         SetListData(self.list, items)
         if self.owner and self.owner.Update then self.owner:Update() end
     end
@@ -1040,13 +1132,17 @@ local function TogglePicker(owner, opts)
     picker:SetWidth(math.max(owner:GetWidth(), 340))
     picker:Refresh()
     picker:Show()
+    -- On the chosen dungeon, or the first green one.
+    ScrollToStart(picker.list, picker.items, function(item) return item.dungeon end,
+        opts.isSelected and function(d) return opts.isSelected(d.key) end)
 end
 
 -- The button that opens the list: looks like the game's dropdowns (dark, arrow on the right).
 -- getText() gives its text; opts as above.
-local function NewDungeonPicker(parent, width, getText, opts)
+function NewDungeonPicker(parent, width, getText, opts)
     local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
     b:SetSize(width, 26)
+    b.opts = opts -- (the owner may change it: the group list's filter swaps dungeons and raids)
     BoxBackdrop(b, { 0, 0, 0, 0.7 }, { 0.75, 0.6, 0.2, 1 })
     b.arrow = b:CreateTexture(nil, "ARTWORK")
     b.arrow:SetSize(20, 20)
@@ -1069,6 +1165,7 @@ local function NewDungeonPicker(parent, width, getText, opts)
     b:Update()
     return b
 end
+end -- (NewDungeonPicker's block)
 
 -- Name field with guild autocomplete. onPick(member) gets { name, class, level, online }.
 local function NewNameInput(parent, width, onPick)
@@ -1179,7 +1276,9 @@ end
 -- Only a zone of the list is taken: leaving the field with other text puts the last zone back,
 -- an empty field is no zone. get() returns the zone (uiMapID or nil), set(mapID or false).
 local ZONE_ROWS = 8
-local function NewZoneInput(parent, width, get, set)
+-- adder: a field that adds zones to a list (the availability's): no "No zone" line, my zone
+-- picks the zone itself, the field stays empty (get() returns nil) and set(mapID) adds one.
+local function NewZoneInput(parent, width, get, set, adder)
     local box = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
     box:SetSize(width, 22)
     box:SetAutoFocus(false)
@@ -1215,7 +1314,9 @@ local function NewZoneInput(parent, width, get, set)
         picked = true
         list:Hide()
         -- (My zone: keeps following me, wherever I go before posting.)
-        if item.mine then set(nil) else set(item.mapID or false) end
+        if adder then
+            if item.mapID then set(item.mapID) end
+        elseif item.mine then set(nil) else set(item.mapID or false) end
         box:ClearFocus()
         box:ShowChoice()
     end
@@ -1244,10 +1345,10 @@ local function NewZoneInput(parent, width, get, set)
     local fixed = 1 -- how many fixed lines (1 or 2)
     local function Update(untouched)
         wipe(items)
-        items[1] = { mapID = nil, text = "|cffbfbfbf" .. L["No zone"] .. "|r", range = L["any level"] }
+        if not adder then items[1] = { mapID = nil, text = "|cffbfbfbf" .. L["No zone"] .. "|r", range = L["any level"] } end
         local mine = ns.MyZone()
         if mine and ns.Zones[mine] and ns.ZoneName(mine) then
-            items[2] = { mapID = mine, mine = true, text = format(L["My zone: %s"], ns.ZoneName(mine)), range = ns.ZoneRangeText(mine) or "" }
+            items[#items + 1] = { mapID = mine, mine = true, text = format(L["My zone: %s"], ns.ZoneName(mine)), range = ns.ZoneRangeText(mine) or "" }
         end
         fixed = #items
         local current = get()
@@ -1336,7 +1437,7 @@ local function NewZoneInput(parent, width, get, set)
         picked = true
         local text = ns.FoldText(strtrim(self:GetText() or ""))
         if text == "" then
-            set(false)
+            if not adder then set(false) end
         else
             for _, z in ipairs(ns.ZoneList()) do
                 if z.fold == text or ns.FoldText(ns.ZoneLabel(z.mapID)) == text then set(z.mapID) break end
@@ -1454,6 +1555,9 @@ local function FillListingRow(row, l)
     if vouch == "disputed" then tip[#tip + 1] = ns.Vouch:Describe(l.leader) end
     if l.note and l.note ~= "" then tip[#tip + 1] = "|cffffd100" .. L["Note"] .. ":|r " .. l.note end
     for _, line in ipairs(FlagLines(l)) do tip[#tip + 1] = line end
+    if l.scheduled then
+        for _, line in ipairs(Planned.PlannedLines(l)) do tip[#tip + 1] = line end
+    end
     row.leaderHit.tooltip = tip
     -- As wide as the text (cut at the line's width when the note is shortened).
     local textWidth = row.leader:GetStringWidth() or 0
@@ -1692,7 +1796,7 @@ local function JoinBlocked()
     return nil
 end
 
-local function InitGroupRow(row, l, invite)
+local function EnsureGroupRow(row)
     if not row.built then
         BuildListingRow(row, 116)
         row.button = NewButton(row, L["Join"], 100)
@@ -1708,7 +1812,10 @@ local function InitGroupRow(row, l, invite)
         row.status:SetPoint("BOTTOMRIGHT", row.button, "TOPRIGHT", 0, 3)
         row.built = true
     end
+end
 
+local function InitGroupRow(row, l, invite)
+    EnsureGroupRow(row)
     local reply = ns.Groups:GetInviteReply(l.id)
     local asInvite = invite and reply ~= "declined"
     row.rightMargin = (asInvite and reply ~= "accepted") and 216 or 116
@@ -1728,7 +1835,7 @@ local function InitGroupRow(row, l, invite)
     row.button:SetScript("OnClick", nil)
     row.decline:Hide()
 
-    -- My group, or the one I'm in: just said, in the button's place (the green My group button
+    -- The group I'm in: just said, in the button's place (the green My group button
     -- at the top right of the list goes there).
     local function JustSay(text)
         row.button:Hide()
@@ -1743,7 +1850,9 @@ local function InitGroupRow(row, l, invite)
         end
     end
     if ns.Groups:IsMine(l) then
-        JustSay("|cff20ff20" .. L["Your group"] .. "|r")
+        -- (a shortcut to it, green like the My group button at the top)
+        row.button:SetText("|cff20ff20" .. L["Your group"] .. "|r")
+        row.button:SetScript("OnClick", function() UI:ShowPage("mygroup") end)
         return
     end
 
@@ -1754,6 +1863,7 @@ local function InitGroupRow(row, l, invite)
             return
         end
         row.button:SetText(L["Accept"])
+        row.decline:SetText(L["Decline"])
         row.decline:Show()
         row.decline:SetScript("OnClick", function() ns.Groups:ReplyInvitation(l.id, false) end)
         local blocked = JoinBlocked()
@@ -1818,6 +1928,196 @@ local function InitGroupRow(row, l, invite)
     end
 end
 
+-- A planned group's row (Browse, Planned part): when it starts, my place in it, and what I can do:
+-- sign up (with the roles ticked at the top), withdraw, say I'm still coming at a new time. The
+-- leader's Manage opens the group's page.
+local function LeaderOffline(l)
+    local m = ns.Guild:GetMember(l.leader)
+    return m ~= nil and m.online == false
+end
+
+function Planned.KnownOffline(name)
+    local m = ns.Guild:GetMember(name)
+    return m ~= nil and m.online == false
+end
+
+-- Already in a planned group close to this start (me, or one of my characters): asked first.
+function Planned.AskOverlap(start, exceptId, go, rep, dungeon)
+    local other, alt = ns.Schedule:Overlap(start, exceptId, rep, dungeon)
+    if not other then
+        go()
+        return
+    end
+    local text = format(L["You're already in a planned group close to that time: %s, %s."],
+        ns.Groups:Title(ns.Schedule:AsListing(other)),
+        ns.Schedule:IsWeekly(other) and Planned.PlannedEvery(other) or ns.Clock.When(ns.Schedule:When(other)))
+    if alt then text = text .. " " .. format(L["(with %s)"], alt) end
+    ns.ConfirmDialog({ kind = "plannedOverlap", text = text .. "\n\n" .. L["Go on anyway?"],
+        buttons = {
+            { text = L["Go on"], onClick = go },
+            { text = L["Cancel"] },
+        } })
+end
+
+function Planned.InitPlannedRow(row, l, rec)
+    EnsureGroupRow(row)
+    local S = ns.Schedule
+    local state = S:MyState(rec)
+    local mine = S:MySignup(rec.id)
+    local resent = state == "retime" and mine and mine.op == "join" and not mine.acked
+    local due = not l.cancelled and GetServerTime() >= l.start
+    -- (two buttons: "I'm coming" and Withdraw after a new time; a weekly group's "Not this week")
+    local weeklyIn = state == "accepted" and l.weekly and not l.cancelled and not due
+    local two = (state == "retime" and not resent and not l.cancelled) or weeklyIn
+    row.rightMargin = two and 216 or 116
+    row.button:ClearAllPoints()
+    if two then row.button:SetPoint("RIGHT", row.decline, "LEFT", -6, 0) else row.button:SetPoint("RIGHT", -8, 0) end
+    FillListingRow(row, l)
+    row.status:ClearAllPoints()
+    row.status:SetPoint("BOTTOMRIGHT", row.button, "TOPRIGHT", 0, 3)
+    row.status:SetText("")
+    row.button:Show()
+    row.button:Enable()
+    row.button.tooltip = nil
+    row.button:SetScript("OnClick", nil)
+    row.decline:Hide()
+    local function Say(text) row.status:SetText(text) end
+    local function Withdraw() S:Withdraw(rec.id) end
+
+    if state == "leader" then
+        if l.cancelled then
+            Say("|cffff4040" .. L["Cancelled"] .. "|r")
+            row.button:Hide()
+            return
+        end
+        if due then
+            Say("|cffff9900" .. L["Starts now"] .. "|r")
+            row.button:SetText(L["Start now"])
+            row.button.tooltip = { L["Start now"], L["Lists the group now and invites the accepted players."] }
+            row.button:SetScript("OnClick", function() UI:StartPlanned(rec.id) end)
+            return
+        end
+        Say("|cff20ff20" .. L["Your group"] .. "|r")
+        row.button:SetText(L["Manage"])
+        row.button:SetScript("OnClick", function() UI:ShowPlanned(rec.id) end)
+        return
+    end
+    if l.cancelled then
+        Say("|cffff4040" .. L["Cancelled"] .. "|r")
+        row.button:Hide()
+        return
+    end
+    -- Its time has come and the leader hasn't started it: waiting, or (leader offline, or 5 min
+    -- late) a player accepted can take the lead.
+    if due and (state == "accepted" or (state == "retime" and S:RosterStatus(rec) == "accepted")) then
+        Say("|cffff9900" .. L["Starts now: waiting for the leader"] .. "|r")
+        local at = S:TakeLeadAt(rec, Planned.KnownOffline)
+        if at and GetServerTime() >= at then
+            row.button:SetText(L["Take the lead"])
+            row.button.tooltip = { L["Take the lead"], L["The leader hasn't started it: list the group yourself and invite the accepted players."] }
+            row.button:SetScript("OnClick", function()
+                ns.ConfirmDialog({ kind = "takeLead",
+                    text = format(L["Take the lead of %s? You list the group and the accepted players are invited."], ns.Groups:Title(l)),
+                    buttons = {
+                        { text = L["Take the lead"], onClick = function() UI:StartPlanned(rec.id) end },
+                        { text = L["Cancel"] },
+                    } })
+            end)
+        else
+            row.button:SetText(L["Withdraw"])
+            row.button:SetScript("OnClick", Withdraw)
+        end
+        return
+    end
+    if state == "retime" then
+        if resent then
+            Say("|cffb0b0b0" .. (LeaderOffline(l) and L["Sign-up waiting: leader offline"] or L["Sign-up sent"]) .. "|r")
+            row.button:SetText(L["Withdraw"])
+            row.button:SetScript("OnClick", Withdraw)
+            return
+        end
+        Say("|cffff9900" .. L["Changed: still coming?"] .. "|r")
+        row.button:SetText(L["I'm coming"])
+        row.button.tooltip = { L["I'm coming"], L["The day, time or dungeon changed. Tell the leader you're still coming."] }
+        row.button:SetScript("OnClick", function()
+            local roles = mine and mine.roles or ns.Groups.RoleList(ns.Groups:GetMyRoles())
+            S:SignUp(rec.id, roles, MyClass(), UnitLevel("player"))
+        end)
+        row.decline:SetText(L["Withdraw"])
+        row.decline:SetScript("OnClick", Withdraw)
+        row.decline:Show()
+        return
+    end
+    if state == "full" then
+        -- (sent again on its own: taken once there's room)
+        Say("|cffff9900" .. L["Group full: sign-up not taken yet"] .. "|r")
+        row.button:SetText(L["Withdraw"])
+        row.button:SetScript("OnClick", Withdraw)
+        return
+    end
+    if state == "accepted" or state == "backup" or state == "waiting" or state == "sending" then
+        if state == "accepted" then
+            local role
+            local myKey = ns.NameKey(ns.FullName("player"))
+            for _, e in ipairs(rec.cur.d.roster or {}) do
+                if ns.NameKey(e.n) == myKey then role = e.r end
+            end
+            Say("|cff20ff20" .. (role and format(L["Accepted as %s"], ns.RoleLabel(role)) or L["Accepted"]) .. "|r")
+        elseif state == "backup" then
+            Say("|cffffd100" .. L["Backup"] .. "|r")
+        elseif state == "waiting" then
+            Say("|cffffd100" .. L["Signed up"] .. "|r")
+        else
+            Say("|cffb0b0b0" .. (LeaderOffline(l) and L["Sign-up waiting: leader offline"] or L["Sign-up sent"]) .. "|r")
+        end
+        if weeklyIn then
+            -- A regular of a weekly group: out for the next date only, or coming after all.
+            local out = S:IsOut(rec, l.start)
+            if out then Say("|cffff9900" .. format(L["Not coming %s"], ns.Clock.DayText(l.start)) .. "|r") end
+            row.button:SetText(out and L["I'm coming"] or L["Not this week"])
+            row.button.tooltip = out and { L["I'm coming"], L["Tell the leader you're coming on this date after all."] }
+                or { L["Not this week"], L["You can't come on this date only: you stay in the group for the next ones."] }
+            row.button:SetScript("OnClick", function() S:SetOut(rec.id, l.start, not out) end)
+            row.decline:SetText(L["Withdraw"])
+            row.decline:SetScript("OnClick", Withdraw)
+            row.decline:Show()
+            return
+        end
+        row.button:SetText(L["Withdraw"])
+        row.button:SetScript("OnClick", Withdraw)
+        return
+    end
+    if state == "declined" then
+        Say("|cffff4040" .. L["Declined"] .. "|r")
+        row.button:Hide()
+        return
+    end
+    if state == "leaving" then
+        Say("|cff808080" .. L["Withdrawing..."] .. "|r")
+        row.button:Hide()
+        return
+    end
+    -- Not signed up: with the roles ticked at the top of the list.
+    row.button:SetText(L["Sign up"])
+    local roles = ns.Groups.RoleList(ns.Groups:GetMyRoles())
+    if #roles == 0 then
+        Say("|cff808080" .. L["Choose your roles at the top"] .. "|r")
+        row.button:Disable()
+        return
+    end
+    row.button.tooltip = { L["Sign up"], L["The leader sees your roles and chooses who comes. Until it starts, you can still join other groups."] }
+    row.button:SetScript("OnClick", function()
+        local d = rec.cur.d
+        Planned.AskOverlap(d.rep and d.start or l.start, rec.id, function() S:SignUp(rec.id, roles, MyClass(), UnitLevel("player")) end,
+            d.rep, d.dungeon)
+    end)
+    -- One of my other characters is in it.
+    local alt, how = S:AltIn(rec)
+    if alt then
+        Say("|cffb0b0b0" .. format(how == "leader" and L["Led by your character %s"] or L["Signed up with %s"], alt) .. "|r")
+    end
+end
+
 -- Browse list rows: a group, an invitation (gold frame), or a line that starts a part of the
 -- list ("You're invited", "In progress or full"). Groups in progress or full are dimmed, and
 -- come back to full brightness under the mouse.
@@ -1839,6 +2139,9 @@ local function InitBrowseRow(row, data)
         row.gold:SetFrameLevel(math.max(0, row.body:GetFrameLevel() - 1))
         row.sep = CreateFrame("Button", nil, row)
         row.sep:SetAllPoints()
+        -- (on the press: the list is rebuilt on each message heard, and a rebuild between the
+        -- press and the release loses the click; the same for every folding header)
+        row.sep:RegisterForClicks("LeftButtonDown")
         row.sep:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
         row.sep.text = NewLabel(row.sep, nil, "GameFontNormal")
         row.sep.text:SetPoint("BOTTOMLEFT", 8, 6)
@@ -1867,7 +2170,11 @@ local function InitBrowseRow(row, data)
     row.sep:Hide()
     row.body:Show()
     row.gold:SetShown(data.invite == true)
-    InitGroupRow(row.body, data.listing, data.invite)
+    if data.planned then
+        Planned.InitPlannedRow(row.body, data.listing, data.planned)
+    else
+        InitGroupRow(row.body, data.listing, data.invite)
+    end
     row.body:SetAlpha(data.dim and DIMMED or 1)
     row:SetScript("OnUpdate", data.dim and DimOnHover or nil)
     -- The group the chat's [View] link points to: a gold glow that pulses a few times.
@@ -1898,30 +2205,132 @@ local function BrowseRowHeight(data)
     return data.separator and SEPARATOR_HEIGHT or LISTING_ROW_HEIGHT
 end
 
+-- A row of buttons that work as one switch: the chosen one stays lit. choices: { text, value };
+-- get() returns the chosen value, set(value) picks one. width: each button's, or nil: each as
+-- wide as its text (in any language; again on each Update, for a text changed meanwhile).
+local function NewSwitch(parent, width, choices, get, set)
+    local s = CreateFrame("Frame", nil, parent)
+    s:SetSize((width or 80) * #choices, 22)
+    s.buttons = {}
+    for i, choice in ipairs(choices) do
+        local b = NewButton(s, choice.text, width or 80, 22)
+        b:SetPoint("LEFT", (i - 1) * (width or 80), 0)
+        b.value = choice.value
+        b:SetScript("OnClick", function() set(choice.value) end)
+        if choice.tip then
+            b:SetScript("OnEnter", function(self) ShowTooltip(self, { choice.text, choice.tip }) end)
+            b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        end
+        s.buttons[i] = b
+    end
+    function s:Layout()
+        if width then return end
+        local x = 0
+        for _, b in ipairs(self.buttons) do
+            local w = math.max(56, math.ceil(b:GetFontString():GetStringWidth() or 0) + 24)
+            b:SetWidth(w)
+            b:ClearAllPoints()
+            b:SetPoint("LEFT", x, 0)
+            x = x + w
+        end
+        self:SetWidth(x)
+    end
+    s:Layout()
+    function s:Update()
+        self:Layout()
+        local value = get()
+        for _, b in ipairs(self.buttons) do
+            if b.value == value then
+                b:LockHighlight()
+                b:GetFontString():SetTextColor(1, 1, 1)
+            else
+                b:UnlockHighlight()
+                b:GetFontString():SetTextColor(1, 0.82, 0)
+            end
+        end
+    end
+    return s
+end
+
 -- Availability page (Groups, next to My group): everything leaders will see, chosen first,
 -- then started in one click. Roles (the same as the roles bar), dungeons (any at my level, or
 -- a list), duration, note, and a preview of my row. Already available: the same page saves
 -- the changes, or stops.
 
--- Dungeons an available player asked for, short enough for one line: two names, then "+2".
--- dungeons: a set; empty or nil means any dungeon at their level (anyText).
-local function DungeonsShort(dungeons, anyText)
-    if not dungeons or not next(dungeons) then return anyText end
-    local names = {}
-    for key in pairs(dungeons) do names[#names + 1] = ns.DungeonName(key) end
-    table.sort(names)
-    if #names <= 2 then return table.concat(names, ", ") end
-    return names[1] .. ", " .. names[2] .. " " .. format(L["+%d more"], #names - 2)
+-- What an available player wants, by kind (dungeons, raids, battlegrounds, activities, in
+-- that order; only the kinds they want): { kind, name, keys }, keys sorted by name, or
+-- "any" ("any dungeon", at their level) for a kind they want any of. dungeons: a set of keys;
+-- any: a set of kinds (Players.AnyOf).
+local AVAIL_ANY = { dungeons = L["any dungeon"], raids = L["any raid"], battlegrounds = L["any battleground"],
+    activities = L["any activity"] }
+local AVAIL_KIND = { dungeons = L["Dungeons"], raids = L["Raids"], battlegrounds = L["Battlegrounds"],
+    activities = L["Activities"] }
+local function WantedByKind(dungeons, any)
+    local byKind = {}
+    for key in pairs(dungeons or {}) do
+        local kind = ns.Groups.KindOf(key)
+        byKind[kind] = byKind[kind] or {}
+        table.insert(byKind[kind], key)
+    end
+    local out = {}
+    for _, kind in ipairs(ns.Players.KINDS) do
+        local keys = byKind[kind]
+        if any and any[kind] then
+            out[#out + 1] = { kind = kind, any = true }
+        elseif keys then
+            table.sort(keys, function(a, b) return ns.KindName(a) < ns.KindName(b) end)
+            out[#out + 1] = { kind = kind, keys = keys }
+        end
+    end
+    return out
 end
 
--- The second line of a player in the Players list: roles, dungeons (short), note.
-local function AvailDetail(roles, dungeons, note, anyText)
+-- Up to two names, then "+2 more".
+local function TwoAndMore(names)
+    if #names <= 2 then return table.concat(names, ", ") end
+    local more = #names - 2
+    return names[1] .. ", " .. names[2] .. " " .. (more == 1 and L["+1 more"] or format(L["+%d more"], more))
+end
+
+-- The same, short enough for one line: each kind's one choice by name ("any dungeon", "Quests"),
+-- a kind with more as its count ("Dungeons (3)"); the activity zones after the activities
+-- ("Quests - Desolace"). zones: nil for none.
+local function DungeonsShort(dungeons, any, zones)
+    local parts = {}
+    for _, w in ipairs(WantedByKind(dungeons, any)) do
+        local text
+        if w.any then text = AVAIL_ANY[w.kind]
+        elseif #w.keys == 1 then text = ns.KindName(w.keys[1])
+        else text = AVAIL_KIND[w.kind] .. " (" .. #w.keys .. ")" end
+        if w.kind == "activities" and zones and #zones > 0 then
+            text = text .. " |cffbfbfbf– " .. TwoAndMore(zones) .. "|r|cff9fdf7f"
+        end
+        parts[#parts + 1] = text
+    end
+    return table.concat(parts, ", ")
+end
+
+-- The zones a player chose for their activities, by name: a list, or nil when they chose none
+-- (or no activity: the zones are only for activities).
+local function ZoneNames(dungeons, any, zones)
+    if not zones or not next(zones) then return nil end
+    local activity = any ~= nil and any.activities == true
+    for key in pairs(dungeons or {}) do if ns.IsActivity(key) then activity = true break end end
+    if not activity then return nil end
+    local names = {}
+    for id in pairs(zones) do names[#names + 1] = ns.ZoneName(id) or tostring(id) end
+    table.sort(names)
+    return names
+end
+
+-- The second line of a player in the Players list: roles, dungeons (short), zones, note.
+local function AvailDetail(roles, dungeons, any, note, zones)
     local icons = ""
     for _, role in ipairs(ns.Groups.ROLES) do
         if roles and roles[role] then icons = icons .. ns.RoleIcon(role) .. " " end
     end
     note = note and strtrim(note) ~= "" and ("  |cffffffff\"" .. strtrim(note) .. "\"|r") or ""
-    return icons .. "|cff9fdf7f" .. DungeonsShort(dungeons, anyText) .. "|r" .. note
+    return icons .. "|cff9fdf7f" .. DungeonsShort(dungeons, any, ZoneNames(dungeons, any, zones)) .. "|r" .. note
 end
 
 -- Why I can't be available while in a party, said for where I am: leading my posted group,
@@ -1940,20 +2349,26 @@ local function InPartyText(onList)
     return L["You're in a party: post a group for your party instead."]
 end
 
--- Tooltip lines with everything: roles, every dungeon, the note.
-local function AvailTooltip(title, roles, dungeons, note, anyText)
-    local lines = { title }
+-- Tooltip lines with everything: roles, what they want by kind (a title, its choices close
+-- under it, an empty line before the next; the activities start with their zones), the note.
+-- level: nil when unknown.
+local function AvailTooltip(title, level, roles, dungeons, any, note, zones)
+    local lines = { title, spaced = true }
+    if tonumber(level) and tonumber(level) > 0 then lines[#lines + 1] = format(L["Level %d"], level) end
     local roleNames = {}
     for _, role in ipairs(ns.Groups.ROLES) do
         if roles and roles[role] then roleNames[#roleNames + 1] = ns.RoleIcon(role) .. " " .. ns.RoleLabel(role) end
     end
     if #roleNames > 0 then lines[#lines + 1] = table.concat(roleNames, "   ") end
-    if dungeons and next(dungeons) then
-        local keys = {}
-        for key in pairs(dungeons) do keys[#keys + 1] = key end
-        table.sort(keys, function(a, b) return ns.DungeonName(a) < ns.DungeonName(b) end)
-        lines[#lines + 1] = "|cffffd100" .. L["Dungeons"] .. ":|r"
-        for _, key in ipairs(keys) do
+    for _, w in ipairs(WantedByKind(dungeons, any)) do
+        if #lines > 1 then lines[#lines + 1] = "" end
+        lines[#lines + 1] = "|cffffd100" .. AVAIL_KIND[w.kind] .. ":|r"
+        local names = w.kind == "activities" and ZoneNames(dungeons, any, zones)
+        if names then
+            lines[#lines + 1] = "|cffbfbfbf" .. format(L["Zones: %s"], table.concat(names, ", ")) .. "|r"
+        end
+        if w.any then lines[#lines + 1] = "|cff9fdf7f" .. (AVAIL_ANY[w.kind]:gsub("^%l", string.upper)) .. "|r" end
+        for _, key in ipairs(w.keys or {}) do
             -- With the name in the other languages switched on in Options, in grey.
             local others = {}
             local d = ns.DungeonByKey(key)
@@ -1963,13 +2378,14 @@ local function AvailTooltip(title, roles, dungeons, note, anyText)
                     others[#others + 1] = name
                 end
             end
-            lines[#lines + 1] = "|cff9fdf7f" .. ns.DungeonName(key) .. "|r"
+            lines[#lines + 1] = "|cff9fdf7f" .. ns.KindName(key) .. "|r"
                 .. (#others > 0 and ("  |cff808080(" .. table.concat(others, ", ") .. ")|r") or "")
         end
-    else
-        lines[#lines + 1] = "|cff9fdf7f" .. anyText .. "|r"
     end
-    if note and strtrim(note) ~= "" then lines[#lines + 1] = "\"" .. strtrim(note) .. "\"" end
+    if note and strtrim(note) ~= "" then
+        if #lines > 1 then lines[#lines + 1] = "" end
+        lines[#lines + 1] = "\"" .. strtrim(note) .. "\""
+    end
     return lines
 end
 
@@ -2025,12 +2441,81 @@ local function BuildAvailabilityForm(parent, onDone)
     local rolesHint = NewLabel(inner, L["The same as the roles bar of the Groups tab."], "GameFontDisableSmall")
     rolesHint:SetPoint("TOPLEFT", LEFT + 6 + 3 * 52 + 8, TOP - 20)
 
-    -- Dungeons: any at my level, or the ones ticked in the list (ticking one picks "chosen").
-    NewLabel(inner, L["Dungeons"]):SetPoint("TOPLEFT", 8, TOP - 62)
-    f.any = NewRadio(inner, L["Any dungeon at my level"], function() draft.any = true f:Refresh() end)
-    f.any:SetPoint("TOPLEFT", LEFT, TOP - 60)
-    f.chosen = NewRadio(inner, L["Chosen dungeons"], function() draft.any = false f:Refresh() end)
-    f.chosen:SetPoint("TOPLEFT", LEFT, TOP - 84)
+    -- Type: dungeons, raids, battlegrounds and activity types, each kind on its own (any mix of
+    -- them): none, any (at my level: Players.AnyFitsKind), or the ones ticked in its list. A
+    -- switch shows one kind at a time, each button saying its choice ("Raids (1)", "Donjons
+    -- (tous)"), so the four show at a glance; under it, the kind's three choices, then its list.
+    -- "Any" shows in the list what it takes (ticked, faded); ticking one there starts a list from
+    -- that. draft.mode[kind]: "none", "any" or "list"; draft.dungeons keeps the ticks of every
+    -- kind (only the "list" kinds' count).
+    local KindOf = ns.Groups.KindOf
+    local KIND_TEXT = {
+        dungeons = { name = L["Dungeons"], anyName = L["Dungeons (any)"], none = L["None"], any = L["Any"],
+            tip = L["Any dungeon at your level (not grey or red): the ones ticked in the list."] },
+        raids = { name = L["Raids"], anyName = L["Raids (any)"], none = L["None"], any = L["Any"],
+            tip = L["Any raid you can enter (level 60): the ones ticked in the list."] },
+        battlegrounds = { name = L["Battlegrounds"], anyName = L["Battlegrounds (any)"], none = L["None"], any = L["Any"],
+            tip = L["Any battleground open at your level: the ones ticked in the list."] },
+        activities = { name = L["Activities"], anyName = L["Activities (any)"], none = L["None (activities)"],
+            any = L["Any (activities)"], tip = L["Any type of activity, in the zones below (none: anywhere)."] },
+    }
+    NewLabel(inner, L["Type"]):SetPoint("TOPLEFT", 8, TOP - 62)
+    f.kind = NewSwitch(inner, nil, {
+        { text = KIND_TEXT.dungeons.name, value = "dungeons" },
+        { text = KIND_TEXT.raids.name, value = "raids" },
+        { text = KIND_TEXT.battlegrounds.name, value = "battlegrounds" },
+        { text = KIND_TEXT.activities.name, value = "activities" },
+    }, function() return f.tab end, function(kind) f.tab = kind f.rescroll = true f:Refresh() end)
+    f.kind:SetPoint("TOPLEFT", LEFT, TOP - 58)
+
+    -- The shown kind's choice: none, any, or the list.
+    local function SetMode(mode)
+        draft.mode[f.tab] = mode
+        f:Refresh()
+    end
+    f.modes = {
+        NewRadio(inner, "", function() SetMode("none") end),
+        NewRadio(inner, "", function() SetMode("any") end),
+        NewRadio(inner, L["Chosen in the list"], function() SetMode("list") end),
+    }
+    f.modes[1].value, f.modes[2].value, f.modes[3].value = "none", "any", "list"
+    f.modes[2]:SetScript("OnEnter", function(self)
+        local from = not P.AnyOpen(f.tab, UnitLevel("player")) and P.KindMin(f.tab)
+        ShowTooltip(self, { self.label:GetText(), KIND_TEXT[f.tab].tip,
+            from and ("|cffff2020" .. format(L["None is open at your level: from level %d."], from) .. "|r") or nil })
+    end)
+    f.modes[2]:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    function f:LayoutModes()
+        local x = LEFT
+        for i, b in ipairs(self.modes) do
+            if i == 1 then b.label:SetText(KIND_TEXT[self.tab].none) end
+            if i == 2 then
+                b.label:SetText(KIND_TEXT[self.tab].any)
+                local open = P.AnyOpen(self.tab, UnitLevel("player"))
+                b:SetEnabled(open)
+                b.label:SetFontObject(open and "GameFontHighlight" or "GameFontDisable")
+            end
+            local w = math.ceil(b.label:GetStringWidth() or 0)
+            b:SetHitRectInsets(0, -(w + 6), 0, 0)
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", x, TOP - 86)
+            b:SetChecked(draft.mode[self.tab] == b.value)
+            x = x + 18 + 4 + w + 22
+        end
+    end
+    -- On the right: the kinds mix (each its own choice).
+    f.mixHint = NewLabel(inner, L["Each kind has its own choice: mix them as you like."], "GameFontDisableSmall")
+    f.mixHint:SetPoint("TOPRIGHT", inner, "TOPRIGHT", -24, TOP - 84)
+    f.mixHint:SetWidth(210)
+    f.mixHint:SetJustifyH("RIGHT")
+
+    -- Is this one ticked: chosen in the list, or taken by "any" (at my level)?
+    local function Ticked(key)
+        local kind = KindOf(key)
+        local mode = draft.mode[kind]
+        if mode == "any" then return ns.CanEnter(key) and P.AnyFitsKind(kind, key, UnitLevel("player")) end
+        return mode == "list" and draft.dungeons[key] == true
+    end
     f.list = NewScrollList(inner, 22, function(row, d)
         if not row.built then
             row.check = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
@@ -2041,18 +2526,108 @@ local function BuildAvailabilityForm(parent, onDone)
             row.built = true
         end
         SetDungeonLine(row, d)
-        row.check:SetChecked(draft.dungeons[d.key] == true)
-        row.check:SetScript("OnEnter", function() DungeonTip(row, d) end)
+        if d.activity then row.name:SetText(ns.KindName(d.key)) end
+        local ticked = Ticked(d.key)
+        row.check:SetChecked(ticked)
+        -- A raid or a battleground below its level: can't be ticked (the game won't let me in),
+        -- says why.
+        local open = ns.CanEnter(d.key)
+        row.check:SetEnabled(open or ticked)
+        row.check:SetMotionScriptsWhileDisabled(true)
+        row.name:SetAlpha(open and 1 or 0.5)
+        row.check:SetScript("OnEnter", function()
+            if not open then
+                ShowTooltip(row, { ns.DungeonLabel(d), format(d.bg and L["From level %d."] or L["Level %d only."], d.min) })
+            else
+                DungeonTip(row, d)
+            end
+        end)
         row.check:SetScript("OnLeave", function() GameTooltip:Hide() end)
         row.check:SetScript("OnClick", function(self)
+            local kind = KindOf(d.key)
+            if draft.mode[kind] ~= "list" then
+                -- A list from what showed ticked: "any"'s ones, or none.
+                local from = {}
+                for _, e in ipairs(f:Choices()) do if Ticked(e.key) then from[e.key] = true end end
+                for key in pairs(draft.dungeons) do if KindOf(key) == kind then draft.dungeons[key] = nil end end
+                for key in pairs(from) do draft.dungeons[key] = true end
+                draft.mode[kind] = "list"
+            end
             draft.dungeons[d.key] = self:GetChecked() and true or nil
-            draft.any = false
             f:Refresh()
         end)
     end)
-    f.list:SetPoint("TOPLEFT", LEFT + 16, TOP - 108)
+    f.list:SetPoint("TOPLEFT", LEFT + 16, TOP - 110)
     f.list:SetPoint("RIGHT", inner, "RIGHT", -24, 0)
     f.list:SetHeight(22 * 7)
+
+    -- Activities tab, under its five types: the zones of my activities (none: anywhere). A field
+    -- to add one (like the create form's zone field), then one tag per zone (a click removes it),
+    -- as wide as its name: beside the field, then on the line under it.
+    local ZONE_TOP = TOP - 110 - 22 * #ns.Activities - 6
+    f.zoneLabel = NewLabel(inner, L["Zones"])
+    f.zoneLabel:SetPoint("TOPLEFT", LEFT + 20, ZONE_TOP - 4)
+    f.zoneAdd = NewZoneInput(inner, 220, function() return nil end, function(id)
+        local n = 0
+        for _ in pairs(draft.zones) do n = n + 1 end
+        if n < P.ZONES_MAX then draft.zones[id] = true end
+        f:Refresh()
+    end, true)
+    f.zoneAdd:SetPoint("TOPLEFT", LEFT + 80, ZONE_TOP)
+    f.zonePlaceholder = SetPlaceholder(f.zoneAdd, L["Add a zone..."])
+    f.zoneHint = NewLabel(inner, "", "GameFontDisableSmall")
+    f.zoneHint:SetPoint("LEFT", f.zoneAdd, "RIGHT", 10, 0)
+    f.zoneTags = {}
+    for i = 1, P.ZONES_MAX do
+        local tag = NewButton(inner, "", 100, 20)
+        tag:SetNormalFontObject("GameFontHighlightSmall")
+        tag:SetHighlightFontObject("GameFontHighlightSmall")
+        tag:SetScript("OnClick", function(self)
+            draft.zones[self.mapID] = nil
+            f:Refresh()
+        end)
+        tag:SetScript("OnEnter", function(self)
+            ShowTooltip(self, { ns.ZoneLabel(self.mapID) or "", L["Click: remove this zone."] })
+        end)
+        tag:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        f.zoneTags[i] = tag
+    end
+
+    function f:UpdateZones()
+        local shown = self.tab == "activities"
+        -- (The list leaves the zones' rows free: it would take their clicks.)
+        self.list:SetHeight(22 * (shown and #ns.Activities or 7))
+        self.zoneLabel:SetShown(shown)
+        self.zoneAdd:SetShown(shown)
+        self.zoneHint:SetShown(shown)
+        local ids = {}
+        for id in pairs(draft.zones) do ids[#ids + 1] = id end
+        table.sort(ids, function(a, b) return (ns.ZoneName(a) or "") < (ns.ZoneName(b) or "") end)
+        -- Two lines: beside the field, then under it (from the label).
+        local right = (inner:GetWidth() or 700) - 24
+        local lines = { { x = LEFT + 80 + 220 + 10, y = ZONE_TOP - 1 }, { x = LEFT + 20, y = ZONE_TOP - 26 } }
+        local line = 1
+        for i, tag in ipairs(self.zoneTags) do
+            local id = ids[i]
+            tag.mapID = id
+            if id and shown then
+                tag:SetText((ns.ZoneName(id) or tostring(id)) .. "  |cffff6060x|r")
+                local width = math.ceil(tag:GetFontString():GetStringWidth()) + 24
+                tag:SetWidth(width)
+                if lines[line].x + width > right and line < #lines then line = line + 1 end
+                tag:ClearAllPoints()
+                tag:SetPoint("TOPLEFT", lines[line].x, lines[line].y)
+                lines[line].x = lines[line].x + width + 4
+            end
+            tag:SetShown(id ~= nil and shown)
+        end
+        local full = #ids >= P.ZONES_MAX
+        if full then self.zoneAdd:Disable() else self.zoneAdd:Enable() end
+        self.zonePlaceholder:SetText(full and format(L["%d at most"], P.ZONES_MAX) or L["Add a zone..."])
+        self.zoneHint:SetText(#ids == 0 and L["None: anywhere"] or "")
+        local alpha = draft.mode.activities == "none" and 0.45 or 1
+        for _, w in ipairs({ self.zoneLabel, self.zoneAdd, self.zoneHint }) do w:SetAlpha(alpha) end
+    end
 
     -- Duration: one button per length, the chosen one lit.
     NewLabel(inner, L["Duration"]):SetPoint("TOPLEFT", 8, TOP - 280)
@@ -2119,12 +2694,58 @@ local function BuildAvailabilityForm(parent, onDone)
     -- The form starts from my saved choices each time the page opens (and after Save / Stop).
     function f:Load()
         local s = P.Settings()
-        draft = { roles = CopyTable(ns.Groups:GetMyRoles()), dungeons = CopyTable(s.dungeons),
-            duration = s.duration or P.DEFAULT_DURATION, note = s.note or "" }
-        draft.any = not next(draft.dungeons)
+        draft = { roles = CopyTable(ns.Groups:GetMyRoles()), dungeons = CopyTable(s.dungeons), zones = CopyTable(s.zones),
+            duration = s.duration or P.DEFAULT_DURATION, note = s.note or "", mode = {} }
+        for _, kind in ipairs(P.KINDS) do draft.mode[kind] = s.any[kind] and "any" or "none" end
+        for key in pairs(draft.dungeons) do
+            if draft.mode[KindOf(key)] == "none" then draft.mode[KindOf(key)] = "list" end
+        end
+        -- Opens on the first kind I want something of.
+        self.tab = "dungeons"
+        for i = #P.KINDS, 1, -1 do
+            if draft.mode[P.KINDS[i]] ~= "none" then self.tab = P.KINDS[i] end
+        end
+        self.rescroll = true
         self.note:SetText(draft.note)
     end
     f:SetScript("OnShow", function(self) self:Load() end)
+
+    -- The list: the dungeons, raids, battlegrounds or activity types (the switch's kind).
+    function f:Choices()
+        if self.tab == "activities" then return ns.Activities end
+        local tab = self.tab
+        return PickableDungeons(false, true, function(d) return KindOf(d.key) == tab end)
+    end
+
+    -- What I want, as Players.Apply takes it: the ticks of the "list" kinds, the "any" kinds.
+    function f:Wanted()
+        local dungeons, any = {}, {}
+        for key in pairs(draft.dungeons) do
+            if draft.mode[KindOf(key)] == "list" then dungeons[key] = true end
+        end
+        for kind, mode in pairs(draft.mode) do
+            if mode == "any" then any[kind] = true end
+        end
+        return dungeons, any
+    end
+
+    -- The switch: each kind's name with its choice: "(any)", how many are ticked ("Raids (1)"),
+    -- or nothing.
+    function f:UpdateKinds()
+        -- "Any" of a kind with none open at my level (raids below 60): none.
+        for kind, mode in pairs(draft.mode) do
+            if mode == "any" and not P.AnyOpen(kind, UnitLevel("player")) then draft.mode[kind] = "none" end
+        end
+        local dungeons = self:Wanted()
+        local counts = { dungeons = 0, raids = 0, battlegrounds = 0, activities = 0 }
+        for key in pairs(dungeons) do counts[KindOf(key)] = counts[KindOf(key)] + 1 end
+        for _, b in ipairs(self.kind.buttons) do
+            local n, t = counts[b.value], KIND_TEXT[b.value]
+            b:SetText(draft.mode[b.value] == "any" and t.anyName or (t.name .. (n > 0 and (" (" .. n .. ")") or "")))
+        end
+        self.kind:Update()
+        self:LayoutModes()
+    end
 
     function f:Refresh()
         if not draft then self:Load() end
@@ -2142,27 +2763,34 @@ local function BuildAvailabilityForm(parent, onDone)
             button:SetAllowed(ns.CanTakeRole(class, role))
             button:SetChecked(draft.roles[role] == true)
         end
-        self.any:SetChecked(draft.any)
-        self.chosen:SetChecked(not draft.any)
-        SetListData(self.list, PickableDungeons(false))
-        self.list:SetAlpha(draft.any and 0.45 or 1)
+        local choices = self:Choices()
+        SetListData(self.list, choices)
+        -- Opened, or another kind: on the first one ticked, or the first green one.
+        if self.rescroll then
+            self.rescroll = nil
+            ScrollToStart(self.list, choices, function(d) return d end, function(d) return Ticked(d.key) end)
+        end
+        self:UpdateKinds()
+        self:UpdateZones()
+        -- Not my own list (none, or what "any" takes): faded, still clickable (a tick starts one).
+        self.list:SetAlpha(draft.mode[self.tab] == "list" and 1 or 0.45)
         for _, b in ipairs(self.durations) do
             if b.seconds == draft.duration then b:LockHighlight() else b:UnlockHighlight() end
         end
 
         -- Preview: the same two lines as in the Players list (and its tooltip with everything).
-        local dungeons = (not draft.any) and draft.dungeons or nil
+        local dungeons, any = self:Wanted()
         local me = ns.FullName("player")
         self.preview.name:SetText(NameText(me, class) .. " |cff808080" .. format(L["Level %d"], UnitLevel("player")) .. "|r")
-        self.preview.detail:SetText(AvailDetail(draft.roles, dungeons, draft.note, L["any dungeon at their level"]))
-        self.preview.tooltip = AvailTooltip(NameText(me, class), draft.roles, dungeons, draft.note, L["any dungeon at their level"])
+        self.preview.detail:SetText(AvailDetail(draft.roles, dungeons, any, draft.note, draft.zones))
+        self.preview.tooltip = AvailTooltip(NameText(me, class), UnitLevel("player"), draft.roles, dungeons, any, draft.note, draft.zones)
 
         -- Buttons: start (or save), and stop while available.
         local why
         if not next(draft.roles) then
             why = L["Tick at least one role you can play first."]
-        elseif not draft.any and not next(draft.dungeons) then
-            why = L["Choose at least one dungeon, or any dungeon at my level."]
+        elseif not next(dungeons) and not next(any) then
+            why = L["Choose something for at least one kind: any, or ticked in its list."]
         elseif not active and (ns.InParty() or ns.Groups:GetMine()) then
             why = InPartyText(false)
         end
@@ -2178,7 +2806,11 @@ local function BuildAvailabilityForm(parent, onDone)
     f.confirm:SetScript("OnClick", function()
         local active = P:IsActive()
         local d = CopyTable(draft)
-        if d.any then wipe(d.dungeons) end
+        d.dungeons, d.any = f:Wanted()
+        -- (Zones are for activities: none wanted, none kept.)
+        local activity = d.any.activities == true
+        for key in pairs(d.dungeons) do if ns.IsActivity(key) then activity = true end end
+        if not activity then wipe(d.zones) end
         local ok, err = P:Apply(d, not active)
         if ok then
             f:Load()
@@ -2233,38 +2865,6 @@ local function WithTooltip(widget, lines)
     return widget
 end
 
--- A row of buttons that work as one switch: the chosen one stays lit. choices: { text, value };
--- get() returns the chosen value, set(value) picks one.
-local function NewSwitch(parent, width, choices, get, set)
-    local s = CreateFrame("Frame", nil, parent)
-    s:SetSize(width * #choices, 22)
-    s.buttons = {}
-    for i, choice in ipairs(choices) do
-        local b = NewButton(s, choice.text, width, 22)
-        b:SetPoint("LEFT", (i - 1) * width, 0)
-        b.value = choice.value
-        b:SetScript("OnClick", function() set(choice.value) end)
-        if choice.tip then
-            b:SetScript("OnEnter", function(self) ShowTooltip(self, { choice.text, choice.tip }) end)
-            b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        end
-        s.buttons[i] = b
-    end
-    function s:Update()
-        local value = get()
-        for _, b in ipairs(self.buttons) do
-            if b.value == value then
-                b:LockHighlight()
-                b:GetFontString():SetTextColor(1, 1, 1)
-            else
-                b:UnlockHighlight()
-                b:GetFontString():SetTextColor(1, 0.82, 0)
-            end
-        end
-    end
-    return s
-end
-
 local function BuildGroupsPanel()
     local p = NewPanel()
     p.header = NewPageTitle(p, "")
@@ -2311,8 +2911,9 @@ local function BuildGroupsPanel()
     p.newbie:SetScript("OnLeave", function() GameTooltip:Hide() end)
     local G = ns.Groups
 
-    -- Filters, always shown under the bar, on two lines. Line 1: all / dungeons / activities, and
-    -- for the last two one dropdown of their dungeons or types. Line 2: the two checkboxes, and
+    -- Filters, always shown under the bar, on two lines. Line 1: all / dungeons / raids /
+    -- battlegrounds / activities (each button as wide as its name), and for the last four one
+    -- dropdown of their dungeons, raids, battlegrounds or types. Line 2: the checkboxes, and
     -- Reset (with how many filters are on). Reset leaves the bar above alone (it's about me).
     local fp = CreateFrame("Frame", nil, p, "BackdropTemplate")
     fp:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -2)
@@ -2322,19 +2923,24 @@ local function BuildGroupsPanel()
     BoxBackdrop(fp, { 1, 0.82, 0, 0.12 }, { 1, 0.82, 0, 0.8 })
     p.filterPanel = fp
 
-    fp.kind = NewSwitch(fp, 96, {
+    fp.kind = NewSwitch(fp, nil, {
         { text = L["All"], value = "all" },
         { text = L["Dungeons"], value = "dungeons" },
-        { text = L["Activities"], value = "activities", tip = L["Groups that aren't dungeons: quests, world bosses, farming, PvP..."] },
+        { text = L["Raids"], value = "raids" },
+        { text = L["Battlegrounds"], value = "battlegrounds" },
+        { text = L["Activities"], value = "activities", tip = L["Groups that aren't dungeons, raids or battlegrounds: quests, world bosses, farming, world PvP..."] },
     }, function() return G:GetBrowseKind() end, function(kind) G:SetBrowseKind(kind) end)
     fp.kind:SetPoint("TOPLEFT", 8, -7)
 
-    -- The dungeons (kind "dungeons"): one, or all of them.
-    fp.dungeons = NewDungeonPicker(fp, 300, function()
+    -- The dungeons, raids or battlegrounds (their kind): one, or all of them.
+    local ALL_TEXT = { raids = L["All raids"], battlegrounds = L["All battlegrounds"] }
+    local function AllText() return ALL_TEXT[G:GetBrowseKind()] or L["All dungeons"] end
+    fp.dungeons = NewDungeonPicker(fp, 280, function()
         local sub = G:GetSubFilter()
-        return sub and ns.DungeonName(sub) or L["All dungeons"]
+        return sub and ns.DungeonName(sub) or AllText()
     end, {
         withTest = true, noActivities = true,
+        only = function(d) return ns.Groups.KindOf(d.key) == G:GetBrowseKind() end,
         isSelected = function(key) return G:GetSubFilter() == key end,
         selected = function() return G:GetSubFilter() end,
         onPick = function(key) G:SetSubFilter(key) end,
@@ -2345,7 +2951,7 @@ local function BuildGroupsPanel()
     -- The activity types (kind "activities"): one, or all of them. Same place.
     fp.types = ns.NewDropdown(fp)
     fp.types.large = true -- (rows like the dungeon list's)
-    fp.types:SetWidth(300)
+    fp.types:SetWidth(280)
     fp.types:SetPoint("LEFT", fp.kind, "RIGHT", 16, 0)
     fp.types:SetupMenu(function(_, root)
         root:CreateRadio(L["All types"], function() return G:GetSubFilter() == nil end, function() G:SetSubFilter(nil) end)
@@ -2365,10 +2971,10 @@ local function BuildGroupsPanel()
     fp.role = FilterCheck(L["Needs one of my roles"], L["Groups that need a role I can play"],
         function() return G:GetFilters().role == true end, function(on) G:SetFilter("role", on) end)
     fp.role:SetPoint("BOTTOMLEFT", 6, 5)
-    fp.level = FilterCheck(L["At my level"], L["Dungeons, and activities in a zone, at my level (a few levels either way). An activity without a zone is always shown."],
+    fp.level = FilterCheck(L["At my level"], L["Dungeons, and activities in a zone, at my level (a few levels either way). Raids: level 60 only. Battlegrounds: from their first level. An activity without a zone is always shown."],
         function() return G:GetFilters().level == true end, function(on) G:SetFilter("level", on) end)
     PlaceAfterLabel(fp.level, fp.role, 24)
-    -- Activities only: hidden on the Dungeons tab.
+    -- Activities only: shown on the All and Activities tabs.
     fp.zone = FilterCheck(L["In my zone"], L["Activities in the zone you're in. Dungeons, and activities without a zone, are always shown."],
         function() return G:GetFilters().zone == true end, function(on) G:SetFilter("zone", on) end)
     PlaceAfterLabel(fp.zone, fp.level, 24)
@@ -2383,11 +2989,15 @@ local function BuildGroupsPanel()
     function fp:Refresh()
         self.kind:Update()
         local kind = G:GetBrowseKind()
-        self.dungeons:SetShown(kind == "dungeons")
+        local list = kind ~= "all" and kind ~= "activities"
+        self.dungeons:SetShown(list)
         self.types:SetShown(kind == "activities")
-        if kind == "dungeons" then self.dungeons:Update() end
+        if list then
+            self.dungeons.opts.clearText = AllText()
+            self.dungeons:Update()
+        end
         if kind == "activities" then self.types:GenerateMenu() end
-        self.zone:SetShown(kind ~= "dungeons")
+        self.zone:SetShown(not list)
         for _, cb in ipairs({ self.role, self.level, self.zone }) do cb:SetChecked(cb.get()) end
         local n = G:CountFilters()
         self.reset:SetText(n > 0 and format(L["Reset (%d)"], n) or L["Reset"])
@@ -2456,6 +3066,34 @@ local function BuildGroupsPanel()
             return out
         end
         active, busy = Ordered(active), Ordered(busy)
+        -- Planned groups (Schedule.lua): mine and the ones I signed up for first, then by start
+        -- time. Cancelled ones only when I'm in them, for 30 min after I first see them cancelled.
+        local planned, withMe = {}, 0
+        local others = {}
+        local nowTime = GetServerTime()
+        for _, rec in ipairs(ns.Schedule:List()) do
+            local l = ns.Schedule:AsListing(rec)
+            local entry = { listing = l, planned = rec, dim = l.cancelled }
+            -- (Started: it's in the open groups now. Not started long after its time: over. A
+            -- weekly group shows its next date.)
+            if ns.Schedule:IsOver(rec, nowTime) or ns.Groups:ForPlan(rec.id) then
+                -- (not listed)
+            elseif ns.Schedule:MyState(rec) then
+                if l.cancelled and not ns.Schedule:CancelShown(rec, nowTime) then
+                    -- (seen cancelled long enough)
+                else
+                    planned[#planned + 1] = entry
+                    withMe = withMe + 1
+                end
+            elseif l.cancelled then
+                -- (nothing to do with it)
+            elseif not ns.Groups:PassesFilters(l) and not (UI.focusGroup and UI.focusGroup.id == l.id) then
+                filtered = filtered + 1
+            else
+                others[#others + 1] = entry
+            end
+        end
+        for _, e in ipairs(others) do planned[#planned + 1] = e end
         local openCount = #active
         local list = {}
         if #invitations > 0 then
@@ -2464,6 +3102,28 @@ local function BuildGroupsPanel()
             if #active > 0 then list[#list + 1] = { separator = true, text = format(L["Open groups (%d)"], openCount) } end
         end
         for _, entry in ipairs(active) do list[#list + 1] = entry end
+        -- Planned: folded unless opened (kept), or when it holds the group to show.
+        if #planned > 0 then
+            local open = ns.db.showPlanned == true
+            for _, entry in ipairs(planned) do
+                if UI.focusGroup and entry.listing.id == UI.focusGroup.id then open = true end
+            end
+            list[#list + 1] = { separator = true, open = open,
+                text = format(L["Planned (%d)"], #planned)
+                    .. (withMe > 0 and ("  |cff20ff20" .. format(L["(%d with you)"], withMe) .. "|r") or ""),
+                onClick = function()
+                    if open then
+                        ns.db.showPlanned = nil
+                        UI.focusGroup = nil
+                    else
+                        ns.db.showPlanned = true
+                    end
+                    UI:Refresh()
+                end }
+            if open then
+                for _, entry in ipairs(planned) do list[#list + 1] = entry end
+            end
+        end
         -- In progress or full: folded unless opened (kept), or when a [View] link points in there.
         if #busy > 0 then
             local open = ns.db.showBusy == true
@@ -2504,6 +3164,224 @@ local COL = 140        -- x of the input column
 local MEMBER_ROW = 30  -- member rows height
 local VISIBLE_MEMBERS = 5
 
+-- Day and time of a planned group, read and typed on the player's own game clock (Clock.lua):
+-- once (a day: today and the next 7) or every week (one or more weekdays), a time box, AM / PM on
+-- a 12 h clock, which clock that is, and the result ("Tomorrow at 8:30 PM (in 21 h)") or what's
+-- wrong. picker:Get() gives the server time of the first date and, every week, the week's dates
+-- as offsets from it (Schedule.lua's rep), or nil and why; picker:Set(t, rep) shows a group's.
+-- onChange() after each change. Until the player changes something, Get() gives the group's own
+-- start and rep as Set() had them: an edit that doesn't touch the time keeps it as it is (a
+-- weekly group's dates may show different times across a daylight saving change, and a group's
+-- time may have passed during its start window).
+local function NewWhenPicker(parent, onChanged)
+    local C = ns.Clock
+    -- Once: today and the next 6 days (a 7th, the same weekday as today, could only take an
+    -- earlier time than now: a week ahead at most).
+    local function Days() return C.Days(6) end
+    local w = CreateFrame("Frame", nil, parent)
+    local function onChange()
+        w.touched = true
+        onChanged()
+    end
+    w:SetHeight(84)
+    w.dayIndex = 1
+    w.wdays = {}
+    NewLabel(w, L["Repeat"]):SetPoint("TOPLEFT", 8, -8)
+    w.repeatSwitch = NewSwitch(w, 110, {
+        { text = L["Once"], value = "once" },
+        { text = L["Every week"], value = "weekly",
+            tip = L["The group comes back every week on the days you tick. Players stay from week to week, and can say they can't come on one date."] },
+    }, function() return w.weekly and "weekly" or "once" end, function(v)
+        w.weekly = v == "weekly" or nil
+        if w.weekly and not next(w.wdays) then
+            -- (starts on the day chosen for once)
+            local d = Days()[w.dayIndex]
+            if d then w.wdays[d.wday] = true end
+        end
+        onChange()
+    end)
+    w.repeatSwitch:SetPoint("TOPLEFT", COL, -2)
+    w.dayLabel = NewLabel(w, L["Day"])
+    w.dayLabel:SetPoint("TOPLEFT", 8, -36)
+    w.day = ns.NewDropdown(w)
+    w.day:SetWidth(230)
+    w.day:SetPoint("TOPLEFT", COL, -30)
+    w.day:SetupMenu(function(_, root)
+        for i, d in ipairs(Days()) do
+            root:CreateRadio(d.text, function() return w.dayIndex == i end, function()
+                w.dayIndex = i
+                onChange()
+            end)
+        end
+    end)
+    -- Every week: a button per weekday, Monday first, lit when ticked.
+    w.wdayButtons = {}
+    for i, wd in ipairs(C.Weekdays()) do
+        local b = NewButton(w, wd.short, 36, 22)
+        b:SetPoint("TOPLEFT", COL + (i - 1) * 36, -30)
+        b:SetScript("OnClick", function()
+            w.wdays[wd.wday] = not w.wdays[wd.wday] or nil
+            onChange()
+        end)
+        b:SetScript("OnEnter", function(self) ShowTooltip(self, { wd.name }) end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        b.wday = wd.wday
+        w.wdayButtons[i] = b
+    end
+    local timeLabel = NewLabel(w, L["Time"])
+    w.time = NewInput(w, 70, 10)
+    w.time:SetPoint("LEFT", timeLabel, "RIGHT", 12, 0)
+    SetPlaceholder(w.time, C.TwelveHour() and "8:30" or "20:30")
+    w.time:HookScript("OnTextChanged", function(_, user) if user then onChange() end end)
+    w.time:HookScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    w.ampm = NewSwitch(w, 48, { { text = L["AM"], value = "am" }, { text = L["PM"], value = "pm" } },
+        function() return w.pm and "pm" or "am" end,
+        function(v)
+            w.pm = v == "pm"
+            onChange()
+        end)
+    w.ampm:SetPoint("LEFT", w.time, "RIGHT", 8, 0)
+    w.clock = NewLabel(w, "", "GameFontDisableSmall")
+    w.info = NewInfoIcon(w, { L["Day and time"],
+        L["In your game clock's time (the clock by the minimap: realm or local time, 24 h or AM/PM). Everyone sees it in their own clock."] })
+    w.result = NewLabel(w, "", "GameFontHighlightSmall")
+    w.result:SetPoint("TOPLEFT", COL + 4, -64)
+    w.result:SetPoint("RIGHT", w, "RIGHT", -8, 0)
+    w.result:SetJustifyH("LEFT")
+
+    -- The typed time: hour and minute, or nil and why.
+    local function Typed()
+        local text = strtrim(w.time:GetText() or "")
+        if text == "" then return nil, nil, L["Type the time it starts."] end
+        local pm
+        if C.TwelveHour() then pm = w.pm == true end
+        local h, m = C.ParseTime(text, pm)
+        if not h then
+            return nil, nil, format(L["That's not a time: type it like %s."], C.TwelveHour() and "8:30" or "20:30")
+        end
+        return h, m
+    end
+
+    -- First date, week offsets (every week) or nil, and why when there's no date.
+    function w:Get()
+        if self.setStart and not self.touched then return self.setStart, self.setRep end
+        local h, m, why = Typed()
+        if not h then return nil, nil, why end
+        local now = GetServerTime()
+        if self.weekly then
+            local dates = {}
+            for wday in pairs(self.wdays) do
+                local t = C.NextWeekday(wday, h, m, now)
+                if t then dates[#dates + 1] = t end
+            end
+            if #dates == 0 then return nil, nil, L["Tick the days it comes back on."] end
+            table.sort(dates)
+            local rep = {}
+            for i, t in ipairs(dates) do rep[i] = t - dates[1] end
+            return dates[1], rep
+        end
+        local days = Days()
+        local d = days[self.dayIndex] or days[1]
+        local t = C.FromFields(d.year, d.month, d.day, h, m)
+        if t <= now + 60 then return nil, nil, L["That time has already passed."] end
+        if t > now + ns.Schedule.AHEAD_MAX then return nil, nil, L["A group can be planned up to a week ahead."] end
+        return t
+    end
+
+    -- The first date (or nil and why), for what only needs it.
+    function w:Start()
+        local t, _, why = self:Get()
+        return t, why
+    end
+
+    function w:Set(t, rep)
+        self.setStart, self.setRep, self.touched = t, rep, nil
+        local f = C.Fields(t)
+        self.dayIndex = 1
+        for i, d in ipairs(Days()) do
+            if d.year == f.year and d.month == f.month and d.day == f.day then self.dayIndex = i end
+        end
+        self.weekly = rep and true or nil
+        wipe(self.wdays)
+        for _, off in ipairs(rep or { 0 }) do self.wdays[C.Wday(t + off)] = true end
+        if C.TwelveHour() then
+            self.pm = f.hour >= 12
+            local h = f.hour % 12
+            self.time:SetText(format("%d:%02d", h == 0 and 12 or h, f.min))
+        else
+            self.time:SetText(format("%02d:%02d", f.hour, f.min))
+        end
+    end
+
+    function w:Clear()
+        self.dayIndex, self.pm, self.weekly = 1, nil, nil
+        self.setStart, self.setRep, self.touched = nil, nil, nil
+        wipe(self.wdays)
+        self.time:SetText("")
+        self.time:ClearFocus()
+    end
+
+    -- Returns what Get() does.
+    function w:Refresh()
+        local twelve = C.TwelveHour()
+        local weekly = self.weekly == true
+        self.repeatSwitch:Update()
+        self.dayLabel:SetText(weekly and L["Days"] or L["Day"])
+        self.day:SetShown(not weekly)
+        for _, b in ipairs(self.wdayButtons) do
+            b:SetShown(weekly)
+            if self.wdays[b.wday] then
+                b:LockHighlight()
+                b:GetFontString():SetTextColor(1, 1, 1)
+            else
+                b:UnlockHighlight()
+                b:GetFontString():SetTextColor(1, 0.82, 0)
+            end
+        end
+        timeLabel:ClearAllPoints()
+        timeLabel:SetPoint("LEFT", weekly and self.wdayButtons[#self.wdayButtons] or self.day, "RIGHT", 18, 0)
+        self.ampm:SetShown(twelve)
+        if twelve then self.ampm:Update() end
+        self.clock:ClearAllPoints()
+        self.clock:SetPoint("LEFT", twelve and self.ampm or self.time, "RIGHT", 10, 0)
+        self.clock:SetText("(" .. C.Name() .. ")")
+        self.info:ClearAllPoints()
+        self.info:SetPoint("LEFT", self.clock, "RIGHT", 6, 0)
+        self.day:GenerateMenu()
+        local t, rep, why = self:Get()
+        if t then
+            local text = "|cff9fdfff" .. C.When(t) .. "|r  |cff808080(" .. C.Until(t) .. ")|r"
+            if rep then
+                local dates = {}
+                for i, off in ipairs(rep) do dates[i] = t + off end
+                text = "|cff9fdfff" .. C.Every(dates) .. "|r  |cff808080" .. L["first:"] .. "|r " .. text
+            end
+            self.result:SetText(text)
+        elseif strtrim(self.time:GetText() or "") ~= "" then
+            self.result:SetText("|cffff4040" .. why .. "|r")
+        else
+            self.result:SetText("")
+        end
+        return t, rep, why
+    end
+    return w
+end
+
+
+-- "Every Tuesday and Thursday at 8:30 PM" from a first date and its week's offsets.
+function Planned.WhenText(start, rep)
+    local dates = {}
+    for i, off in ipairs(rep) do dates[i] = start + off end
+    return ns.Clock.Every(dates)
+end
+
+-- The same day and time as a planned group's data d (weekly: the same days and times, whatever
+-- week the dates fall in).
+function Planned.SameWhen(start, rep, d)
+    if not rep or not d.rep then return not rep and not d.rep and start == d.start end
+    return ns.Schedule.SameWeek(start, rep, d.start, d.rep)
+end
+
 local function BuildCreateForm(parent)
     local f = CreateFrame("Frame", nil, parent)
     f:SetAllPoints()
@@ -2511,6 +3389,7 @@ local function BuildCreateForm(parent)
     f.extra = {}      -- typed players to invite: { name, class, level }
 
     local formTitle = NewPageTitle(f, L["Create a group"])
+    f.formTitle = formTitle
     -- The form keeps the last group's choices on purpose (you often post the same again);
     -- this starts it from empty.
     local reset = NewButton(f, L["Reset"], 110, 20)
@@ -2518,15 +3397,25 @@ local function BuildCreateForm(parent)
     reset:SetScript("OnClick", function() f:Reset() end)
     local back = NewButton(f, L["Back"], 110)
     back:SetPoint("TOPRIGHT", -2, -4)
-    back:SetScript("OnClick", function() UI:ShowPage("browse") end)
+    back:SetScript("OnClick", function()
+        -- (Editing a planned group: back to its page, the form emptied on the next look.)
+        if f.editing then
+            UI.editPlanned = nil
+            UI:ShowPlanned(f.editing)
+            return
+        end
+        UI:ShowPage("browse")
+    end)
 
     -- Dungeon (or activity, below)
     -- The chosen dungeon shows with its range, in its difficulty color.
     local dropdown = NewDungeonPicker(f, 360, function()
         local d = f.dungeon and ns.DungeonByKey(f.dungeon)
-        return d and ns.DungeonLabel(d) or ("|cff808080" .. L["Choose a dungeon"] .. "|r")
+        return d and ns.DungeonLabel(d) or ("|cff808080" .. (f.raid and L["Choose a raid"]
+            or f.bg and L["Choose a battleground"] or L["Choose a dungeon"]) .. "|r")
     end, {
         withTest = true, noActivities = true,
+        only = function(d) return (d.raid == true) == (f.raid == true) and (d.bg == true) == (f.bg == true) end,
         isSelected = function(key) return f.dungeon == key end,
         selected = function() return f.dungeon end,
         onPick = function(key) f.dungeon = key; f.error = nil; f:Refresh() end,
@@ -2563,18 +3452,41 @@ local function BuildCreateForm(parent)
     end)
     availHint:Hide()
 
-    -- Type: dungeon or activity, the first row. An activity hides the dungeon row and shows its
-    -- type, title and zone (two rows); everything below moves down (f.body).
+    -- Type: dungeon, raid, battleground or activity, the first row. A raid or a battleground is a
+    -- dungeon picked from its own list (its size with it). An activity hides the dungeon row and
+    -- shows its type, title and zone (two rows); everything below moves down (f.body). Each
+    -- button as wide as its name, so the four and When fit on the row in French too.
     NewLabel(f, L["Type"]):SetPoint("TOPLEFT", 8, -50)
-    f.kind = NewSwitch(f, 110, {
+    f.kind = NewSwitch(f, nil, {
         { text = L["Dungeon"], value = "dungeon" },
-        { text = L["Activity"], value = "activity", tip = L["Groups that aren't dungeons: quests, world bosses, farming, PvP..."] },
-    }, function() return f.activity and "activity" or "dungeon" end, function(kind)
+        { text = L["Raid"], value = "raid" },
+        { text = L["Battleground"], value = "bg" },
+        { text = L["Activity"], value = "activity", tip = L["Groups that aren't dungeons, raids or battlegrounds: quests, world bosses, farming, world PvP..."] },
+    }, function() return f.activity and "activity" or f.raid and "raid" or f.bg and "bg" or "dungeon" end, function(kind)
         f.activity = kind == "activity" or nil
+        local raid, bg = kind == "raid" or nil, kind == "bg" or nil
+        -- (a dungeon chosen isn't a raid or a battleground, and the other way)
+        if raid ~= f.raid or bg ~= f.bg then f.dungeon = nil end
+        f.raid, f.bg = raid, bg
         f.error = nil
         f:Refresh()
     end)
     f.kind:SetPoint("TOPLEFT", COL, -44)
+
+    -- When: now (the group goes up now, with my party and the players to invite), or later (a
+    -- day and a time: a planned group, Schedule.lua; players sign up until then). Later swaps
+    -- the group members for the day and time. On the right of the Type row.
+    f.when = NewSwitch(f, nil, {
+        { text = L["Now"], value = "now" },
+        { text = L["Later"], value = "later", tip = L["Plan the group for a day and time, up to a week ahead. Players sign up until then."] },
+    }, function() return f.later and "later" or "now" end, function(v)
+        f.later = v == "later" or nil
+        f.error = nil
+        f:Refresh()
+    end)
+    f.when:SetPoint("TOPRIGHT", f, "TOPRIGHT", -8, -44)
+    local whenLabel = NewLabel(f, L["When"])
+    whenLabel:SetPoint("RIGHT", f.when, "LEFT", -10, 0)
 
     f.dungeonLabel = NewLabel(f, L["Dungeon"])
     f.dungeonLabel:SetPoint("TOPLEFT", 8, -84)
@@ -2585,6 +3497,7 @@ local function BuildCreateForm(parent)
     f.activityType.large = true -- (rows like the dungeon list's)
     f.activityType:SetWidth(190)
     f.activityType:SetPoint("TOPLEFT", COL, -78)
+    f.activityType:SetDefaultText("|cff808080" .. L["Choose an activity"] .. "|r")
     f.activityType:SetupMenu(function(_, root)
         for _, a in ipairs(ns.Activities) do
             root:CreateRadio(ns.ActivityIcon(a.key, 18) .. " " .. ns.ActivityName(a.key),
@@ -2694,14 +3607,15 @@ local function BuildCreateForm(parent)
     PlaceAfterLabel(f.discordChannel, f.discord, 14)
     SetPlaceholder(f.discordChannel, L["Channel name"])
 
-    -- Reset only shows when there's something to clear: a dungeon, my role, players added,
-    -- roles given to party members, a changed mix, a note, an option.
+    -- Reset only shows when there's something to clear: a dungeon or activity type, a date, my
+    -- role, players added, roles given to party members, a changed mix, a note, an option. Not
+    -- the Type or When switches alone: switching back is one click, nothing to clear.
     local function UpdateReset()
-        local dirty = f.dungeon or f.activity
+        local dirty = f.dungeon or f.activityKey or (f.later and f.picker:Get())
             or strtrim(f.title:GetText() or "") ~= "" or f.myRole ~= ns.Groups:GetLastRole() or next(f.extra) or next(f.partyRoles) or f.mixChanged
             or f.newbies:GetChecked() or f.discord:GetChecked()
             or strtrim(note:GetText() or "") ~= "" or strtrim(f.discordChannel:GetText() or "") ~= ""
-        reset:SetShown(dirty and true or false)
+        reset:SetShown(dirty and not f.editing and true or false)
     end
     note:HookScript("OnTextChanged", UpdateReset)
     f.discordChannel:HookScript("OnTextChanged", UpdateReset)
@@ -2758,13 +3672,27 @@ local function BuildCreateForm(parent)
     f.members:SetPoint("TOPLEFT", f.membersHeader, "BOTTOMLEFT", -8, -10)
     f.members:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -20, 46)
 
+    -- Later: the day and time, where the group members are otherwise.
+    f.laterHeader = NewLabel(lower, L["Day and time"], "GameFontNormal")
+    f.laterHeader:SetPoint("TOPLEFT", 8, Y - 114)
+    f.picker = NewWhenPicker(lower, function()
+        f.error = nil
+        f:Refresh()
+    end)
+    f.picker:SetPoint("TOPLEFT", 0, Y - 136)
+    f.picker:SetPoint("RIGHT", f, "RIGHT", -8, 0)
+    f.laterHint = NewLabel(lower, "", "GameFontDisableSmall")
+    f.laterHint:SetPoint("TOPLEFT", 8, Y - 232)
+    f.laterHint:SetPoint("RIGHT", f, "RIGHT", -24, 0)
+    f.laterHint:SetJustifyH("LEFT")
+
     -- Bottom bar: what's still missing on the left, the main action on the right.
     local post = NewButton(f, L["Post group"], 180, 26)
     post:SetPoint("BOTTOMRIGHT", -2, 6)
     -- Greyed out: what's still missing, in its tooltip.
     post:SetMotionScriptsWhileDisabled(true)
     post:SetScript("OnEnter", function(self)
-        if self.why then ShowTooltip(self, { L["Post group"], "|cffff4040" .. self.why .. "|r" }) end
+        if self.why then ShowTooltip(self, { self:GetText(), "|cffff4040" .. self.why .. "|r" }) end
     end)
     post:SetScript("OnLeave", function() GameTooltip:Hide() end)
     f.message = NewLabel(f, nil, "GameFontHighlightSmall")
@@ -2831,12 +3759,63 @@ local function BuildCreateForm(parent)
         self:Refresh()
     end
 
+    -- Editing a planned group of mine (UI.editPlanned, from its page): the form filled in with it,
+    -- Save changes instead of posting. Ends with Save, Back or another page (the form emptied).
+    function f:LoadPlanned(id)
+        local rec = ns.Schedule:Get(id)
+        local d = rec and rec.cur and rec.cur.d
+        if not d or d.cancelled or not ns.Schedule:IsMine(rec) then
+            UI.editPlanned = nil
+            return false
+        end
+        self.zone:ClearFocus()
+        self.editing = id
+        self.later = true
+        self.activity = ns.IsActivity(d.dungeon) or nil
+        self.raid = ns.IsRaid(d.dungeon) or nil
+        self.bg = ns.IsBattleground(d.dungeon) or nil
+        self.dungeon = not self.activity and d.dungeon or nil
+        self.activityKey = self.activity and ns.DungeonKey(d.dungeon) or nil
+        self.activitySize = self.activity and d.size or nil
+        if self.activity then self.zoneID = d.zone or false else self.zoneID = nil end
+        self.title:SetText(self.activity and d.title or "")
+        for _, e in ipairs(d.roster or {}) do
+            if ns.IsMe(e.n) and e.r then self.myRole = e.r end
+        end
+        self.roleLoaded = true
+        wipe(self.extra)
+        wipe(self.partyRoles)
+        self.mixSize = self.activity and (d.size or 5) or ns.DungeonSize(d.dungeon)
+        self.mix = d.comp and CopyTable(d.comp)
+            or CopyTable(ns.Groups.DEFAULT_COMPOSITION[self.mixSize] or ns.Groups.DEFAULT_COMPOSITION[5])
+        self.newbies:SetChecked(d.newbies == true)
+        self.discord:SetChecked(d.discord == true)
+        self.discordChannel:SetText(d.dc or "")
+        note:SetText(d.note or "")
+        note:ClearFocus()
+        self.picker:Set(d.start, d.rep)
+        self.error = nil
+        return true
+    end
+
     function f:Refresh()
+        if UI.editPlanned ~= self.editing then
+            if UI.editPlanned and self:LoadPlanned(UI.editPlanned) then
+                -- (filled in: go on below)
+            elseif self.editing then
+                self.editing = nil
+                self:Reset()
+                return
+            end
+        end
+        local editing = self.editing ~= nil
         -- My group removed on its own: its settings back in the form, ready to post again.
-        local r = UI.repost
+        local r = not editing and UI.repost
         if r then
             UI.repost = nil
             self.activity = ns.IsActivity(r.dungeon) or nil
+            self.raid = ns.IsRaid(r.dungeon) or nil
+            self.bg = ns.IsBattleground(r.dungeon) or nil
             self.dungeon = not self.activity and r.dungeon or nil
             self.activityKey = self.activity and ns.DungeonKey(r.dungeon) or nil
             self.activitySize = self.activity and r.size or nil
@@ -2857,25 +3836,51 @@ local function BuildCreateForm(parent)
             note:ClearFocus()
             self.error = nil
         end
+        -- "Create this group" from the Players page, for any of a kind: that kind, nothing chosen.
+        if UI.presetKind then
+            local kind = UI.presetKind
+            self.activity = kind == "activities" or nil
+            self.raid = kind == "raids" or nil
+            self.bg = kind == "battlegrounds" or nil
+            self.dungeon, self.activityKey = nil, nil
+            UI.presetKind, UI.presetDungeon, UI.presetZone = nil, nil, nil
+            self.error = nil
+        end
         -- "Create this group" from the Players page: start on that dungeon.
         if UI.presetDungeon then
             -- (Other (see note) is an activity now: the Activity form, on that type.)
             if ns.IsActivity(UI.presetDungeon) then
                 self.activity = true
                 self.activityKey = ns.DungeonKey(UI.presetDungeon)
+                -- (The zone most of those players asked for, when they asked for one.)
+                if UI.presetZone then self.zoneID = UI.presetZone end
             else
                 self.dungeon = UI.presetDungeon
                 self.activity = nil
+                self.raid = ns.IsRaid(UI.presetDungeon) or nil
+                self.bg = ns.IsBattleground(UI.presetDungeon) or nil
             end
-            UI.presetDungeon = nil
+            UI.presetDungeon, UI.presetZone = nil, nil
             self.error = nil
         end
         dropdown:Update()
         -- Dungeon or activity: which rows show, and where the rest starts.
         local activity = self.activity == true
+        local later = self.later == true
         self.kind:Update()
+        self.when:Update()
+        self.when:SetShown(not editing)
+        whenLabel:SetShown(not editing)
+        self.formTitle:SetText(editing and L["Edit the planned group"] or L["Create a group"])
+        self.laterHint:SetText(editing
+            and L["Players who signed up see the changes. A new day, time or dungeon asks them if they still come."]
+            or L["Players sign up with their roles until then, even while you're offline; you choose who comes. Until it starts, you can still lead or join other groups."])
+        for _, w in ipairs({ self.membersHeader, self.nameInput, self.members }) do w:SetShown(not later) end
+        for _, w in ipairs({ self.laterHeader, self.picker, self.laterHint }) do w:SetShown(later) end
+        post:SetText(editing and L["Save changes"] or later and L["Plan group"] or L["Post group"])
         dropdown:SetShown(not activity)
         self.dungeonLabel:SetShown(not activity)
+        self.dungeonLabel:SetText(self.raid and L["Raid"] or self.bg and L["Battleground"] or L["Dungeon"])
         for _, w in ipairs({ self.activityLabel, self.activityType, self.title, self.zoneLabel, self.zone, self.zoneInfo }) do
             w:SetShown(activity)
         end
@@ -2884,8 +3889,7 @@ local function BuildCreateForm(parent)
         self.lower:SetPoint("TOPLEFT", 0, activity and -MIX_LINE or 0)
         if activity then
             self.activitySize = self.activitySize or 5
-            self.activityKey = self.activityKey or "QUEST"
-            self.activityType:GenerateMenu()
+            self.activityType:GenerateMenu() -- (no type to start with, like the dungeon: one must be picked)
             if not self.zone:HasFocus() then self.zone:ShowChoice() end
         end
         local myClass = MyClass()
@@ -2901,7 +3905,8 @@ local function BuildCreateForm(parent)
         end
 
         local size = Size()
-        local entries = Entries()
+        -- (Later: the group is me alone for now; my party and the players to invite are for now.)
+        local entries = later and { Entries()[1] } or Entries()
         SetListData(self.members, entries)
         local taken = { self.myRole }
         for _, e in ipairs(entries) do
@@ -2929,11 +3934,11 @@ local function BuildCreateForm(parent)
         local listed = {}
         for _, e in ipairs(entries) do listed[e.key] = true end
         local players = {}
-        for _, a in ipairs(activity and {} or ns.Players:GetFittingFor(self.dungeon, missing)) do
+        for _, a in ipairs(ns.Players:GetFittingFor(activity and self.activityKey or self.dungeon, missing, activity and self:ZoneChoice() or nil)) do
             if not listed[ns.NameKey(a.name)] then players[#players + 1] = a end
         end
         availHint.players = players
-        if #players > 0 then
+        if #players > 0 and not later then
             local parts = {}
             for _, role in ipairs(ns.Groups.ROLES) do
                 local n = 0
@@ -2943,7 +3948,11 @@ local function BuildCreateForm(parent)
                 if n > 0 then parts[#parts + 1] = n .. " " .. ns.RoleLabel(role) end
             end
             availHint.text:SetText("|cff9fdf7f" .. format(L["Available: %s"], table.concat(parts, ", ")) .. "|r")
-            local room = (self:GetRight() or 0) - (dropdown:GetRight() or 0) - 38
+            -- Beside the dungeon list; an activity's title fills that row: beside its zone.
+            local beside = activity and self.zoneInfo or dropdown
+            availHint:ClearAllPoints()
+            availHint:SetPoint("LEFT", beside, "RIGHT", 14, 0)
+            local room = (self:GetRight() or 0) - (beside:GetRight() or 0) - 38
             local width = availHint.text:GetStringWidth() or 0
             if room > 40 then width = math.min(width, room) end
             availHint.text:SetWidth(width)
@@ -2959,6 +3968,12 @@ local function BuildCreateForm(parent)
         -- Validation
         local err
         local canPost, why = ns.Groups:CanPost()
+        local start, startWhy
+        if later then
+            canPost = true
+            local _
+            start, _, startWhy = self.picker:Refresh()
+        end
         if not canPost then
             err = why
         elseif activity and not self.activityKey then
@@ -2966,9 +3981,16 @@ local function BuildCreateForm(parent)
         elseif activity and not ns.Groups.CleanTitle(self.title:GetText()) then
             err = L["Give the activity a title."]
         elseif not activity and not self.dungeon then
-            err = L["Choose a dungeon."]
+            err = self.raid and L["Choose a raid."] or self.bg and L["Choose a battleground."] or L["Choose a dungeon."]
+        elseif not activity and not later and not ns.CanEnter(self.dungeon) then
+            -- (Now only: planned for later, I may have the level by then.)
+            local min = ns.DungeonByKey(self.dungeon).min
+            err = self.bg and format(L["This battleground opens at level %d: plan it for later, or let a level %d or more lead it."], min, min)
+                or format(L["This raid is for level %d: plan it for later, or let a level %d lead it."], min, min)
         elseif not self.myRole then
             err = L["Choose your role."]
+        elseif later and not start then
+            err = startWhy
         elseif #entries > size then
             err = format(L["This group has %d places at most."], size)
         else
@@ -2991,10 +4013,13 @@ local function BuildCreateForm(parent)
         self.zone:ClearFocus()
         self.dungeon = nil
         self.activity = nil
+        self.raid, self.bg = nil, nil
         self.activityKey, self.activitySize, self.zoneID = nil, nil, nil
         self.title:SetText("")
         self.title:ClearFocus()
         self.myRole = ns.Groups:GetLastRole() -- back to the role of my last group
+        self.later = nil
+        self.picker:Clear()
         self.error = nil
         wipe(self.extra)
         wipe(self.partyRoles)
@@ -3008,7 +4033,10 @@ local function BuildCreateForm(parent)
         self:Refresh()
     end
 
-    post:SetScript("OnClick", function()
+    -- (A function, not post:Click(): a button's Click() from its own OnClick seems to do nothing in
+    -- game, so "Plan group" did nothing when the overlap check went on at once.)
+    local OnPost
+    function OnPost()
         local roles = CopyTable(f.partyRoles)
         roles[ns.NameKey(ns.FullName("player"))] = f.myRole
         local default = ns.Groups.DEFAULT_COMPOSITION[Size()]
@@ -3017,6 +4045,65 @@ local function BuildCreateForm(parent)
         local activity = f.activity == true
         if f.zone:HasFocus() then f.zone:ClearFocus() end -- (takes a zone being typed)
         f.zone:Commit()
+        if f.later then
+            local start, rep = f.picker:Get()
+            local fields = start and {
+                dungeon = activity and f.activityKey or f.dungeon,
+                title = activity and ns.Groups.CleanTitle(f.title:GetText()) or nil,
+                zone = activity and f:ZoneChoice() or nil,
+                size = Size(), comp = composition, note = strtrim(note:GetText() or ""),
+                newbies = f.newbies:GetChecked() or nil, discord = f.discord:GetChecked() or nil,
+                dc = f.discord:GetChecked() and strtrim(f.discordChannel:GetText() or "") or nil,
+                start = start, rep = rep, me = { r = f.myRole, c = MyClass(), l = UnitLevel("player") },
+            }
+            local was = f.editing and ns.Schedule:Get(f.editing)
+            was = was and was.cur and was.cur.d
+            if start and not (was and Planned.SameWhen(start, rep, was)) and not f.overlapOk then
+                Planned.AskOverlap(start, f.editing, function()
+                    f.overlapOk = true
+                    OnPost()
+                    f.overlapOk = nil
+                end, rep, f.activity and f.activityKey or f.dungeon)
+                return
+            end
+            if f.editing then
+                local id = f.editing
+                fields = fields or {}
+                fields.all = true
+                local saved, why = false, nil
+                if start then saved, why = ns.Schedule:Update(id, fields) end
+                if not saved then
+                    Error(ns.demo and L["Demo mode: the buttons do nothing."]
+                        or why == "behind" and L["This group was changed elsewhere and your copy is catching up: try again in a moment."]
+                        or L["The changes couldn't be saved: check the day and time."])
+                    return
+                end
+                ns.Groups:SetLastRole(f.myRole)
+                ns.Print(L["Changes saved."])
+                UI.editPlanned = nil
+                UI:ShowPlanned(id)
+                return
+            end
+            local id = fields and ns.Schedule:Create(fields)
+            if not id then
+                Error(ns.demo and L["Demo mode: the buttons do nothing."]
+                    or L["The group couldn't be planned: check the day and time."])
+                return
+            end
+            ns.Groups:SetLastRole(f.myRole)
+            ns.Print(format(L["Group planned: %s."], rep and Planned.WhenText(start, rep) or ns.Clock.When(start)))
+            f.later = nil
+            f.picker:Clear()
+            f.error = nil
+            note:SetText("")
+            note:ClearFocus()
+            -- Browse, the Planned part open on it.
+            ns.db.showPlanned = true
+            UI:ShowPage("browse")
+            UI.focusGroup = { id = id, flashUntil = GetTime() + 3 }
+            UI:Refresh()
+            return
+        end
         local posted = ns.Groups:Create(activity and f.activityKey or f.dungeon, roles, f.extra, strtrim(note:GetText() or ""), composition, {
             newbies = f.newbies:GetChecked(),
             discord = f.discord:GetChecked(),
@@ -3026,6 +4113,7 @@ local function BuildCreateForm(parent)
             size = activity and Size() or nil,
         })
         if not posted then return end
+        Planned.PlannedSoonNote()
         ns.Groups:SetLastRole(f.myRole) -- the next form starts with it
         -- My group says it went out (see BuildManageView).
         UI.justPosted = GetTime()
@@ -3034,12 +4122,727 @@ local function BuildCreateForm(parent)
         f.error = nil
         note:SetText("")
         note:ClearFocus()
-    end)
+    end
+    post:SetScript("OnClick", function() OnPost() end)
 
     return f
 end
 
+-- Planned group page (its leader's and co-leader's) -----------------------------------------------
+-- When it starts and a new day or time; a weekly group's next date, which can be called off. The
+-- players who signed up, in lists: Going (accepted: they're invited at the start), Backups
+-- (invited by hand from the group once it's up), Signed up (waiting for an answer), Declined.
+-- Each row moves the player from list to list. Others see a planned group in Browse only, with
+-- counts, no names.
+
+local ROSTER_ORDER = { accepted = 1, backup = 2, waiting = 3, declined = 4 }
+
+local function BuildPlannedPanel()
+    local p = NewPanel()
+    local S = ns.Schedule
+    p.header = NewPageTitle(p, "")
+    local back = NewButton(p, L["Back"], 110)
+    back:SetPoint("TOPRIGHT", -2, -4)
+    back:SetScript("OnClick", function() UI:ShowPage("browse") end)
+    p.cancel = NewButton(p, L["Cancel group"], 150)
+    p.cancel:SetPoint("RIGHT", back, "LEFT", -6, 0)
+    p.cancel:SetScript("OnClick", function()
+        local id = UI.plannedId
+        ns.ConfirmDialog({ kind = "cancelPlanned",
+            text = L["Cancel this planned group? Everyone sees it cancelled."],
+            buttons = {
+                { text = L["Cancel group"], onClick = function()
+                    S:Cancel(id)
+                    UI:ShowPage("browse")
+                end },
+                { text = L["Keep it"] },
+            } })
+    end)
+    p.edit = NewButton(p, L["Edit"], 110)
+    p.edit:SetPoint("RIGHT", p.cancel, "LEFT", -6, 0)
+    p.edit:SetScript("OnEnter", function(self)
+        ShowTooltip(self, { L["Edit"], L["Change the dungeon or activity, your role, the roles wanted, the note, the options, the day and time."] })
+    end)
+    p.edit:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    p.edit:SetScript("OnClick", function()
+        UI.editPlanned = UI.plannedId
+        UI:ShowPage("mygroup")
+    end)
+    p.start = NewButton(p, L["Start now"], 120)
+    p.start:SetPoint("RIGHT", p.edit, "LEFT", -6, 0)
+    p.start:SetMotionScriptsWhileDisabled(true)
+    p.start:SetScript("OnEnter", function(self)
+        ShowTooltip(self, { L["Start now"], L["Lists the group now and invites the players going."], L["Up to 6 h before its time."] })
+    end)
+    p.start:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    p.start:SetScript("OnClick", function() UI:StartPlanned(UI.plannedId) end)
+    p.header:SetPoint("RIGHT", p.start, "LEFT", -10, 0)
+    p.header:SetJustifyH("LEFT")
+    p.header:SetWordWrap(false)
+    -- Co-leader: one of the accepted players, who can start (and change) it too, if I'm away.
+    p.co = ns.NewDropdown(p)
+    p.co:SetWidth(190)
+    p.co:SetPoint("TOPRIGHT", -8, -34)
+    p.co:SetupMenu(function(_, root)
+        local rec = UI.plannedId and S:Get(UI.plannedId)
+        local d = rec and rec.cur and rec.cur.d
+        if not d then return end
+        root:CreateRadio(L["Nobody"], function() return d.co == nil end,
+            function() S:Update(rec.id, { co = false }) end)
+        for _, e in ipairs(d.roster or {}) do
+            if e.s == "accepted" and not ns.IsMe(e.n) and ns.NameKey(e.n) ~= ns.NameKey(d.leader) then
+                root:CreateRadio(NameText(e.n, e.c), function() return d.co ~= nil and ns.NameKey(d.co) == ns.NameKey(e.n) end,
+                    function() S:Update(rec.id, { co = e.n }) end)
+            end
+        end
+    end)
+    local coLabel = NewLabel(p, L["Co-leader"])
+    coLabel:SetPoint("RIGHT", p.co, "LEFT", -8, 0)
+    local coInfo = NewInfoIcon(p, { L["Co-leader"], L["One of the accepted players. They can start the group, change it, and answer sign-ups while you're away."] })
+    coInfo:SetPoint("RIGHT", coLabel, "LEFT", -6, 0)
+    p.when = NewLabel(p, "", "GameFontHighlight")
+    p.when:SetPoint("TOPLEFT", 8, -38)
+    p.when:SetPoint("RIGHT", coInfo, "LEFT", -8, 0)
+    p.when:SetJustifyH("LEFT")
+    p.when:SetWordWrap(false)
+
+    -- A new day or time: players who signed up are asked if they still come.
+    local timeHeader = NewSectionHeader(p, L["New day or time"])
+    timeHeader:SetPoint("TOPLEFT", 8, -66)
+    -- A weekly group: call off its next date (or bring back a date called off).
+    p.dateOff = NewButton(p, "", 200, 20)
+    p.dateOff:SetPoint("TOPRIGHT", -8, -62)
+    p.dateOff:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    p.picker = NewWhenPicker(p, function() p:Refresh() end)
+    p.picker:SetPoint("TOPLEFT", 0, -88)
+    p.picker:SetPoint("RIGHT", p, "RIGHT", -8, 0)
+    p.save = NewButton(p, L["Change the time"], 150, 22)
+    p.save:SetPoint("TOPRIGHT", -8, -144)
+    p.save:SetMotionScriptsWhileDisabled(true)
+    p.save:SetScript("OnEnter", function(self)
+        ShowTooltip(self, { L["Change the time"], L["Players who signed up are asked if they still come (a new dungeon too)."] })
+    end)
+    p.save:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    p.save:SetScript("OnClick", function()
+        local t, rep = p.picker:Get()
+        local id = UI.plannedId
+        if not t then return end
+        local function Save()
+            local ok, why = S:Update(id, { start = t, rep = rep or false })
+            if why == "behind" then
+                ns.Print(L["This group was changed elsewhere and your copy is catching up: try again in a moment."])
+            end
+            if ok then
+                ns.Print(format(L["New time: %s."], rep and Planned.WhenText(t, rep) or ns.Clock.When(t)))
+                p.loaded = nil
+                p:Refresh()
+            end
+        end
+        local rec = S:Get(id)
+        Planned.AskOverlap(t, id, Save, rep, rec and rec.cur and rec.cur.d.dungeon)
+    end)
+
+    -- Who signed up, list by list.
+    p.rosterHeader = NewSectionHeader(p, "")
+    p.rosterHeader:SetPoint("TOPLEFT", 8, -182)
+    p.missing = NewLabel(p, "", "GameFontHighlightSmall")
+    p.missing:SetPoint("BOTTOMRIGHT", p.rosterHeader.line, "TOPRIGHT", 0, 4)
+    p.empty = NewLabel(p, L["Nobody has signed up yet."], "GameFontDisable")
+    p.empty:SetPoint("TOP", 0, -248)
+    p.list = NewScrollList(p, 36, function(row, e)
+        if not row.built then
+            RowBackground(row)
+            row.name = NewLabel(row)
+            row.name:SetPoint("TOPLEFT", 8, -5)
+            row.detail = NewLabel(row, nil, "GameFontDisableSmall")
+            row.detail:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -2)
+            row.roles = NewLabel(row)
+            row.roles:SetPoint("LEFT", 220, 0)
+            row.status = NewLabel(row, nil, "GameFontHighlightSmall")
+            row.status:SetPoint("LEFT", 300, 0)
+            row.decline = NewButton(row, L["Decline"], 84)
+            row.decline:SetPoint("RIGHT", -6, 0)
+            row.backup = NewButton(row, L["Backup"], 84)
+            row.backup:SetPoint("RIGHT", row.decline, "LEFT", -4, 0)
+            row.accept = NewButton(row, L["Accept"], 84)
+            row.accept:SetPoint("RIGHT", row.backup, "LEFT", -4, 0)
+            row.accept:SetMotionScriptsWhileDisabled(true)
+            row.accept:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            row.title = NewLabel(row, nil, "GameFontNormal")
+            row.title:SetPoint("BOTTOMLEFT", 8, 6)
+            row.built = true
+        end
+        -- A list's title line.
+        local header = e.header ~= nil
+        row.title:SetShown(header)
+        for _, x in ipairs({ row.name, row.detail, row.roles, row.status }) do x:SetShown(not header) end
+        if header then
+            row.title:SetText(e.header)
+            for _, b in ipairs({ row.accept, row.backup, row.decline }) do b:Hide() end
+            return
+        end
+        local id = UI.plannedId
+        local rec = S:Get(id)
+        local d = rec and rec.cur and rec.cur.d
+        row.name:SetText(NameText(e.n, e.c))
+        row.detail:SetText(e.l and format(L["Level %d"], e.l) or "")
+        local icons = {}
+        for _, role in ipairs(e.roles or {}) do icons[#icons + 1] = ns.RoleIcon(role, 18) end
+        row.roles:SetText(table.concat(icons, " "))
+        local text
+        if e.s == "accepted" then
+            text = "|cff20ff20" .. (e.r and format(L["Accepted as %s"], ns.RoleLabel(e.r)) or L["Accepted"]) .. "|r"
+        elseif e.s == "backup" then
+            text = "|cffffd100" .. L["Backup"] .. "|r"
+        elseif e.s == "declined" then
+            text = "|cffff4040" .. L["Declined"] .. "|r"
+        else
+            text = "|cffffffff" .. L["Signed up"] .. "|r"
+        end
+        if e.s ~= "declined" and e.stale then text = text .. "  |cffff9900" .. L["(change not confirmed)"] .. "|r" end
+        if e.s ~= "declined" and e.outNext then text = text .. "  |cffff9900" .. L["Not this week"] .. "|r" end
+        if e.s ~= "declined" and e.lateNext then text = text .. "  |cffff9900" .. L["Late"] .. "|r" end
+        local me = ns.IsMe(e.n)
+        if me then text = "|cff20ff20" .. L["You"] .. "|r" .. (e.r and ("  " .. RoleText(e.r)) or "") end
+        row.status:SetText(text)
+        -- (no buttons on my row, nor on the leader's: a co-leader doesn't decide for the leader)
+        local leaderRow = d and ns.NameKey(e.n) == ns.NameKey(d.leader)
+        for _, b in ipairs({ row.accept, row.backup, row.decline }) do b:SetShown(not me and not leaderRow) end
+        if me or leaderRow then return end
+        -- Going full: Accept puts them in the backups instead (said in its tooltip and in chat).
+        local full = d and e.s ~= "accepted" and S.Accepted(d) >= S.Size(d)
+        row.accept:SetText(e.s == "backup" and L["Going"] or L["Accept"])
+        row.accept:SetEnabled(e.s ~= "accepted" and not (full and e.s == "backup"))
+        row.accept:SetScript("OnEnter", function(self)
+            if full then ShowTooltip(self, { self:GetText(), L["The group is full: they go to the backups. Move someone to the backups first to make room."] }) end
+        end)
+        row.backup:SetEnabled(e.s ~= "backup")
+        row.decline:SetEnabled(e.s ~= "declined")
+        local function Decided(got)
+            if got == "backup" and e.s ~= "backup" then
+                ns.Print(format(L["The group is full: %s is a backup."], e.n))
+            end
+        end
+        row.accept:SetScript("OnClick", function(button)
+            local roles = e.roles or {}
+            if #roles == 1 then
+                Decided(S:Decide(id, e.n, "accepted", roles[1]))
+            elseif #roles > 1 then
+                RoleMenu(button, L["Accept as..."], roles, function(role) Decided(S:Decide(id, e.n, "accepted", role)) end)
+            end
+        end)
+        row.backup:SetScript("OnClick", function() S:Decide(id, e.n, "backup") end)
+        row.decline:SetScript("OnClick", function() S:Decide(id, e.n, "declined") end)
+    end)
+    p.list:SetPoint("TOPLEFT", 0, -212)
+    p.list:SetPoint("BOTTOMRIGHT", -20, 0)
+
+    function p:Refresh()
+        local rec = UI.plannedId and S:Get(UI.plannedId)
+        if not rec or not rec.cur or rec.cur.d.cancelled or not S:IsMine(rec) then
+            -- Gone (cancelled, expired): back to the list.
+            C_Timer.After(0, function() if UI:CurrentPanel() == p then UI:ShowPage("browse") end end)
+            return
+        end
+        local d = rec.cur.d
+        local l = S:AsListing(rec)
+        local nextDate = l.start
+        local size = ns.Groups:GetSize(l)
+        self.header:SetText(ns.Groups:Title(l) .. (size ~= 5 and (" |cffffd100(" .. size .. ")|r") or ""))
+        local whenText = "|cff9fdfff" .. ns.Clock.When(nextDate) .. "|r  |cff808080(" .. ns.Clock.Until(nextDate)
+            .. ", " .. ns.Clock.Name() .. ")|r"
+        if d.rep then whenText = "|cff9fdfff" .. Planned.PlannedEvery(rec) .. "|r  |cff808080" .. L["next:"] .. "|r " .. whenText end
+        self.when:SetText(whenText)
+        self.co:GenerateMenu()
+        self.co:SetDefaultText(d.co and NameText(d.co) or L["Nobody"])
+        -- (from 6 h before its date: earlier, it would mark a date days away started)
+        local from = S:StartingDate(rec)
+        self.start:SetEnabled(from ~= nil and not ns.Groups:ForPlan(rec.id) and GetServerTime() >= from - S.LIVE_EARLY)
+        -- Weekly: call off the next date, or bring back the first one called off.
+        local now = GetServerTime()
+        local offDate
+        for _, x in ipairs(d.off or {}) do
+            if x + S.START_WINDOW > now and (not offDate or x < offDate) then offDate = x end
+        end
+        self.dateOff:SetShown(d.rep ~= nil)
+        if d.rep then
+            local target = offDate or nextDate
+            self.dateOff:SetText(format(offDate and L["Bring back %s"] or L["Call off %s"], ns.Clock.DayText(target)))
+            self.dateOff:SetScript("OnEnter", function(b)
+                ShowTooltip(b, { b:GetText(), offDate and L["This date was called off: it's on again, for everyone in the group."]
+                    or L["Only this date: the group comes back the next time. Everyone in it is told."] })
+            end)
+            self.dateOff:SetScript("OnClick", function() S:SetDateOff(rec.id, target, not offDate) end)
+        end
+        -- The picker starts on the group's time (again after a change).
+        local key = rec.id .. ":" .. d.start .. ":" .. table.concat(d.rep or {}, ",")
+        if self.loaded ~= key then
+            self.loaded = key
+            self.picker:Set(d.start, d.rep)
+        end
+        local t, rep = self.picker:Refresh()
+        self.save:SetEnabled(t ~= nil and not Planned.SameWhen(t, rep, d))
+        -- The lists, each under its title; the next date's "not this week" and "late" said.
+        local entries, counts = {}, { accepted = 0, backup = 0, waiting = 0, declined = 0 }
+        for _, e in ipairs(d.roster or {}) do
+            local copy = {}
+            for k, v in pairs(e) do copy[k] = v end
+            copy.stale = (e.t or 0) < (d.timeRev or 0)
+            for _, x in ipairs(e.out or {}) do
+                if x == nextDate then copy.outNext = true end
+            end
+            copy.lateNext = e.late == nextDate or nil
+            entries[#entries + 1] = copy
+            counts[e.s] = (counts[e.s] or 0) + 1
+        end
+        table.sort(entries, function(a, b)
+            local oa, ob = ROSTER_ORDER[a.s] or 9, ROSTER_ORDER[b.s] or 9
+            if oa ~= ob then return oa < ob end
+            local la, lb = ns.IsMe(a.n), ns.IsMe(b.n)
+            if la ~= lb then return la end
+            return a.n < b.n
+        end)
+        local TITLES = {
+            accepted = format(L["Going (%d/%d)"], counts.accepted, size),
+            backup = format(L["Backups (%d)"], counts.backup),
+            waiting = format(L["Signed up, to answer (%d)"], counts.waiting),
+            declined = format(L["Declined (%d)"], counts.declined),
+        }
+        local list, last = {}, nil
+        for _, e in ipairs(entries) do
+            if e.s ~= last then
+                last = e.s
+                list[#list + 1] = { header = TITLES[e.s] or "" }
+            end
+            list[#list + 1] = e
+        end
+        self.rosterHeader:SetText(format(L["Signed up (%d)"], #entries))
+        self.missing:SetText(MissingLine(l) .. "   |cffb0b0b0" .. Planned.PlannedCounts(rec, nextDate) .. "|r")
+        self.empty:SetShown(#entries <= 1)
+        SetListData(self.list, list)
+    end
+    return p
+end
+
+function UI:ShowPlanned(id)
+    self.plannedId = id
+    self:ShowPage("planned")
+end
+
+-- Starting a planned group, and its reminders (Schedule.lua) --------------------------------------
+
+-- The window open on a planned group: its page (mine), the group it became, or its row.
+function UI:OpenPlanned(id)
+    local live = ns.Groups:ForPlan(id)
+    if live then
+        self:ShowGroup(live.id)
+        return
+    end
+    self:Open()
+    local rec = ns.Schedule:Get(id)
+    if rec and ns.Schedule:IsMine(rec) and not rec.cur.d.cancelled then
+        self:ShowPlanned(id)
+        return
+    end
+    ns.db.showPlanned = true
+    self:ShowPage("browse")
+    self.focusGroup = { id = id, flashUntil = GetTime() + 3 }
+    self:Refresh()
+end
+
+-- Lists it as a normal group: me (my role on its roster), my party, and the players going that
+-- date (accepted, not out) invited with the role they were accepted as; the backups are invited
+-- by hand from the group's page. The leader (or co-leader) marks the date started; for a player
+-- taking the lead, the leader's addon does when it sees the group (its plan field).
+function UI:StartPlanned(id)
+    local S, G = ns.Schedule, ns.Groups
+    local rec = S:Get(id)
+    local d = rec and rec.cur and rec.cur.d
+    if not d or d.cancelled then return false end
+    if ns.demo then
+        ns.Print(L["Demo mode: the buttons do nothing."])
+        return false
+    end
+    if G:ForPlan(id) then
+        ns.Print(L["This planned group has already started."])
+        return false
+    end
+    -- (the date starting now, even marked started: its live group may have fallen apart)
+    local date = S:StartingDate(rec)
+    if not date then
+        ns.Print(L["This planned group is over."])
+        return false
+    end
+    if GetServerTime() < date - S.LIVE_EARLY then
+        ns.Print(L["A planned group can be started up to 6 h before its time."])
+        return false
+    end
+    local ok, why = G:CanPost()
+    if not ok then
+        ns.Print(why)
+        return false
+    end
+    local byKey = {}
+    for _, e in ipairs(d.roster or {}) do byKey[ns.NameKey(e.n)] = e end
+    local party = G.CurrentParty()
+    local myKey = ns.NameKey(ns.FullName("player"))
+    local roles = {}
+    for key in pairs(party) do
+        local e = byKey[key]
+        if e and e.r then roles[key] = e.r end
+    end
+    roles[myKey] = roles[myKey] or G:GetLastRole()
+    local invites = {}
+    for _, e in ipairs(d.roster or {}) do
+        local key = ns.NameKey(e.n)
+        local out = false
+        for _, x in ipairs(e.out or {}) do
+            if x == date then out = true end
+        end
+        if e.s == "accepted" and not out and not party[key] and key ~= myKey then
+            invites[#invites + 1] = { name = e.n, class = e.c, level = e.l, role = e.r }
+        end
+    end
+    local posted = G:Create(d.dungeon, roles, invites, d.note or "", d.comp, {
+        newbies = d.newbies, discord = d.discord, discordChannel = d.dc,
+        title = d.title, zone = d.zone, size = d.size, plan = id,
+    })
+    if not posted then return false end
+    if S:IsMine(rec) then S:MarkStarted(id, date) end
+    self:Open()
+    self:ShowPage("mygroup")
+    return true
+end
+
+function Planned.PlannedName(rec)
+    return ns.Groups:Title(ns.Schedule:AsListing(rec))
+end
+
+function Planned.PlannedLink(id)
+    return "|Haddon:LaTaverne:planned:" .. id .. "|h|cff71d5ff[" .. L["View"] .. "]|r|h"
+end
+
+-- My state for the start: asked to confirm a new time ("retime"), what the roster says I am:
+-- a backup or a player not answered yet isn't treated as going.
+function Planned.StartState(rec, state)
+    if state ~= "retime" then return state end
+    local st = ns.Schedule:RosterStatus(rec)
+    if st == "accepted" then return "retime" end
+    return st or "waiting"
+end
+
+-- At the start: the leader is asked to start it, a player accepted is told the invite is coming.
+function Planned.ShowStartPopup(id)
+    local S, G = ns.Schedule, ns.Groups
+    local rec = S:Get(id)
+    local d = rec and rec.cur and rec.cur.d
+    if not d or d.cancelled or S:IsOver(rec) or G:ForPlan(id) then return end
+    -- (the date starting now, kept: once the group is listed, the next date is next week's)
+    local date = S:When(rec)
+    if GetServerTime() >= date + S.START_WINDOW then return end
+    local name = Planned.PlannedName(rec)
+    local state = Planned.StartState(rec, S:MyState(rec))
+    if state == "leader" then
+        local text = format(L["Your planned group starts now: %s."], name) .. "\n\n"
+        if IsInGroup() and not G:IsLeading() then
+            ns.ConfirmDialog({ kind = "plannedStart",
+                text = text .. L["Only a party leader can start it: leave your party or ask for the lead, then click Start now on its page."],
+                buttons = {
+                    { text = L["Open its page"], onClick = function() UI:OpenPlanned(id) end },
+                    { text = L["Later"] },
+                } })
+            return
+        end
+        local busy = IsInGroup() or G:GetMine()
+        ns.ConfirmDialog({ kind = "plannedStart",
+            text = text .. (busy and L["Start it with your party? The group you have listed now is replaced, and the accepted players are invited."]
+                or L["Invite everyone accepted?"]),
+            buttons = {
+                { text = busy and L["Start"] or L["Invite everyone"], onClick = function() UI:StartPlanned(id) end },
+                { text = L["Later"] },
+            } })
+    elseif state == "accepted" or state == "retime" then
+        local text = format(L["A planned group you're in starts now: %s."], name) .. "\n\n" .. L["The leader invites you."]
+        if LeaderOffline(S:AsListing(rec)) then
+            text = text .. "\n" .. L["Its leader is offline: if nobody starts it, you can take the lead from its row in the group list."]
+        end
+        ns.ConfirmDialog({ kind = "plannedStart", text = text,
+            buttons = {
+                { text = L["OK"] },
+                { text = L["I'll be late"], onClick = function()
+                    if S:SetLate(id, true, date) then ns.Print(L["The leader sees that you'll be late."]) end
+                end },
+                { text = L["I can't come"], onClick = function()
+                    -- (weekly: this date only, still in the group for the next ones)
+                    if S:IsWeekly(rec) then
+                        if S:SetOut(id, date, true) then ns.Print(L["The leader sees you can't come this time."]) end
+                    else
+                        S:Withdraw(id)
+                    end
+                end },
+            } })
+    end
+end
+
+Planned.heldPopups = {} -- start popups held back during a fight: shown when it ends
+
+-- Schedule:OnReminder: 10 min before (chat line, sound), and at the start (chat line, sound, and
+-- the popup for the leader and the players accepted; after the fight if there's one). Demo mode
+-- and a real guild's group in test mode: the chat line only.
+function Planned.OnPlannedReminder(rec, stage, state, real, alt, date)
+    state = Planned.StartState(rec, state)
+    local name = Planned.PlannedName(rec)
+    local tail = real and ("  |cff808080" .. L["(a real guild's group: leave test mode to manage it)"] .. "|r")
+        or (" " .. Planned.PlannedLink(rec.id))
+    local text
+    if state == "alt" then
+        -- (another of my characters is in it: I may be on the wrong one)
+        local minutes = math.max(1, math.ceil((date - GetServerTime()) / 60))
+        text = stage == "soon" and format(L["Your character %s is in a planned group that starts in %d min: %s."], alt, minutes, name)
+            or format(L["Your character %s is in a planned group that starts now: %s."], alt, name)
+        ns.Print(text .. tail)
+        return
+    end
+    if stage == "soon" then
+        local minutes = math.max(1, math.ceil((date - GetServerTime()) / 60))
+        if state == "leader" then
+            text = format(L["Your planned group starts in %d min: %s."], minutes, name)
+        else
+            text = format(L["A planned group you signed up for starts in %d min: %s."], minutes, name)
+            if state == "backup" then text = text .. " " .. L["You're a backup."] end
+        end
+    elseif state == "leader" then
+        text = format(L["Your planned group starts now: %s."], name)
+    elseif state == "accepted" or state == "retime" then
+        text = format(L["A planned group you're in starts now: %s."], name)
+    elseif state == "backup" then
+        text = format(L["A planned group starts now: %s. You're a backup: the leader may invite you."], name)
+    else
+        text = format(L["A planned group starts now: %s. The leader hasn't answered your sign-up."], name)
+    end
+    ns.Print(text .. tail)
+    ns.Sound("invite")
+    if stage ~= "start" or real or ns.demo then return end
+    if state ~= "leader" and state ~= "accepted" and state ~= "retime" then return end
+    if InCombatLockdown() then
+        Planned.heldPopups[rec.id] = true
+        return
+    end
+    Planned.ShowStartPopup(rec.id)
+end
+
+-- Two players started the same planned group (took the lead at the same moment, or a message
+-- lost): the one whose group comes second is asked once to remove theirs. First = started by the
+-- planned group's leader or co-leader, else listed first (then the name, so both sides agree).
+Planned.clashAsked = {}
+function Planned.CheckPlanClash()
+    local G = ns.Groups
+    local mine = G:GetMine()
+    if ns.demo or not mine or not mine.plan or Planned.clashAsked[mine.id] then return end
+    local rec = ns.Schedule:Get(mine.plan)
+    local d = rec and rec.cur and rec.cur.d
+    local function Rank(l)
+        local k = ns.NameKey(l.leader)
+        local planned = d and (k == ns.NameKey(d.leader) or (d.co and k == ns.NameKey(d.co)))
+        return planned and 0 or 1, l.created or 0, k or ""
+    end
+    local function Before(a, b)
+        local a1, a2, a3 = Rank(a)
+        local b1, b2, b3 = Rank(b)
+        if a1 ~= b1 then return a1 < b1 end
+        if a2 ~= b2 then return a2 < b2 end
+        return a3 < b3
+    end
+    for _, l in ipairs(G:GetListings()) do
+        if l.plan == mine.plan and l.id ~= mine.id and Before(l, mine) then
+            Planned.clashAsked[mine.id] = true
+            local theirs = l.id
+            ns.ConfirmDialog({ kind = "plannedClash",
+                text = format(L["%s also started this planned group: %s. Remove your group and join theirs?"],
+                    l.leader, G:Title(l)),
+                buttons = {
+                    { text = L["Remove mine"], onClick = function()
+                        G:Delist()
+                        UI:ShowGroup(theirs)
+                    end },
+                    { text = L["Keep both"] },
+                } })
+            return
+        end
+    end
+end
+
+-- What changed in my planned groups (Schedule:OnNotice): a chat line each as it comes; what
+-- changed while I was offline, gathered in a small window in the middle of the screen
+-- (movable, the place kept), shown once after login, only when there's something.
+
+function Planned.RolesText(roles)
+    local parts = {}
+    for _, role in ipairs(roles or {}) do parts[#parts + 1] = ns.RoleLabel(role) end
+    return table.concat(parts, ", ")
+end
+
+function Planned.NoticeText(e, rec)
+    local name = e.name and NameText(e.name) or ""
+    local when = e.date and ns.Clock.When(e.date) or ""
+    local k = e.kind
+    if k == "signup" then return format(L["%s signed up (%s)."], name, Planned.RolesText(e.roles)) end
+    if k == "withdrew" then return format(e.accepted and L["%s withdrew: a place is free."] or L["%s withdrew."], name) end
+    if k == "out" then return format(L["%s can't come on %s."], name, when) end
+    if k == "late" then return format(L["%s will be late on %s."], name, when) end
+    if k == "confirmed" then return format(L["%s is still coming at the new time."], name) end
+    if k == "accepted" then return e.role and format(L["You're going, as %s."], ns.RoleLabel(e.role)) or L["You're going."] end
+    if k == "backup" then return L["You're a backup: the leader may invite you if a place is free."] end
+    if k == "declined" then return L["The leader declined your sign-up."] end
+    if k == "role" then return format(L["Your role is now %s."], ns.RoleLabel(e.role)) end
+    if k == "retime" then
+        if rec and ns.Schedule:IsMine(rec) then return format(L["New day or time: %s."], when) end
+        return format(L["New day or time: %s. Still coming? Say so on its row."], when)
+    end
+    if k == "cancelled" then return "|cffff4040" .. L["Cancelled."] .. "|r" end
+    if k == "dateoff" then return format(L["%s is called off."], when) end
+    if k == "co" then return L["You're the co-leader: you can start it, change it and answer sign-ups while the leader is away."] end
+    return nil
+end
+
+function Planned.NoticeGroup(e, rec)
+    if rec and rec.cur then return Planned.PlannedName(rec) end
+    return ns.Groups:Title({ dungeon = e.dungeon, title = e.title })
+end
+
+
+function Planned.ShowNoticeSummary(list)
+    if InCombatLockdown() then
+        Planned.heldNotices = Planned.heldNotices or {}
+        for _, e in ipairs(list) do Planned.heldNotices[#Planned.heldNotices + 1] = e end
+        return
+    end
+    local f = Planned.noticeFrame
+    if not f then
+        f = CreateFrame("Frame", "LaTaverneNotices", UIParent, "BackdropTemplate")
+        f:SetSize(460, 200)
+        f:SetFrameStrata("DIALOG")
+        f:SetClampedToScreen(true)
+        f:SetMovable(true)
+        f:EnableMouse(true)
+        f:RegisterForDrag("LeftButton")
+        f:SetScript("OnDragStart", f.StartMoving)
+        f:SetScript("OnDragStop", function(self)
+            self:StopMovingOrSizing()
+            local point, _, relPoint, x, y = self:GetPoint()
+            ns.db.noticePos = { point, relPoint, x, y }
+        end)
+        f:SetBackdrop({
+            bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
+            edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+            tile = true, tileSize = 32, edgeSize = 24,
+            insets = { left = 6, right = 6, top = 6, bottom = 6 },
+        })
+        tinsert(UISpecialFrames, "LaTaverneNotices")
+        local title = NewLabel(f, L["Planned groups: while you were away"], "GameFontNormalLarge")
+        title:SetPoint("TOPLEFT", 18, -16)
+        local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+        close:SetPoint("TOPRIGHT", -4, -4)
+        f.text = NewLabel(f, "", "GameFontHighlight")
+        f.text:SetPoint("TOPLEFT", 18, -44)
+        f.text:SetWidth(424)
+        f.text:SetJustifyH("LEFT")
+        f.text:SetSpacing(3)
+        f.ok = NewButton(f, L["OK"], 100)
+        f.ok:SetPoint("BOTTOMRIGHT", -16, 14)
+        f.ok:SetScript("OnClick", function() f:Hide() end)
+        f.open = NewButton(f, L["Open La Taverne"], 160)
+        f.open:SetPoint("RIGHT", f.ok, "LEFT", -6, 0)
+        f.open:SetScript("OnClick", function()
+            f:Hide()
+            if f.firstId then UI:OpenPlanned(f.firstId) else UI:Open() end
+        end)
+        Planned.noticeFrame = f
+    end
+    f:ClearAllPoints()
+    local pos = ns.db.noticePos
+    if pos then f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) else f:SetPoint("CENTER", 0, 120) end
+    -- One part per group: its name, then a line per change.
+    local order, byId = {}, {}
+    for _, e in ipairs(list) do
+        if not byId[e.id] then
+            byId[e.id] = {}
+            order[#order + 1] = e.id
+        end
+        table.insert(byId[e.id], e)
+    end
+    local lines, shown, MAX = {}, 0, 16
+    f.firstId = order[1]
+    for _, id in ipairs(order) do
+        local rec = ns.Schedule:Get(id)
+        local items = byId[id]
+        if shown < MAX then
+            local whenText = rec and rec.cur and not rec.cur.d.cancelled and ("  |cff9fdfff" .. ns.Clock.When(ns.Schedule:When(rec)) .. "|r") or ""
+            lines[#lines + 1] = "|cffffd100" .. Planned.NoticeGroup(items[1], rec) .. "|r" .. whenText
+            shown = shown + 1
+        end
+        for _, e in ipairs(items) do
+            local text = Planned.NoticeText(e, rec)
+            if text and shown < MAX then
+                lines[#lines + 1] = "   \194\183 " .. text
+                shown = shown + 1
+            end
+        end
+    end
+    local total = 0
+    for _, id in ipairs(order) do total = total + 1 + #byId[id] end
+    if total > shown then lines[#lines + 1] = "|cff808080" .. format(L["And %d more: see them in La Taverne."], total - shown) .. "|r" end
+    f.text:SetText(table.concat(lines, "\n"))
+    f:SetHeight(math.max(120, (f.text:GetStringHeight() or 0) + 96))
+    f:Show()
+end
+
+function Planned.OnPlannedNotice(list, offline)
+    -- (demo mode: chat lines only, no window in the screenshots)
+    if offline and not ns.demo then
+        Planned.ShowNoticeSummary(list)
+        return
+    end
+    for _, e in ipairs(list) do
+        local rec = ns.Schedule:Get(e.id)
+        local text = Planned.NoticeText(e, rec)
+        if text then
+            local link = (rec and rec.cur and not rec.cur.d.cancelled) and (" " .. Planned.PlannedLink(e.id)) or ""
+            ns.Print("|cffffd100" .. Planned.NoticeGroup(e, rec) .. ":|r " .. text .. link)
+        end
+    end
+end
+
+-- A normal group posted shortly before a planned one I'm in: a reminder, never a block.
+function Planned.PlannedSoonNote()
+    local now = GetServerTime()
+    for _, rec in ipairs(ns.Schedule:List()) do
+        local d = rec.cur.d
+        local state = ns.Schedule:MyState(rec)
+        local date = ns.Schedule:When(rec, now)
+        if not d.cancelled and not ns.Schedule:IsOver(rec, now) and date > now and date - now <= 1800
+            and (state == "leader" or state == "accepted" or state == "backup") and not ns.Schedule:IsOut(rec, date) then
+            local minutes = math.ceil((date - now) / 60)
+            ns.Print((state == "leader" and format(L["Your planned group starts in %d min: %s."], minutes, Planned.PlannedName(rec))
+                or format(L["A planned group you signed up for starts in %d min: %s."], minutes, Planned.PlannedName(rec)))
+                .. " " .. Planned.PlannedLink(rec.id))
+        end
+    end
+end
+
 -- My group tab: leader view -----------------------------------------------------------------
+
+-- The backups of the planned group my live group was started from, not in it or invited yet.
+function Planned.PlanBackups(mine)
+    local rec = ns.Schedule:Get(mine.plan)
+    local d = rec and rec.cur and rec.cur.d
+    local out = {}
+    for _, e in ipairs(d and d.roster or {}) do
+        local key = ns.NameKey(e.n)
+        if e.s == "backup" and not mine.members[key] and not mine.pending[key] then out[#out + 1] = e end
+    end
+    return out
+end
 
 local function MemberEntries(l)
     local leaderKey = ns.NameKey(l.leader)
@@ -3103,6 +4906,31 @@ local function BuildManageView(parent)
         ShowTooltip(self, lines)
     end)
     m.guildPost:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+    -- Started from a planned group: its backups, invited by hand (a place free, someone missing).
+    m.backups = NewButton(m, "", 150)
+    m.backups:SetPoint("BOTTOMRIGHT", -2, 2)
+    m.backups:SetScript("OnEnter", function(self)
+        ShowTooltip(self, { self:GetText(), L["The planned group's backups: click to invite one, with the role you accepted them as."] })
+    end)
+    m.backups:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    m.backups:SetScript("OnClick", function(self)
+        GameTooltip:Hide()
+        local mine = ns.Groups:GetMine()
+        local list = mine and Planned.PlanBackups(mine) or {}
+        ns.ContextMenu(self, function(_, root)
+            root:CreateTitle(L["Invite a backup"])
+            for _, e in ipairs(list) do
+                local icons = {}
+                for _, role in ipairs(e.roles or {}) do icons[#icons + 1] = ns.RoleIcon(role, 16) end
+                root:CreateButton(NameText(e.n, e.c) .. "  " .. table.concat(icons, " "), function()
+                    if not ns.Groups:InviteMember(e.n, e.c, e.l, e.r or (e.roles and e.roles[1])) then
+                        ns.Print(L["The group is full."])
+                    end
+                end)
+            end
+        end)
+    end)
 
     m.title = NewLabel(m, nil, "GameFontNormalLarge")
     m.titleHit = NewDungeonHover(m, m.title)
@@ -3355,6 +5183,10 @@ local function BuildManageView(parent)
 
         local full = ns.Groups:CountTaken(mine) >= size
         self.nameInput:SetShown(not full)
+        local backups = mine.plan and Planned.PlanBackups(mine) or {}
+        self.backups:SetShown(#backups > 0)
+        self.backups:SetText(format(L["Backups (%d)"], #backups))
+        self.message:SetPoint("RIGHT", #backups > 0 and self.backups or self, #backups > 0 and "LEFT" or "RIGHT", -8, 0)
         self.guildPost:SetEnabled(ns.Groups:CanPostInGuild())
         -- Greyed for a while (the group's first 5 minutes, or since the last announce): back on
         -- by itself.
@@ -3498,6 +5330,8 @@ local function BuildMyGroupPanel()
         local mine = ns.Groups:GetMine()
         -- (only look for a joined group when I don't lead one: "false" here would count as shown)
         local joined = (not mine) and ns.Groups:GetJoined() or nil
+        -- Editing a planned group: the form, even while in a group.
+        if UI.editPlanned then mine, joined = nil, nil end
         self.manage:SetShown(mine ~= nil)
         self.member:SetShown(joined ~= nil)
         self.form:SetShown(mine == nil and joined == nil)
@@ -3603,6 +5437,7 @@ function InitPlayerRow(row, e)
 
         row.toggle = CreateFrame("Button", nil, row)
         row.toggle:SetAllPoints()
+        row.toggle:RegisterForClicks("LeftButtonDown") -- (on the press: see InitBrowseRow)
         -- A section header that folds the list under it ("Available players", "Players not
         -- looking for a group"): its text at the bottom of the row, the room above it.
         row.toggle.text = NewLabel(row.toggle, "", SECTION_FONT)
@@ -3663,8 +5498,9 @@ function InitPlayerRow(row, e)
     row.name:ClearAllPoints()
     if available then
         row.name:SetPoint("TOPLEFT", 8, -4)
-        row.detail:SetText(AvailDetail(a.roles, a.dungeons, a.note, L["any dungeon at their level"]))
-        row.detailHit.tooltip = AvailTooltip(NameText(e.name, e.class, tag), a.roles, a.dungeons, a.note, L["any dungeon at their level"])
+        local any = ns.Players.AnyOf(a)
+        row.detail:SetText(AvailDetail(a.roles, a.dungeons, any, a.note, a.zones))
+        row.detailHit.tooltip = AvailTooltip(NameText(e.name, e.class, tag), a.level, a.roles, a.dungeons, any, a.note, a.zones)
     else
         row.name:SetPoint("LEFT", 8, 0)
         row.detail:SetText("")
@@ -3706,7 +5542,8 @@ local function InitDemandRow(row, d)
         row.create:SetPoint("RIGHT", -4, 0)
         row.built = true
     end
-    row.name:SetText(ns.DungeonName(d.dungeon))
+    -- (Any of a kind: "Any battleground", capitalized at the start of the row.)
+    row.name:SetText(d.anyKind and (AVAIL_ANY[d.anyKind]:gsub("^%l", string.upper)) or ns.KindName(d.dungeon))
     row.nameHit = row.nameHit or NewDungeonHover(row, row.name)
     row.nameHit.dungeon = d.dungeon
     row.nameHit:Fit()
@@ -3718,7 +5555,8 @@ local function InitDemandRow(row, d)
     local free = not ns.Groups:GetMine() and not ns.Groups:GetJoined()
     row.create:SetShown(free and true or false)
     row.create:SetScript("OnClick", function()
-        UI.presetDungeon = d.dungeon
+        -- (Any of a kind: the form on that kind, nothing chosen yet.)
+        UI.presetDungeon, UI.presetZone, UI.presetKind = d.dungeon, d.zone, d.anyKind
         UI:ShowPage("mygroup")
     end)
 end
@@ -3763,10 +5601,9 @@ local function BuildPlayersPanel()
     p.note:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     p.note:HookScript("OnEditFocusLost", function() ns.Players:SetNote(p.note:GetText()) end)
 
-    -- Wanted dungeons: what available players asked for. Hidden when nobody asked.
-    p.demandHeader = NewSectionHeader(p, L["Wanted dungeons"])
-    p.anyLine = NewLabel(p, "", "GameFontDisableSmall")
-    p.anyLine:SetPoint("LEFT", p.demandHeader, "RIGHT", 12, 0)
+    -- Wanted groups: the dungeons, raids, battlegrounds and activities available players asked
+    -- for. Hidden when nobody asked.
+    p.demandHeader = NewSectionHeader(p, L["Wanted groups"])
     p.demand = NewScrollList(p, 24, InitDemandRow)
 
     -- Players: two folding sections in one list, available players (open) then the others
@@ -3785,7 +5622,6 @@ local function BuildPlayersPanel()
         self.status:SetPoint("RIGHT", self, "RIGHT", -8, 0)
         local y = available and -132 or ((self.status:GetText() or "") ~= "" and -72 or -40)
         ShowSection(self.demandHeader, showDemand)
-        self.anyLine:SetShown(showDemand)
         self.demand:SetShown(showDemand and demandRows > 0)
         if showDemand then
             self.demandHeader:ClearAllPoints()
@@ -3814,7 +5650,7 @@ local function BuildPlayersPanel()
         self.avail:SetEnabled(not ns.InParty() and not ns.Groups:GetMine())
         self.change:SetShown(active)
         local s = P.Settings()
-        local forText = DungeonsShort(s.dungeons, L["any dungeon at my level"])
+        local forText = "|cff9fdf7f" .. DungeonsShort(s.dungeons, s.any, ZoneNames(s.dungeons, s.any, s.zones)) .. "|r"
         if active then
             local left = P:Remaining()
             local timeText = left and format(L["Available for %d more min"], math.max(1, math.ceil(left / 60)))
@@ -3833,10 +5669,9 @@ local function BuildPlayersPanel()
         self.note:SetShown(active)
         if not self.note:HasFocus() then self.note:SetText(s.note or "") end
 
-        local demand, anyCount = P:GetDemand()
+        local demand = P:GetDemand()
         SetListData(self.demand, demand)
-        self.anyLine:SetText(anyCount > 0 and format(L["%d available for any dungeon at their level"], anyCount) or "")
-        self:Layout(active, math.min(#demand, 3), #demand > 0 or anyCount > 0)
+        self:Layout(active, math.min(#demand, 3), #demand > 0)
 
         -- Available players first (only those who fit my open group, when ticked), then the
         -- available ones who don't fit, then the rest behind "Players not looking for a group
@@ -4417,6 +6252,10 @@ end
 -- them. The channel's state and my shared chat setting at the top. Officers change the
 -- alliance on the Setup page; the shared chat switch is in Options.
 
+-- (The tab's own locals stay in a do block, only BuildNetworkPanel comes out: the file's main
+-- chunk would pass Lua's limit of 200 locals.)
+local BuildNetworkPanel
+do
 local READY_ICON = "|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t"
 local WAIT_ICON = "|TInterface\\RaidFrame\\ReadyCheck-Waiting:14:14|t"
 local NO_ICON = "|TInterface\\RaidFrame\\ReadyCheck-NotReady:14:14|t"
@@ -4499,7 +6338,8 @@ local function InitAllianceRow(row, item)
         row.hit:SetAllPoints()
         row.hit:SetScript("OnEnter", function(self) if self.tooltip then ShowTooltip(self, self.tooltip) end end)
         row.hit:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        row.hit:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        -- (folding on the press: see InitBrowseRow)
+        row.hit:RegisterForClicks("LeftButtonDown", "RightButtonUp")
         row.hit:SetScript("OnClick", function(self, button)
             if button == "RightButton" then
                 if self.menu then ns.ContextMenu(self, self.menu) end
@@ -4628,7 +6468,7 @@ local function AllianceRowHeight(item)
     return CARD_ROW
 end
 
-local function BuildNetworkPanel()
+function BuildNetworkPanel()
     local p = NewPanel()
     NewPageTitle(p, L["Guild Alliance"], { L["Guild Alliance"],
         L["Guilds linked together: their groups, available players and guild chat are shared, as if it were one guild."],
@@ -4921,6 +6761,7 @@ local function BuildNetworkPanel()
     end
     return p
 end
+end -- (the Alliance tab's block)
 
 -- Options tab ---------------------------------------------------------------------------------
 
@@ -5210,6 +7051,14 @@ local function BuildOptionsPanel()
     requestSound:SetPoint("TOPLEFT", 12, rowY + 2)
     WithTooltip(requestSound, { L["A sound when someone asks to join my group"],
         L["Also when a player accepts your invitation. The chat line is always there."] })
+    -- After an update with something big: its headlines in a small window (WhatsNew.lua).
+    rowY = Row()
+    p.whatsNew = NewCheckbox(c, L["Show what's new after an update"], function(self)
+        ns.db.whatsNew = self:GetChecked() and true or false
+    end)
+    p.whatsNew:SetPoint("TOPLEFT", 12, rowY + 2)
+    WithTooltip(p.whatsNew, { L["Show what's new after an update"],
+        L["A small window with the headlines, the first time you log in after an update that brings something big. Not for fixes. The What's new button at the top shows it again."] })
     -- A group invites me (InviteCard.lua): the card on screen, and its sound.
     rowY = Row()
     local inviteCard = NewCheckbox(c, L["A card on screen when a group invites me"], function(self)
@@ -5383,6 +7232,15 @@ local function BuildOptionsPanel()
     lynx:SetSize(32, 32)
     lynx:SetPoint("BOTTOMRIGHT", version, "BOTTOMLEFT", -6, -6)
     lynx:SetTexture("Interface\\AddOns\\LaTaverne\\media\\lynx_icon")
+    -- What's new: the last big update's headlines again (WhatsNew.lua).
+    if ns.WhatsNew:HasAny() then
+        -- (top right, on the title's row, like the other pages' buttons there)
+        local news = NewButton(p, L["What's new"], 120, 22)
+        news:SetPoint("TOPRIGHT", -2, -4)
+        news:SetScript("OnClick", function() ns.WhatsNew:ShowLatest() end)
+        news:SetScript("OnEnter", function(self) ShowTooltip(self, { L["What's new"], L["The headlines of the last big update."] }) end)
+        news:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
 
     function p:Refresh()
         if not bind.waiting then bind:SetText(BindingText()) end
@@ -5406,6 +7264,7 @@ local function BuildOptionsPanel()
         inviteCard:SetChecked(ns.db.inviteCard ~= false)
         inviteSound:SetChecked(ns.db.inviteSound ~= false)
         requestSound:SetChecked(ns.db.requestSound ~= false)
+        self.whatsNew:SetChecked(ns.db.whatsNew ~= false)
         quiet:SetChecked(ns.db.quiet == true)
         mapShare:SetChecked(ns.db.allyMap.share)
         mapGuild:SetChecked(ns.db.allyMap.showGuild)
@@ -5479,7 +7338,7 @@ local SECTIONS = {
           "Interface\\Icons\\INV_Misc_GroupNeedMore",
       },
       -- Browse and My group are one page for the player: My group while in a group of the finder.
-      pages = { "browse", "mygroup" } },
+      pages = { "browse", "mygroup", "planned" } },
     -- Availability: my availability and who's available. A pocket watch: it lasts a set time.
     { key = "availability", label = "Availability",
       icon = { "Interface\\Icons\\INV_Misc_PocketWatch_01", "Interface\\Icons\\INV_Misc_Note_01" },
@@ -5780,7 +7639,9 @@ end
 
 local function CreateMainFrame()
     frame = CreateFrame("Frame", "LaTaverneFrame", UIParent, "ButtonFrameTemplate")
-    frame:SetSize(780, 616) -- 36 more than before the portrait: the band beside it
+    -- (36 more than before the portrait: the band beside it; 40 more for the create form's
+    -- Later, weekly: its days and the line under them above the Plan button)
+    frame:SetSize(780, 656)
     frame:SetPoint("CENTER", -20, 0)
     frame:SetScale(ns.db.scale or 1) -- window size, from Options
     frame:SetToplevel(true)
@@ -5851,6 +7712,7 @@ local function CreateMainFrame()
     PAGE_BUILDERS = {
         browse = BuildGroupsPanel,
         mygroup = BuildMyGroupPanel,
+        planned = BuildPlannedPanel,
         players = BuildPlayersPanel,
         autoinvite = ns.BuildInvitesPanel,
         autoinviteSettings = ns.BuildInvitesSettingsPanel,
@@ -5943,6 +7805,7 @@ function UI:ShowPage(page)
     if page ~= "relay" then self.relayAsked = nil end
     if not PageAllowed(page) then page = Fallback(page) end
     if page ~= "browse" then self.focusGroup = nil end
+    if page ~= "mygroup" then self.editPlanned = nil end
     currentPage = page
     lastPage[sectionOf[page].key] = page
     for key, panel in pairs(panels) do
@@ -5962,7 +7825,7 @@ function UI:ShowSection(key)
         if section.key == key then
             local page = lastPage[key]
             -- Groups: back on My group while in one (not a Browse look around from before).
-            if page == "browse" or page == "mygroup" then page = GroupsHome() end
+            if page == "browse" or page == "mygroup" or page == "planned" then page = GroupsHome() end
             if not page or not PageAllowed(page) then page = VisiblePages(section)[1] end
             if page then self:ShowPage(page) end
             return
@@ -6022,9 +7885,26 @@ function UI:ShowGroup(id)
     end)
 end
 
+-- Shows the window on the page it opens on.
+local function ShowWindow()
+    frame:Show()
+    -- A new invitation I haven't seen yet: open on Browse, where it's on top (once).
+    -- Otherwise Groups opens on My group while in one.
+    local page = currentPage
+    if page == "browse" or page == "mygroup" then page = GroupsHome() end
+    UI:ShowPage(ns.Groups:HasUnseenInvitation() and "browse" or page)
+end
+
 function UI:Open()
     if not frame then CreateMainFrame() end
-    frame:Show()
+    -- No page shown yet (the window's first opening): the one it opens on, or the window was
+    -- empty (What's new's Open La Taverne). Otherwise as it was: callers often show a page next.
+    local panel = panels[currentPage]
+    if not (panel and panel:IsShown()) then
+        ShowWindow()
+    else
+        frame:Show()
+    end
 end
 
 -- From the button in the game's Settings: its window is on the HIGH strata, so this one goes
@@ -6071,12 +7951,7 @@ function UI:Toggle()
     if frame:IsShown() then
         frame:Hide()
     else
-        frame:Show()
-        -- A new invitation I haven't seen yet: open on Browse, where it's on top (once).
-        -- Otherwise Groups opens on My group while in one.
-        local page = currentPage
-        if page == "browse" or page == "mygroup" then page = GroupsHome() end
-        self:ShowPage(ns.Groups:HasUnseenInvitation() and "browse" or page)
+        ShowWindow()
     end
 end
 
@@ -6088,7 +7963,24 @@ function LaTaverne_Toggle()
 end
 
 function UI:OnInit()
-    ns.Groups:OnChange(function() UI:Refresh() end)
+    ns.Groups:OnChange(function()
+        UI:Refresh()
+        Planned.CheckPlanClash()
+    end)
+    ns.Schedule:OnChange(function() UI:Refresh() end)
+    ns.Schedule:OnReminder(Planned.OnPlannedReminder)
+    ns.Schedule:OnNotice(Planned.OnPlannedNotice)
+    ns.On("PLAYER_REGEN_ENABLED", function()
+        for id in pairs(Planned.heldPopups) do
+            Planned.heldPopups[id] = nil
+            Planned.ShowStartPopup(id)
+        end
+        if Planned.heldNotices then
+            local list = Planned.heldNotices
+            Planned.heldNotices = nil
+            Planned.ShowNoticeSummary(list)
+        end
+    end)
     ns.Players:OnChange(function() UI:Refresh() end)
     -- The Auto-invite side tab shows the queue count.
     ns.Invites:OnChange(function() UI:Refresh() end)
@@ -6118,13 +8010,19 @@ function UI:OnLogin()
         lastLink, lastTime = link, GetTime()
         if kind == "group" then
             UI:ShowGroup(data)
+        elseif kind == "planned" then
+            UI:OpenPlanned(data)
         elseif kind == "autoinvite" then
             UI:ShowAutoInvite()
         elseif kind == "call" then
             if ns.Calls then ns.Calls:ShowOnMap(data) end
         elseif kind == "avail" then
-            local ok, err = ns.Players:Start()
-            if not ok and err then ns.Print(err) end
+            local ok, err, why = ns.Players:Start()
+            if why == "choose" then
+                OpenAvailability() -- (the form, to choose)
+            elseif not ok and err then
+                ns.Print(err)
+            end
         end
     end
     if EventRegistry and EventRegistry.RegisterCallback then

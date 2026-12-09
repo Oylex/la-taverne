@@ -281,6 +281,7 @@ end
 
 ns.On("ADDON_LOADED", function(name)
     if name ~= ADDON then return end
+    ns.freshInstall = LaTaverneDB == nil -- (WhatsNew.lua: nothing is new on a first install)
     LaTaverneDB = LaTaverneDB or {}
     ApplyDefaults(LaTaverneDB, DEFAULTS)
     ns.db = LaTaverneDB

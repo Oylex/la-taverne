@@ -8,7 +8,7 @@ explains the guild relay, `TESTING.md` lists what still needs testing in game.
 any change to one goes in the other. They differ only where CurseForge needs it: `style="text-align:center;"`
 for centering (GitHub uses `align`), the video as CurseForge's player (an iframe GitHub drops; GitHub
 gets a linked thumbnail), and its two captions in one centered paragraph without the YouTube links.
-`diff README.md CURSEFORGE.md` must show only those lines. In French text, the space before : ; ! ?
+`diff README.md CURSEFORGE.md` must show only those lines. In the French text of these two files (not Locale.lua), the space before : ; ! ?
 is a non-breaking space (U+00A0), so the sign never wraps alone onto the next line.
 
 ## Before opening a pull request
@@ -21,8 +21,10 @@ Both checks must pass. GitHub runs them on every push and pull request too.
    a typo looks the same. Install: the `luacheck.exe` of a release at
    https://github.com/lunarmodules/luacheck/releases, or `luarocks install luacheck`.
 2. **Relay simulator**: `luajit tests/run.lua`. Players of several guilds log in, fight, leave and
-   disconnect, and the guild relay must keep one relay per guild and job. Needed for any change
-   to `Relay.lua`, and to what it calls in `Comm.lua`. For a change to the election, run more
+   disconnect, and the guild relay must keep one relay per guild and job. It first compiles every
+   file of the .toc: the game refuses some code luacheck lets through (more than 200 locals in a
+   file's main chunk: the whole file doesn't load). Needed for any change
+   to `Relay.lua` or `Schedule.lua`, and to what they call in `Comm.lua`. For a change to the election, run more
    seeds (`--seeds 20`). How it works: `tests/README.md`.
 
 Neither replaces trying the change in game (`/console scriptErrors 1`, then `/taverne errors`).

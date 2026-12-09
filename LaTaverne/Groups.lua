@@ -287,12 +287,13 @@ function Groups:SetMyRole(role, on)
 end
 
 -- Group list filters, per character. All off by default: everything shows.
---   kind    "dungeons" or "activities" (nil: all)
---   sub     a dungeon key (kind "dungeons") or an activity type (kind "activities"); nil: all.
+--   kind    "dungeons", "raids", "battlegrounds" or "activities" (nil: all)
+--   sub     a dungeon, raid or battleground key (its kind) or an activity type (kind
+--           "activities"); nil: all.
 --           Only counts while it fits the kind: a hidden choice never filters.
 --   role, level   checkboxes
---   zone    checkbox: activities in the zone I'm in (not on the Dungeons tab, where it never
---           filters). Dungeons and activities without a zone always pass.
+--   zone    checkbox: activities in the zone I'm in (only on the All and Activities tabs: it
+--           never filters on the others). Dungeons and activities without a zone always pass.
 -- Not filters (reset leaves them): my roles and "new player" (GetMyRoles, IsNewPlayer).
 function Groups:GetFilters()
     local db = CharDB()
@@ -302,15 +303,23 @@ function Groups:GetFilters()
     return db.filters
 end
 
+-- The kinds besides "all": each group is one of them (KindOf).
+local KINDS = { dungeons = true, raids = true, battlegrounds = true, activities = true }
+local function KindOf(key)
+    return ns.IsActivity(key) and "activities" or ns.IsRaid(key) and "raids"
+        or ns.IsBattleground(key) and "battlegrounds" or "dungeons"
+end
+Groups.KindOf = KindOf
+
 function Groups:GetBrowseKind()
     local kind = self:GetFilters().kind
-    return (kind == "dungeons" or kind == "activities") and kind or "all"
+    return KINDS[kind] and kind or "all"
 end
 
 -- A new kind starts from all of its dungeons or types.
 function Groups:SetBrowseKind(kind)
     local f = self:GetFilters()
-    f.kind = (kind == "dungeons" or kind == "activities") and kind or nil
+    f.kind = KINDS[kind] and kind or nil
     f.sub = nil
     Changed()
 end
@@ -321,7 +330,7 @@ function Groups:GetSubFilter()
     local kind = self:GetBrowseKind()
     local d = f.sub and ns.DungeonByKey(f.sub)
     if not d or kind == "all" then return nil end
-    if (kind == "activities") ~= (d.activity == true) then return nil end
+    if KindOf(f.sub) ~= kind then return nil end
     return f.sub
 end
 
@@ -330,9 +339,10 @@ function Groups:SetSubFilter(key)
     Changed()
 end
 
--- "In my zone": on, and not on the Dungeons tab (hidden there).
+-- "In my zone": on, and on the All or Activities tab (hidden on the others).
 function Groups:ZoneFilterOn()
-    return self:GetFilters().zone == true and self:GetBrowseKind() ~= "dungeons"
+    local kind = self:GetBrowseKind()
+    return self:GetFilters().zone == true and (kind == "all" or kind == "activities")
 end
 
 -- In the zone I'm in, for "In my zone": dungeons and activities without a zone always are.
@@ -363,9 +373,8 @@ end
 -- Does a group pass my filters? ("In progress" is handled by the list itself.)
 function Groups:PassesFilters(l)
     local f = self:GetFilters()
-    local activity = ns.IsActivity(l.dungeon)
     local kind = self:GetBrowseKind()
-    if (kind == "dungeons" and activity) or (kind == "activities" and not activity) then return false end
+    if kind ~= "all" and KindOf(l.dungeon) ~= kind then return false end
     local sub = self:GetSubFilter()
     if sub and ns.DungeonKey(l.dungeon) ~= sub then return false end
     if f.role and not self:NeedsMyRole(l) then return false end
@@ -645,7 +654,7 @@ local function Public(l)
         size = l.size, composition = l.composition,
         title = l.title, zone = l.zone,
         newbies = l.newbies, discord = l.discord, discordChannel = l.discordChannel,
-        started = l.started, reopened = l.reopened,
+        started = l.started, reopened = l.reopened, plan = l.plan,
         members = members, pending = pending,
         vis = Groups:IsShared(l) and "ally" or nil,
     }
@@ -720,6 +729,7 @@ local function Sanitize(p, sender, scope)
         discordChannel = type(p.discordChannel) == "string" and p.discordChannel:sub(1, CHANNEL_MAX) or nil,
         started = p.started and true or nil,
         reopened = tonumber(p.reopened) or (p.reopened and true) or nil,
+        plan = type(p.plan) == "string" and #p.plan <= 80 and p.plan or nil,
         members = members,
         pending = pending,
         seen = GetServerTime(),
@@ -738,6 +748,25 @@ function Groups:GetListings()
         if not ns.IsIgnored(l.leader) then out[#out + 1] = l end -- my ignore list: not their groups
     end
     return out
+end
+
+-- The group started from a planned group (Schedule.lua) for its date now, mine or listed, or
+-- nil. A weekly group's earlier date still listed (a raid left up) isn't the date now: it
+-- doesn't block starting the next one.
+function Groups:ForPlan(id)
+    local rec = ns.Schedule and ns.Schedule:Get(id)
+    local from = rec and ns.Schedule:LiveFrom(rec)
+    -- (and listed by one of its players: anyone else's listing naming it hides nothing)
+    local function Fits(l)
+        return l.plan == id and (not from or (tonumber(l.created) or 0) >= from)
+            and (not rec or ns.Schedule:MayStart(rec, l.leader, l.members))
+    end
+    local mine = self:GetMine()
+    if mine and Fits(mine) then return mine end
+    for _, l in ipairs(self:GetListings()) do
+        if Fits(l) then return l end
+    end
+    return nil
 end
 
 function Groups:CountOpen()
@@ -809,19 +838,22 @@ end
 -- Matching -------------------------------------------------------------------------------
 
 -- My level is in the group's range, give or take LEVEL_MARGIN: a dungeon's, or an activity's
--- zone's (Data/Zones.lua). No range (no zone, a city, "Other (see note)"): any level.
+-- zone's (Data/Zones.lua). No range (no zone, a city, "Other (see note)"): any level. A raid or
+-- a battleground: its range exactly (the game lets no one below in).
 local LEVEL_MARGIN = 3
 function Groups:AtMyLevel(l, level)
     local min, max
+    local margin = LEVEL_MARGIN
     if ns.IsActivity(l.dungeon) then
         min, max = ns.ZoneRange(l.zone)
     else
         local d = ns.DungeonByKey(l.dungeon)
         if d then min, max = d.min, d.max end
+        if d and (d.raid or d.bg) then margin = 0 end
     end
     if not (min and max) then return true end
     level = level or UnitLevel("player") or 0
-    return level >= min - LEVEL_MARGIN and level <= max + LEVEL_MARGIN
+    return level >= min - margin and level <= max + margin
 end
 
 -- The group still needs one of the roles I ticked at the top of the group list (none ticked: yes).
@@ -922,7 +954,7 @@ local function AlertNewGroup(l, replacement, announce)
         -- Available players want a group: they hear about the ones that fit them, whatever the setting.
         local P = ns.Players
         if mode == "none" and P and P:IsActive() then mode = "fit" end
-        if mode == "none" or (mode == "fit" and not (Groups:FitsMe(l) and (not P or P:WantsDungeon(ns.DungeonKey(l.dungeon))))) then return end
+        if mode == "none" or (mode == "fit" and not (Groups:FitsMe(l) and (not P or P:WantsDungeon(ns.DungeonKey(l.dungeon), l.zone)))) then return end
     end
     if ns.Quiet() then return end -- in a dungeon, a raid or combat (Options)
     local leader = l.leader .. (l.tag and (" [" .. l.tag .. "]") or "")
@@ -1254,7 +1286,10 @@ function Groups:Create(dungeon, roles, invites, note, composition, options)
         id = me .. "#" .. now,
         leader = me,
         dungeon = dungeon,
-        title = activity and CleanTitle(options.title) or nil,
+        -- (a raid or a battleground: its name, for versions that don't know it and show it as
+        -- Other with the title)
+        title = activity and CleanTitle(options.title)
+            or ((ns.IsRaid(dungeon) or ns.IsBattleground(dungeon)) and ns.DungeonName(dungeon)) or nil,
         zone = activity and ValidZone(options.zone) or nil,
         note = (note or ""):sub(1, NOTE_MAX),
         created = now,
@@ -1263,6 +1298,7 @@ function Groups:Create(dungeon, roles, invites, note, composition, options)
         newbies = options.newbies and true or nil,
         discord = options.discord and true or nil,
         discordChannel = options.discord and options.discordChannel and strtrim(options.discordChannel):sub(1, CHANNEL_MAX) or nil,
+        plan = type(options.plan) == "string" and options.plan or nil, -- (started from a planned group: its id)
         members = {},
         pending = {},
     }
@@ -1274,7 +1310,7 @@ function Groups:Create(dungeon, roles, invites, note, composition, options)
         listing.members[key] = member
     end
     for _, i in ipairs(invites or {}) do
-        local entry = NewPending(i.name, i.class, i.level, nil, "invited", nil, nil, i.tag)
+        local entry = NewPending(i.name, i.class, i.level, i.role, "invited", nil, nil, i.tag)
         if not listing.members[entry.key] then listing.pending[entry.key] = entry end
     end
     CharDB().listing = listing
@@ -1328,7 +1364,7 @@ function Groups:LeaderChanged()
     for key, m in pairs(l.members) do roles[key] = m.role end
     for _, p in pairs(l.pending) do
         if p.status ~= "request" then
-            invites[#invites + 1] = { name = p.name, class = p.class, level = p.level }
+            invites[#invites + 1] = { name = p.name, class = p.class, level = p.level, role = p.role }
         end
     end
     handover = { id = l.id, to = ns.NameKey(leader) }
@@ -1336,7 +1372,7 @@ function Groups:LeaderChanged()
         id = l.id, to = leader, dungeon = l.dungeon, note = l.note, composition = l.composition,
         title = l.title, zone = l.zone, size = l.size,
         newbies = l.newbies, discord = l.discord, discordChannel = l.discordChannel,
-        roles = roles, invites = invites,
+        roles = roles, invites = invites, plan = l.plan, -- (started from a planned group: it stays so)
     })
     local id = l.id
     C_Timer.After(5, function()
@@ -1362,7 +1398,7 @@ OnBoth("HANDOVER", function(sender, p, isSelf, scope)
     local invites = {}
     for _, i in ipairs(type(p.invites) == "table" and p.invites or {}) do
         if type(i) == "table" and type(i.name) == "string" then
-            invites[#invites + 1] = { name = i.name, class = i.class, level = i.level }
+            invites[#invites + 1] = { name = i.name, class = i.class, level = i.level, role = i.role }
         end
     end
     Groups:Create(p.dungeon, roles, invites, type(p.note) == "string" and p.note or "",
@@ -1370,6 +1406,7 @@ OnBoth("HANDOVER", function(sender, p, isSelf, scope)
             newbies = p.newbies, discord = p.discord, handover = true,
             discordChannel = type(p.discordChannel) == "string" and p.discordChannel or nil,
             title = p.title, zone = p.zone, size = p.size,
+            plan = type(p.plan) == "string" and #p.plan <= 80 and p.plan or nil,
         })
     SendTo(scope, "HANDOVER_OK", { id = p.id, to = sender })
     ns.Print(format(L["%s gave you the party lead: the group is yours in La Taverne now."], sender))
@@ -1490,14 +1527,15 @@ function Groups:SetMemberRole(key, role)
 end
 
 -- Invite a guild member after the group is posted.
-function Groups:InviteMember(name, class, level)
+function Groups:InviteMember(name, class, level, role)
     local l = self:GetMine()
     if not l then return false end
     local key = ns.NameKey(name)
     if l.members[key] or self:CountTaken(l) >= self:GetSize(l) then return false end
     local existing = l.pending[key]
     if existing and existing.status ~= "request" then return false end
-    l.pending[key] = NewPending(name, class, level, existing and existing.role, "invited", nil, nil, existing and existing.tag)
+    l.pending[key] = NewPending(name, class, level, role or (existing and existing.role), "invited", nil, nil,
+        existing and existing.tag)
     self:Broadcast()
     Changed()
     return true

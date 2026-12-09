@@ -35,6 +35,27 @@ fails. GitHub runs it on every push and pull request.
 The same seed always plays the same way: a failure seen once can be traced (`--seed N --trace`)
 until it's understood.
 
+## Scheduled groups
+
+`sim/schedule.lua` plays scheduled groups (`LaTaverne/Schedule.lua`) the same way, the players
+loading `Schedule.lua` instead of the relay, their saved data kept across logins: a group posted
+while someone is offline, a cancel or a new time they missed, sign-ups while the leader is away,
+a player sending a made-up version, lost messages; weekly groups moving on to their next date
+(and dropped when nobody moves them on), "not this week", a full group filling its backups, the
+co-leader taking sign-ups, leader and co-leader changing it at once, and what each player is told
+of the changes (as they come, or at once after login). Each must end with every player online holding
+the leader's version (confirmed, unless the scenario says otherwise), and logins must stay quiet
+(no answer when nothing is missing, a few when something is). Their names start with `sched:`
+(`--only sched`). Needed for any change to `Schedule.lua`; `--seeds 20` for a change to how
+copies are answered or trusted.
+
+## Clock
+
+`sim/clock.lua` loads `LaTaverne/Clock.lua` alone, with a fake game clock, calendar and PC time
+zone: times shown and typed in the player's own clock (realm or local time, 24 h or AM/PM), today
+and tomorrow around midnight, the realm's offset with or without the calendar. Their names start
+with `clock:` (`--only clock`).
+
 ## Known limitations
 
 A `KNOWN` scenario shows something the relay doesn't handle yet. It's printed and never fails the

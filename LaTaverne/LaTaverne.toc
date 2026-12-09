@@ -25,6 +25,8 @@ Comm.lua
 Data\Zones.lua
 Dungeons.lua
 Groups.lua
+Clock.lua
+Schedule.lua
 Alliance.lua
 Vouch.lua
 AllyChat.lua
@@ -45,6 +47,7 @@ ProfessionsPage.lua
 RecruitPage.lua
 Gamepad.lua
 Minimap.lua
+WhatsNew.lua
 InviteCard.lua
 Dev.lua
 GuildExport.lua

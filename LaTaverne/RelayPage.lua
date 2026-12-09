@@ -320,6 +320,9 @@ local function MakeFold(parent)
     b.line:SetHeight(1)
     b.line:SetPoint("BOTTOMLEFT")
     b.line:SetPoint("BOTTOMRIGHT")
+    -- (on the press: the page is rebuilt now and then, and a rebuild between the press and the
+    -- release loses the click)
+    b:RegisterForClicks("LeftButtonDown")
     b:SetScript("OnClick", function(self)
         open[self.key] = not open[self.key]
         Fill()

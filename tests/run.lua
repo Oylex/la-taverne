@@ -23,9 +23,34 @@ while arg and arg[i] do
 end
 
 local scenarios = require("scenarios")
+for _, s in ipairs(require("schedule")) do scenarios[#scenarios + 1] = s end
+for _, s in ipairs(require("clock")) do scenarios[#scenarios + 1] = s end
 local addonDir = here .. "/../LaTaverne"
 local failed, known = 0, 0
 local started = os.clock()
+
+-- First: every Lua file of the .toc compiles. The game's Lua refuses some code luacheck lets
+-- through, like more than 200 locals in one function (a file's main chunk too): that file
+-- then doesn't load at all.
+do
+    local toc = io.open(addonDir .. "/LaTaverne.toc")
+    if toc then
+        for line in toc:lines() do
+            local path = (line:gsub("%s+$", "")):match("^[^#].*%.lua$")
+            if path then
+                local f, err = loadfile(addonDir .. "/" .. path:gsub("\\", "/"))
+                if not f then
+                    print("FAIL  compile: " .. tostring(err))
+                    failed = failed + 1
+                end
+            end
+        end
+        toc:close()
+    else
+        print("FAIL  compile: no LaTaverne.toc")
+        failed = failed + 1
+    end
+end
 
 local function Figures(rec)
     local keys = {}

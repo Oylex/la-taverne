@@ -1,6 +1,7 @@
 -- WoW Forever dungeon list, with level ranges and group size.
 -- fr = French name when known; otherwise the English name is shown.
--- size = 10 for 10-player dungeons (technically raids). Default is 5.
+-- size = 10 for 10-player dungeons (technically raids). Default is 5. raid = true: a raid (its size).
+-- bg = true: a battleground (a group of 5 at most: the most the game queues together).
 -- faction = "Horde" / "Alliance" for dungeons only one faction can reach: hidden from the other.
 local ADDON, ns = ...
 
@@ -41,6 +42,20 @@ ns.Dungeons = {
     { key = "STRATLIVE",min = 58, max = 60, en = "Stratholme - Main Gate",          fr = "Stratholme (porte principale)" },
     { key = "STRATUD",  min = 58, max = 60, en = "Stratholme - Service Entrance",   fr = "Stratholme (porte de service)" },
     { key = "UBRS",     min = 59, max = 60, en = "Upper Blackrock Spire",           fr = "Sommet du pic Rochenoire", size = 10 },
+    -- Raids (raid = true): the Raid type of the create form, smallest first. Versions before them
+    -- show an unknown key as "Other (see note)" with the title: a raid's group carries its name.
+    -- Level 60 only (the game doesn't let a 59 in): "At my level" takes no margin for them.
+    { key = "BARROW",   min = 60, max = 60, en = "Barrow Deeps",                    fr = "Les profondeurs des Saisons", size = 10, raid = true },
+    { key = "HYJAL",    min = 60, max = 60, en = "Hyjal Summit",                    fr = "Sommet d’Hyjal",     size = 20, raid = true },
+    { key = "ONYXIA",   min = 60, max = 60, en = "Onyxia's Lair",                   fr = "Le repaire d’Onyxia", size = 40, raid = true },
+    -- Battlegrounds (bg = true): the Battleground type. Queued as a group of 5 at most, whatever
+    -- the battleground's own size (players: each side's). Closed below their first level, open to
+    -- everyone from it: no difficulty, only a minimum level. Versions before them show an unknown
+    -- key as "Other (see note)" with the title: a battleground's group carries its name.
+    { key = "WSG",      min = 10, max = 60, en = "Warsong Gulch",                   fr = "Goulet des Chanteguerres", bg = true, players = 10 },
+    { key = "AB",       min = 20, max = 60, en = "Arathi Basin",                    fr = "Bassin Arathi",            bg = true, players = 15 },
+    { key = "DARKSPEAR",min = 30, max = 60, en = "Darkspear Islands",               fr = "Îles des Sombrelances",    bg = true, players = 15 },
+    { key = "AV",       min = 20, max = 60, en = "Alterac Valley",                  fr = "Vallée d’Alterac",         bg = true, players = 40 },
     -- Also the last activity type (below): kept in this list for the filters and wanted dungeons.
     { key = "OTHER",                        en = "Other (see note)",                fr = "Autre (voir la note)",
       activity = true, short = { en = "Other", fr = "Autre" }, icon = "Interface\\Icons\\INV_Misc_QuestionMark" },
@@ -121,6 +136,27 @@ function ns.DungeonName(key)
     return Name(byKey[ns.DungeonKey(key)])
 end
 
+-- Is this key a raid?
+function ns.IsRaid(key)
+    local d = byKey[key]
+    return d ~= nil and d.raid == true
+end
+
+-- Is this key a battleground?
+function ns.IsBattleground(key)
+    local d = byKey[key]
+    return d ~= nil and d.bg == true
+end
+
+-- Can a player of this level enter it? Only raids and battlegrounds say no (below their first
+-- level: the game won't let them in); a dungeon too hard is still the player's call. level: mine
+-- when nil.
+function ns.CanEnter(key, level)
+    local d = byKey[key]
+    if not (d and (d.raid or d.bg) and d.min) then return true end
+    return (level or UnitLevel("player") or 0) >= d.min
+end
+
 -- Is this key an activity type (Other included)? An unknown key counts as Other.
 function ns.IsActivity(key)
     return byKey[ns.DungeonKey(key)].activity == true
@@ -130,6 +166,13 @@ end
 function ns.ActivityName(key)
     local d = byKey[ns.DungeonKey(key)]
     return (d.short and Name(d.short)) or Name(d)
+end
+
+-- A dungeon's, raid's or activity type's name for lists of them (availability): an activity
+-- type's with its icon, and short ("Other").
+function ns.KindName(key)
+    if ns.IsActivity(key) then return ns.ActivityIcon(key) .. " " .. ns.ActivityName(key) end
+    return ns.DungeonName(key)
 end
 
 -- An activity type's icon as text, for labels and chat lines.
@@ -300,6 +343,11 @@ end
 function ns.DungeonDifficulty(d, level)
     if not (d and d.min and d.max) then return nil end
     level = level or UnitLevel("player") or 0
+    -- A raid or a battleground: closed below its level, whatever the con color would say.
+    if (d.raid or d.bg) and level < d.min then return "impossible" end
+    -- A battleground from its level: open, no harder at one level than another. The color of a
+    -- raid at 60 (yellow), not a gradient over its range.
+    if d.bg then return "difficult" end
     return ns.LevelDifficulty(math.ceil((d.min + d.max) / 2), level)
 end
 
@@ -309,10 +357,10 @@ function ns.DungeonColor(d)
     return kind and DifficultyHex(kind) or "ffffff"
 end
 
--- The level range in that color ("" when it has none).
+-- The level range in that color ("" when it has none; one level alone: "60").
 function ns.DungeonRange(d)
     if not (d and d.min) then return "" end
-    return "|cff" .. ns.DungeonColor(d) .. d.min .. "-" .. d.max .. "|r"
+    return "|cff" .. ns.DungeonColor(d) .. d.min .. (d.max ~= d.min and ("-" .. d.max) or "") .. "|r"
 end
 
 -- Name (and size when it's not 5) without the range, in the difficulty color.

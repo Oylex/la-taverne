@@ -1,11 +1,12 @@
 -- Minimap button (LibDataBroker launcher + LibDBIcon).
 -- Left-click opens La Taverne; right-click opens a short menu. Idle: Create a group, I'm
 -- available..., then Groups, Availability. In a group of the finder: just My group; available:
--- Groups and Availability (in green). Then the map's dots (guild members, allied guilds:
--- switched in place), Professions, recruiting (with an alliance: a recruiter's switch, or for
--- anyone else their request's page), auto-invite (Start, or its page in green while it runs:
--- the Stop button is there), Options.
--- The tooltip says where I'm at: my group, my availability, auto-invite, recruiting.
+-- Groups and Availability (in green). Then a zone call, Professions, recruiting (with an
+-- alliance: a recruiter's switch, or for anyone else their request's page), auto-invite (Start,
+-- or its page in green while it runs: the Stop button is there), then Options on its own (the
+-- map's dots are switched there).
+-- The tooltip says where I'm at: my group, my availability, auto-invite, recruiting; the guild
+-- relay's lines only in Advanced mode (Options).
 -- No guild: only what works there, recruiting from outside the alliance and the options (as the
 -- window's side tabs, UI.lua).
 -- On the button: a golden pulse with a count when something waits for my answer and I haven't
@@ -70,19 +71,9 @@ local function QuickMenu(owner)
             root:CreateButton(L["Availability"], function() OpenPage("players") end)
         end
         Divider(root)
-        -- Dots on the map, switched here without opening the map or Options (allied guilds:
-        -- only with an alliance).
-        if ns.AllyMap and ns.db.allyMap then
-            root:CreateCheckbox(L["Map: guild members"], function() return ns.db.allyMap.showGuild end,
-                function() ns.AllyMap:SetShow("guild", not ns.db.allyMap.showGuild) end)
-            if ns.Alliance:IsActive() then
-                root:CreateCheckbox(L["Map: allied guilds"], function() return ns.db.allyMap.showAllies end,
-                    function() ns.AllyMap:SetShow("ally", not ns.db.allyMap.showAllies) end)
-            end
-            -- A zone call (Calls.lua): its window; in green while mine is on.
-            if ns.Calls then
-                root:CreateButton(ns.Calls:Mine() and On(L["Zone call"]) or L["Zone call..."], function() ns.Calls:OpenForm() end)
-            end
+        -- A zone call (Calls.lua): its window; in green while mine is on.
+        if ns.Calls then
+            root:CreateButton(ns.Calls:Mine() and On(L["Zone call"]) or L["Zone call..."], function() ns.Calls:OpenForm() end)
             Divider(root)
         end
         -- Professions: its page (its settings are there).
@@ -112,11 +103,13 @@ local function QuickMenu(owner)
             -- nothing
         elseif ns.Invites:IsActive() then
             root:CreateButton(On(L["Auto-invite"]), function() ns.UI:ShowAutoInvite() end)
+            Divider(root)
         else
             root:CreateButton(L["Start auto-invite"], function()
                 ns.Invites:Toggle()
                 ns.UI:ShowAutoInvite()
             end)
+            Divider(root)
         end
         root:CreateButton(L["Options"], function() ns.UI:ShowSection("options") ns.UI:Open() end)
     end)
@@ -183,12 +176,12 @@ local launcher = LibStub("LibDataBroker-1.1"):NewDataObject(ADDON, {
         if ns.Alliance:IsActive() then
             tooltip:AddLine(L["Alliance channel:"] .. " " .. ns.Comm:AllyStatusText(), 1, 1, 1)
             -- Who passes on each guild's chat and map positions for its members without La
-            -- Taverne (Relay.lua), and whether I do.
-            for _, entry in ipairs(ns.Alliance:GetGuilds()) do
+            -- Taverne (Relay.lua), and whether I do: in Advanced mode.
+            for _, entry in ipairs(ns.db.advanced and ns.Alliance:GetGuilds() or {}) do
                 tooltip:AddLine("|cff8fb8e8[" .. (entry.tag or "?") .. "]|r " .. L["Relay:"] .. " "
                     .. ns.Relay:JobsLine(entry.name), 1, 1, 1)
             end
-            if ns.Relay:IsHolding("chat") then tooltip:AddLine(ns.Relay:MyStateText()) end
+            if ns.db.advanced and ns.Relay:IsHolding("chat") then tooltip:AddLine(ns.Relay:MyStateText()) end
         end
         if ns.Guild:ShowsSandbox() then
             tooltip:AddLine(format(L["Test guild: %s"], ns.Guild:GetName() or "?"), 1, 0.6, 0)

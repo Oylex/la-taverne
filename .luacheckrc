@@ -45,7 +45,7 @@ read_globals = {
     "CreateScrollBoxListLinearView", "CreateUnsecuredRegionPoolInstance", "CreateVector2D",
     "FlashClientIcon", "GameTooltip_AddErrorLine", "GameTooltip_Hide", "GameTooltip_SetTitle",
     "GetAddOnMetadata", "GetBindingKey", "GetBindingText", "GetBuildInfo", "GetCVar",
-    "GetCVarBool", "GetChannelDisplayInfo", "GetChannelName", "GetChatTimestampFormat",
+    "GetCVarBool", "GetGameTime", "GameTime_GetFormattedTime", "C_DateAndTime", "GetChannelDisplayInfo", "GetChannelName", "GetChatTimestampFormat",
     "GetChatWindowInfo", "GetCurrentBindingSet", "GetCurrentKeyBoardFocus", "GetCursorPosition",
     "GetFramesRegisteredForEvent", "GetGuildEventInfo", "GetGuildInfo", "GetGuildInfoText",
     "GetGuildRosterInfo", "GetGuildRosterLastOnline", "GetGuildRosterShowOffline", "GetItemInfo",
@@ -70,7 +70,7 @@ read_globals = {
     "AddonCompartmentFrame", "BackdropTemplateMixin", "ChatFontNormal", "ChatFrame1",
     "ChatFrameMixin", "DEFAULT_CHAT_FRAME", "FriendsFrame", "GameFontHighlight", "GameTooltip",
     "InputIconTextureSetUtility", "MapCanvasDataProviderMixin", "MapCanvasPinMixin", "TooltipDataProcessor", "UIParent",
-    "UISpecialFrames",
+    "UISpecialFrames", "UIFrameFadeIn",
 
     -- Constants and strings
     "CANCEL", "CHAT_GUILD_GET", "CHAT_TIMESTAMP_FORMAT", "CLASS_ICON_TCOORDS", "ChatTypeInfo",

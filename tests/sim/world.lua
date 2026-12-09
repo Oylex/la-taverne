@@ -50,7 +50,8 @@ local function DeepCopy(v)
 end
 
 -- opts: addonDir (path to LaTaverne/), seed, latency = { min, max } seconds, loss (0..1, each
--- delivery on its own), rosterEvery (seconds between two guild roster reads).
+-- delivery on its own), rosterEvery (seconds between two guild roster reads), modules (the addon
+-- files each player loads, default { "Relay.lua" }), persist (saved variables kept across logins).
 function World.new(opts)
     local w = setmetatable({}, World)
     w.addonDir = opts.addonDir
@@ -65,8 +66,13 @@ function World.new(opts)
     w.watchers = {}
     w.selfChecks = {}  -- the relay's self-check lines: { at, name, guild, text }
     w.trace = opts.trace
+    w.persist = opts.persist
+    w.sent = {}        -- messages sent, by type (each scope counts once)
     math.randomseed(opts.seed or 1)
-    w.relayChunk = assert(loadfile(w.addonDir .. "/Relay.lua"))
+    w.chunks = {}
+    for _, file in ipairs(opts.modules or { "Relay.lua" }) do
+        w.chunks[#w.chunks + 1] = assert(loadfile(w.addonDir .. "/" .. file))
+    end
     return w
 end
 
@@ -153,6 +159,7 @@ function World:Deliver(from, to, fn)
 end
 
 function World:SendGuild(from, msgType, payload)
+    self.sent[msgType] = (self.sent[msgType] or 0) + 1
     local g = self.guilds[from.guild]
     for _, c in ipairs(g.list) do
         if c.online then
@@ -196,7 +203,7 @@ local function Strsplit(delim, str, limit)
 end
 
 -- Names a fake may leave nil (the addon checks them before use).
-local MAY_BE_NIL = { issecretvalue = true }
+local MAY_BE_NIL = { issecretvalue = true, C_RestrictedActions = true, Enum = true }
 
 -- A table that errors on a missing field: a fake that doesn't cover what the addon now calls
 -- says so, instead of the simulation quietly going wrong.
@@ -321,8 +328,15 @@ local function NewNs(c)
 
     ns.L = setmetatable({}, { __index = function(_, k) return k end })
     ns.version = "sim"
+    -- The player's clock (Clock.lua): realm time at UTC, the sim's time zone.
+    ns.Clock = { Fields = function(t) return os.date("!*t", t) end, UsesLocal = function() return false end }
     ns.commands = {}
-    ns.db = { relay = { help = true, told = true } }
+    if w.persist then
+        c.saved = c.saved or { relay = { help = true, told = true } }
+        ns.db = c.saved
+    else
+        ns.db = { relay = { help = true, told = true } }
+    end
     function ns.NewModule(name)
         local m = { name = name }
         ns[name] = m
@@ -381,6 +395,11 @@ local function NewNs(c)
         end,
         Mark = function() return "" end,
         HelloChanged = function() end,
+        -- (an allied player's La Taverne heard lately: online, on the alliance channel)
+        HeardFrom = function(_, name)
+            local o = w.clients[ns.NameKey(name)]
+            return o ~= nil and o.online and o.allyReady and not o.faults.allyOutLost or false
+        end,
     })
     ns.UI = Loose()
     return ns
@@ -431,12 +450,17 @@ function Client:Login(allyDelay)
     self.allyReady, self.roster, self.rosterCount = false, nil, 0
     self.inCombat, self.inInstance, self.inRaid, self.away, self.locked = false, false, false, false, false
     self.ns = NewNs(self)
-    local chunk = w.relayChunk
-    setfenv(chunk, NewEnv(self))
-    chunk("LaTaverne", self.ns)
+    local env = NewEnv(self)
+    for _, chunk in ipairs(w.chunks) do
+        setfenv(chunk, env)
+        chunk("LaTaverne", self.ns)
+    end
     self.relay = self.ns.Relay
-    self.jobs = self:Upvalue(self.relay.IsHolding, "jobs")
-    self.relay:OnLogin()
+    if self.relay then
+        self.jobs = self:Upvalue(self.relay.IsHolding, "jobs")
+        self.relay:OnLogin()
+    end
+    if self.ns.Schedule then self.ns.Schedule:OnLogin() end
     w:After(2 + math.random() * 3, function()
         ReadRoster(self)
         w:Every(w.rosterEvery, function() ReadRoster(self) end, self)
