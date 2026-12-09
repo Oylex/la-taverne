@@ -268,10 +268,16 @@ function Players:Broadcast()
     end)
 end
 
--- Start. Returns ok, error text.
+-- Start. Returns ok, error text, and "choose" when nothing is chosen (the form's job: the chat
+-- line's [I'm available...] after a relog, which empties the choices).
 function Players:Start()
     if ns.InParty() then return false, L["You're in a party: post a group for your party instead."] end
     if not next(ns.Groups:GetMyRoles()) then return false, L["Tick at least one role you can play first."] end
+    -- (nothing chosen would go out as any dungeon, which older versions read it as)
+    local s = Settings()
+    if not next(s.dungeons) and not next(s.any) then
+        return false, L["Choose something for at least one kind: any, or ticked in its list."], "choose"
+    end
     local duration = Settings().duration or Players.DEFAULT_DURATION
     state.active = true
     state.expires = duration > 0 and (GetServerTime() + duration) or nil

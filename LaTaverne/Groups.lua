@@ -750,12 +750,17 @@ function Groups:GetListings()
     return out
 end
 
--- The group started from a planned group (Schedule.lua), mine or listed, or nil.
+-- The group started from a planned group (Schedule.lua) for its date now, mine or listed, or
+-- nil. A weekly group's earlier date still listed (a raid left up) isn't the date now: it
+-- doesn't block starting the next one.
 function Groups:ForPlan(id)
+    local rec = ns.Schedule and ns.Schedule:Get(id)
+    local from = rec and ns.Schedule:LiveFrom(rec)
+    local function Fits(l) return l.plan == id and (not from or (tonumber(l.created) or 0) >= from) end
     local mine = self:GetMine()
-    if mine and mine.plan == id then return mine end
+    if mine and Fits(mine) then return mine end
     for _, l in ipairs(self:GetListings()) do
-        if l.plan == id then return l end
+        if Fits(l) then return l end
     end
     return nil
 end
@@ -1355,7 +1360,7 @@ function Groups:LeaderChanged()
     for key, m in pairs(l.members) do roles[key] = m.role end
     for _, p in pairs(l.pending) do
         if p.status ~= "request" then
-            invites[#invites + 1] = { name = p.name, class = p.class, level = p.level }
+            invites[#invites + 1] = { name = p.name, class = p.class, level = p.level, role = p.role }
         end
     end
     handover = { id = l.id, to = ns.NameKey(leader) }
@@ -1363,7 +1368,7 @@ function Groups:LeaderChanged()
         id = l.id, to = leader, dungeon = l.dungeon, note = l.note, composition = l.composition,
         title = l.title, zone = l.zone, size = l.size,
         newbies = l.newbies, discord = l.discord, discordChannel = l.discordChannel,
-        roles = roles, invites = invites,
+        roles = roles, invites = invites, plan = l.plan, -- (started from a planned group: it stays so)
     })
     local id = l.id
     C_Timer.After(5, function()
@@ -1389,7 +1394,7 @@ OnBoth("HANDOVER", function(sender, p, isSelf, scope)
     local invites = {}
     for _, i in ipairs(type(p.invites) == "table" and p.invites or {}) do
         if type(i) == "table" and type(i.name) == "string" then
-            invites[#invites + 1] = { name = i.name, class = i.class, level = i.level }
+            invites[#invites + 1] = { name = i.name, class = i.class, level = i.level, role = i.role }
         end
     end
     Groups:Create(p.dungeon, roles, invites, type(p.note) == "string" and p.note or "",
@@ -1397,6 +1402,7 @@ OnBoth("HANDOVER", function(sender, p, isSelf, scope)
             newbies = p.newbies, discord = p.discord, handover = true,
             discordChannel = type(p.discordChannel) == "string" and p.discordChannel or nil,
             title = p.title, zone = p.zone, size = p.size,
+            plan = type(p.plan) == "string" and #p.plan <= 80 and p.plan or nil,
         })
     SendTo(scope, "HANDOVER_OK", { id = p.id, to = sender })
     ns.Print(format(L["%s gave you the party lead: the group is yours in La Taverne now."], sender))

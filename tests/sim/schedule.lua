@@ -1075,4 +1075,45 @@ S[#S + 1] = { name = "sched: a new time and the answer in one catch-up",
         return fails
     end }
 
+S[#S + 1] = { name = "sched: a leader whose copy is behind still changes the group",
+    about = "the guild holds rev 5 (the leader's other PC); the leader's copy has rev 1, rev 5 heard "
+        .. "but not confirmed: the leader's change is numbered past it, and everyone takes it",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead = p[1]
+        local id = Post(lead, 20)
+        w:Run(20)
+        local base = Cur(lead, id)
+        local five = DeepCopy(base.d)
+        five.note = "from the other PC"
+        local h = lead.ns.Schedule.Hash(five)
+        for _, c in ipairs(w:Online()) do
+            local rec = c.ns.Schedule:Get(id)
+            local v = { rev = 5, hash = h, d = DeepCopy(five), wit = {}, conf = true, fl = true }
+            if c == lead then rec.pend = v else rec.cur = v end
+        end
+        lead.ns.Schedule:Update(id, { note = "changed again" })
+        w:Run(30)
+        return Expect({}, w, id, 6, true, function(v) return v.d.note ~= "changed again" and ("note: " .. tostring(v.d.note)) or nil end)
+    end }
+
+S[#S + 1] = { name = "sched: only the group's own players start a date",
+    about = "a live group naming the planned group, listed by someone not in it: the date isn't "
+        .. "started; listed by an accepted player: it is",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, m, stranger = p[1], p[6], p[8]
+        local id = Post(lead, 1)
+        w:Run(20)
+        Join(w, lead, id, m)
+        w:Run(3600 + 60)
+        local fails = {}
+        local S2 = p[9].ns.Schedule
+        S2:NoteLive(id, stranger.name)
+        if S2:Get(id).liveSeen then fails[#fails + 1] = "started by a stranger's listing" end
+        S2:NoteLive(id, m.name)
+        if not S2:Get(id).liveSeen then fails[#fails + 1] = "not started by an accepted player's listing" end
+        return fails
+    end }
+
 return S

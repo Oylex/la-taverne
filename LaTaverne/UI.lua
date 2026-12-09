@@ -3173,6 +3173,9 @@ local VISIBLE_MEMBERS = 5
 -- time may have passed during its start window).
 local function NewWhenPicker(parent, onChanged)
     local C = ns.Clock
+    -- Once: today and the next 6 days (a 7th, the same weekday as today, could only take an
+    -- earlier time than now: a week ahead at most).
+    local function Days() return C.Days(6) end
     local w = CreateFrame("Frame", nil, parent)
     local function onChange()
         w.touched = true
@@ -3190,7 +3193,7 @@ local function NewWhenPicker(parent, onChanged)
         w.weekly = v == "weekly" or nil
         if w.weekly and not next(w.wdays) then
             -- (starts on the day chosen for once)
-            local d = C.Days()[w.dayIndex]
+            local d = Days()[w.dayIndex]
             if d then w.wdays[d.wday] = true end
         end
         onChange()
@@ -3202,7 +3205,7 @@ local function NewWhenPicker(parent, onChanged)
     w.day:SetWidth(230)
     w.day:SetPoint("TOPLEFT", COL, -30)
     w.day:SetupMenu(function(_, root)
-        for i, d in ipairs(C.Days()) do
+        for i, d in ipairs(Days()) do
             root:CreateRadio(d.text, function() return w.dayIndex == i end, function()
                 w.dayIndex = i
                 onChange()
@@ -3275,7 +3278,7 @@ local function NewWhenPicker(parent, onChanged)
             for i, t in ipairs(dates) do rep[i] = t - dates[1] end
             return dates[1], rep
         end
-        local days = C.Days()
+        local days = Days()
         local d = days[self.dayIndex] or days[1]
         local t = C.FromFields(d.year, d.month, d.day, h, m)
         if t <= now + 60 then return nil, nil, L["That time has already passed."] end
@@ -3293,7 +3296,7 @@ local function NewWhenPicker(parent, onChanged)
         self.setStart, self.setRep, self.touched = t, rep, nil
         local f = C.Fields(t)
         self.dayIndex = 1
-        for i, d in ipairs(C.Days()) do
+        for i, d in ipairs(Days()) do
             if d.year == f.year and d.month == f.month and d.day == f.day then self.dayIndex = i end
         end
         self.weekly = rep and true or nil
@@ -7979,8 +7982,12 @@ function UI:OnLogin()
         elseif kind == "call" then
             if ns.Calls then ns.Calls:ShowOnMap(data) end
         elseif kind == "avail" then
-            local ok, err = ns.Players:Start()
-            if not ok and err then ns.Print(err) end
+            local ok, err, why = ns.Players:Start()
+            if why == "choose" then
+                OpenAvailability() -- (the form, to choose)
+            elseif not ok and err then
+                ns.Print(err)
+            end
         end
     end
     if EventRegistry and EventRegistry.RegisterCallback then

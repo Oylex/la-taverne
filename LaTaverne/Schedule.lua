@@ -81,6 +81,7 @@ local LEAD_STEP = 60              -- then one more minute per accepted player be
 local RESYNC_MIN = 60             -- after a chat lockdown: asked again at most this often (s)
 local CATCH_UP = 90               -- after login, changes are gathered this long, then shown at once (s)
 local LIVE_EARLY = 6 * 3600       -- a live group for a planned one counts for a date at most this far ahead
+local REV_AHEAD = 100             -- a new version numbered past others heard, at most this far past mine
 
 Schedule.WEEK = WEEK
 Schedule.AHEAD_MAX = AHEAD_MAX
@@ -393,6 +394,15 @@ function Schedule:When(rec, now)
     return rec and rec.cur and NextDate(rec, now) or nil
 end
 
+-- The date a live group listed for this planned group now is for: a live group counts for a
+-- date from LIVE_EARLY before it (Groups:ForPlan). A weekly group's first date not over yet,
+-- started or not; a one-off group's start.
+function Schedule:LiveFrom(rec, now)
+    local d = rec and rec.cur and rec.cur.d
+    if not d then return nil end
+    return Upcoming(d, now or GetServerTime())[1] - LIVE_EARLY
+end
+
 function Schedule:IsWeekly(rec)
     return rec and rec.cur and rec.cur.d.rep ~= nil or false
 end
@@ -610,7 +620,18 @@ local function Publish(id, d, mine)
     local raw = WithExtras(clean, d) -- (a newer version's fields, kept)
     if mine then Notice() end -- (what came before it is told first)
     local rec = w.recs[id]
-    local rev = rec and rec.cur and rec.cur.rev + 1 or 1
+    -- Past every number I know of, not only mine: my copy may be behind one heard from others
+    -- and not confirmed yet (my other PC changed it), and a change numbered below it would be
+    -- dropped by everyone as older. (At most REV_AHEAD past mine: a made-up huge number can't
+    -- push mine past what everyone takes.)
+    local own = rec and rec.cur and rec.cur.rev or 0
+    local top = own
+    local function Consider(r)
+        if r and r > top and r <= own + REV_AHEAD then top = r end
+    end
+    if rec and rec.pend then Consider(rec.pend.rev) end
+    for k in pairs(rec and rec.heard or {}) do Consider(tonumber(k:match("^(%d+):"))) end
+    local rev = top + 1
     local hash = Hash(raw or clean)
     Take(id, rev, hash, clean, ns.FullName("player"), true, true, raw)
     if mine then Settle(w, w.recs[id]) end
@@ -901,10 +922,20 @@ end
 
 -- A live group was listed for this planned group (Groups.lua, its plan field): that date has
 -- started, whoever started it. Not a date far ahead: a live group still listed once its date is
--- over (a raid lasts) would otherwise mark next week's date started.
-function Schedule:NoteLive(id)
+-- over (a raid lasts) would otherwise mark next week's date started. leader: the live group's
+-- leader; only the planned leader, co-leader or an accepted player starts it (anyone else's
+-- listing naming the plan counts for nothing).
+function Schedule:NoteLive(id, leader)
     local rec = self:Get(id)
     if not rec or not rec.cur or rec.cur.d.cancelled then return end
+    local d = rec.cur.d
+    if leader and not Leads(d, leader) then
+        local k, ok = ns.NameKey(leader), false
+        for _, e in ipairs(d.roster or {}) do
+            if ns.NameKey(e.n) == k and e.s == "accepted" then ok = true end
+        end
+        if not ok then return end
+    end
     local now = GetServerTime()
     if rec.liveSeen and rec.liveSeen + START_WINDOW > now then return end
     local date = NextDate(rec, now, true)
@@ -1668,9 +1699,9 @@ function Schedule:OnLogin()
     if ns.Groups and ns.Groups.OnChange then
         ns.Groups:OnChange(function()
             local mine = ns.Groups:GetMine()
-            if mine and mine.plan then Schedule:NoteLive(mine.plan) end
+            if mine and mine.plan then Schedule:NoteLive(mine.plan, mine.leader) end
             for _, l in ipairs(ns.Groups:GetListings()) do
-                if l.plan then Schedule:NoteLive(l.plan) end
+                if l.plan then Schedule:NoteLive(l.plan, l.leader) end
             end
         end)
     end
