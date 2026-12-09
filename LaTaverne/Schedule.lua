@@ -83,6 +83,7 @@ local CATCH_UP = 90               -- after login, changes are gathered this long
 local LIVE_EARLY = 6 * 3600       -- a live group for a planned one counts for a date at most this far ahead
 local REV_AHEAD = 100             -- a new version numbered past others heard, at most this far past mine
 local BEHIND_WAIT = 120          -- my copy behind one heard (not confirmed): changes wait this long for it (s)
+local LOST_AFTER = 120           -- acknowledged, still not on the roster this long after: sent again (s)
 
 Schedule.WEEK = WEEK
 Schedule.AHEAD_MAX = AHEAD_MAX
@@ -670,7 +671,6 @@ local function Prune()
             w.recs[id] = nil
         else
             list[#list + 1] = rec
-            rec.heard = nil -- (answers heard only count for a few seconds: not kept)
         end
     end
     if #list > MAX_RECS then
@@ -889,7 +889,7 @@ end
 -- A group full already: accepted goes to the backups. Returns the status given, or false.
 function Schedule:Decide(id, name, status, role)
     local d = MineToChange(id)
-    if not d or not STATUS_SET[status] then return false end
+    if not d or not STATUS_SET[status] or ns.NameKey(name) == ns.NameKey(d.leader) then return false end
     local key = ns.NameKey(name)
     for _, e in ipairs(d.roster) do
         if ns.NameKey(e.n) == key then
@@ -955,13 +955,19 @@ local function LeaderChores()
 end
 
 -- May this player start the group (list it live)? Its leader, co-leader, or a player accepted in it.
-function Schedule:MayStart(rec, name)
+-- members (a live group's, { [key] = { name } }): one of them may, and the group counts too (the
+-- party lead passed to someone not on the roster).
+function Schedule:MayStart(rec, name, members)
     local d = rec and rec.cur and rec.cur.d
-    if not d or not name then return false end
-    if Leads(d, name) then return true end
-    local k = ns.NameKey(name)
+    if not d then return false end
+    local ok = {}
     for _, e in ipairs(d.roster or {}) do
-        if ns.NameKey(e.n) == k and e.s == "accepted" then return true end
+        if e.s == "accepted" then ok[ns.NameKey(e.n)] = true end
+    end
+    local function May(n) return type(n) == "string" and (Leads(d, n) or ok[ns.NameKey(n)] == true) end
+    if May(name) then return true end
+    for _, m in pairs(type(members) == "table" and members or {}) do
+        if type(m) == "table" and May(m.name) then return true end
     end
     return false
 end
@@ -971,10 +977,10 @@ end
 -- over (a raid lasts) would otherwise mark next week's date started. leader: the live group's
 -- leader; only the planned leader, co-leader or an accepted player starts it (anyone else's
 -- listing naming the plan counts for nothing).
-function Schedule:NoteLive(id, leader, created)
+function Schedule:NoteLive(id, leader, created, members)
     local rec = self:Get(id)
     if not rec or not rec.cur or rec.cur.d.cancelled then return end
-    if leader and not self:MayStart(rec, leader) then return end
+    if leader and not self:MayStart(rec, leader, members) then return end
     local now = GetServerTime()
     -- (a live group listed for an earlier date, still up: not this date's)
     if created and created < self:LiveFrom(rec, now) then return end
@@ -1013,9 +1019,29 @@ function Schedule:SignUp(id, roles, class, level)
     return true
 end
 
-function Schedule:Withdraw(id)
+-- My sign-up for this group to change: the one saved here, or, signed up on my other PC (it
+-- lives in that PC's saved data), one made from my place on the roster.
+local function MyChangeable(id)
     local mine = MySignups()
-    local s = mine and mine[id]
+    if not mine then return nil end
+    if mine[id] then return mine[id] end
+    local w = World()
+    local rec = w and w.recs[id]
+    local d = rec and rec.cur and rec.cur.d
+    if not d or d.cancelled then return nil end
+    local me = MyKey()
+    for _, e in ipairs(d.roster or {}) do
+        if ns.NameKey(e.n) == me and e.s ~= "declined" and not Leads(d, me) then
+            mine[id] = { leader = d.leader, op = "join", roles = e.roles or (e.r and { e.r }) or { "DAMAGER" },
+                c = e.c, l = e.l, late = e.late, out = e.out, tr = e.t or 0, acked = true, ackedAt = GetServerTime() }
+            return mine[id]
+        end
+    end
+    return nil
+end
+
+function Schedule:Withdraw(id)
+    local s = MyChangeable(id)
     if not s then return false end
     s.op, s.acked = "leave", nil
     SendSign(id, s, true)
@@ -1026,8 +1052,7 @@ end
 -- "I'll be late" (or not any more) for the next date: the leader sees it on the roster. Goes
 -- like a sign-up. date: the date (default: the next one).
 function Schedule:SetLate(id, on, date)
-    local mine = MySignups()
-    local s = mine and mine[id]
+    local s = MyChangeable(id)
     local rec = self:Get(id)
     if not s or s.op ~= "join" or not rec or not rec.cur then return false end
     s.late, s.acked = on and (date or NextDate(rec)) or nil, nil
@@ -1038,8 +1063,7 @@ end
 
 -- A weekly group: "not this week" for one date (on), or coming after all.
 function Schedule:SetOut(id, date, on)
-    local mine = MySignups()
-    local s = mine and mine[id]
+    local s = MyChangeable(id)
     if not s or s.op ~= "join" or not tonumber(date) then return false end
     local now = GetServerTime()
     local list = {}
@@ -1061,16 +1085,37 @@ function Schedule:MySignup(id)
     return mine and mine[id]
 end
 
--- Am I out ("not this week") for this date? (What I said, even before the leader has it.)
+-- My entry on the group's roster, or nil.
+local function MyEntry(rec)
+    local me = MyKey()
+    for _, e in ipairs(rec and rec.cur and rec.cur.d.roster or {}) do
+        if ns.NameKey(e.n) == me then return e end
+    end
+    return nil
+end
+
+-- My status on the roster ("accepted", "backup", "waiting", "declined"), whatever a new time
+-- asks: "retime" is the same for all of them.
+function Schedule:RosterStatus(rec)
+    local e = MyEntry(rec)
+    return e and e.s
+end
+
+-- Am I out ("not this week") for this date? What I said (even before the leader has it), or
+-- the roster says (said on my other PC).
 function Schedule:IsOut(rec, date)
     local s = rec and self:MySignup(rec.id)
-    return s ~= nil and s.op == "join" and Has(s.out, date)
+    if s then return s.op == "join" and Has(s.out, date) end
+    local e = MyEntry(rec)
+    return e ~= nil and Has(e.out, date)
 end
 
 -- Late for this date?
 function Schedule:IsLate(rec, date)
     local s = rec and self:MySignup(rec.id)
-    return s ~= nil and s.op == "join" and s.late == date
+    if s then return s.op == "join" and s.late == date end
+    local e = MyEntry(rec)
+    return e ~= nil and e.late == date
 end
 
 -- Who takes my sign-ups for this group: its leader, or the co-leader while the leader is away.
@@ -1311,7 +1356,7 @@ local function RemindIn(w, real)
             end
             local s = signups[id]
             local state = stage and StateOf(rec, s)
-            if state and state ~= "leader" and s and s.op == "join" and Has(s.out, date) then state = nil end
+            if state and state ~= "leader" and Schedule:IsOut(rec, date) then state = nil end
             local alt
             if stage and not state then
                 alt = AltIn(w, rec, chars)
@@ -1631,6 +1676,8 @@ local function OnSign(sender, p, isSelf)
                 if Joined(entry.roles) ~= Joined(roles) or entry.t ~= t or entry.late ~= late
                     or Joined(entry.out) ~= Joined(out) then
                     entry.roles, entry.t, entry.late, entry.out = roles, t, late, out
+                    -- (the role I was given, not offered any more: the leader gives another)
+                    if entry.r and not Has(roles, entry.r) then entry.r = nil end
                     changed = true
                 end
             end
@@ -1658,7 +1705,7 @@ local function OnAck(sender, p, isSelf)
         -- online (taken once there's room).
         s.full = true
     else
-        s.acked, s.full = true, nil
+        s.acked, s.full, s.ackedAt = true, nil, GetServerTime()
     end
     Changed()
 end
@@ -1749,9 +1796,9 @@ function Schedule:OnLogin()
     if ns.Groups and ns.Groups.OnChange then
         ns.Groups:OnChange(function()
             local mine = ns.Groups:GetMine()
-            if mine and mine.plan then Schedule:NoteLive(mine.plan, mine.leader, mine.created) end
+            if mine and mine.plan then Schedule:NoteLive(mine.plan, mine.leader, mine.created, mine.members) end
             for _, l in ipairs(ns.Groups:GetListings()) do
-                if l.plan then Schedule:NoteLive(l.plan, l.leader, l.created) end
+                if l.plan then Schedule:NoteLive(l.plan, l.leader, l.created, l.members) end
             end
         end)
     end
@@ -1768,6 +1815,15 @@ function Schedule:OnLogin()
         local mine = MySignups()
         if not mine then return end
         for id, s in pairs(mine) do
+            -- Acknowledged, but not on the group's roster a while later: the version that had me
+            -- lost to another (the leader and the co-leader at once, or a leader's old copy at
+            -- login). Sent again.
+            local rec = Schedule:Get(id)
+            local d = rec and rec.cur and rec.cur.d
+            if s.acked and s.op == "join" and d and not d.cancelled and not MyEntry(rec)
+                and GetServerTime() - (s.ackedAt or 0) > LOST_AFTER then
+                s.acked = nil
+            end
             if not s.acked then
                 for key in pairs(Takers(id, s)) do
                     if Online(key) then

@@ -1211,6 +1211,71 @@ S[#S + 1] = { name = "sched: a co-leader declined is told; removed as co-leader 
         return fails
     end }
 
+S[#S + 1] = { name = "sched: signed up on my other PC, I can still say I'm out or withdraw",
+    about = "the sign-up lives in the other PC's saved data: made again from the roster",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, m = p[1], p[6]
+        local id = Post(lead, 2, { rep = { 0, 2 * DAY } })
+        w:Run(20)
+        Join(w, lead, id, m)
+        local S2 = m.ns.Schedule
+        -- (my other PC: no sign-up saved here)
+        local w2 = m.ns.db.sched
+        for _, world in pairs(w2) do
+            for _, mine in pairs(world.signups or {}) do mine[id] = nil end
+        end
+        local fails = {}
+        local date = S2:When(S2:Get(id))
+        if not S2:SetOut(id, date, true) then fails[#fails + 1] = "Not this week did nothing" end
+        w:Run(20)
+        local e = Entry(lead, id, m.name)
+        if not (e and e.out and e.out[1] == date) then fails[#fails + 1] = "the leader doesn't see it" end
+        if e and e.r ~= "DAMAGER" then fails[#fails + 1] = "the role given was lost" end
+        if not S2:Withdraw(id) then fails[#fails + 1] = "Withdraw did nothing" end
+        w:Run(20)
+        if Entry(lead, id, m.name) then fails[#fails + 1] = "still on the roster after withdrawing" end
+        return fails
+    end }
+
+S[#S + 1] = { name = "sched: a sign-up acknowledged but lost is sent again",
+    about = "acknowledged, then a version without it wins (leader and co-leader at once): the "
+        .. "player's addon sends it again",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, m = p[1], p[6]
+        local id = Post(lead, 20)
+        w:Run(20)
+        m.ns.Schedule:SignUp(id, { "HEALER" }, "PRIEST", 60)
+        w:Run(20)
+        local fails = {}
+        if not m.ns.Schedule:MySignup(id).acked then fails[#fails + 1] = "not acknowledged" end
+        -- (the version that had them lost: the leader's next one doesn't)
+        local roster = Cur(lead, id).d.roster
+        for i = #roster, 1, -1 do
+            if roster[i].n == m.name then table.remove(roster, i) end
+        end
+        lead.ns.Schedule:Update(id, { note = "other" })
+        w:Run(30)
+        if Entry(p[8], id, m.name) then fails[#fails + 1] = "(test) the sign-up wasn't lost" end
+        w:Run(400)
+        if not Entry(p[8], id, m.name) then fails[#fails + 1] = "not sent again" end
+        return fails
+    end }
+
+S[#S + 1] = { name = "sched: a live group handed to a player not on the roster still counts",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, m, other = p[1], p[6], p[9]
+        local id = Post(lead, 1)
+        w:Run(20)
+        Join(w, lead, id, m)
+        w:Run(3600 + 60)
+        local S2 = p[7].ns.Schedule
+        S2:NoteLive(id, other.name, Now(w), { x = { name = m.name } })
+        return S2:Get(id).liveSeen and {} or { "not counted: its leader isn't on the roster, an accepted player is in it" }
+    end }
+
 S[#S + 1] = { name = "sched: answers heard aren't kept",
     about = "many versions heard: the saved list of answers keeps only the last few seconds'",
     run = function(seed, opts)

@@ -759,7 +759,7 @@ function Groups:ForPlan(id)
     -- (and listed by one of its players: anyone else's listing naming it hides nothing)
     local function Fits(l)
         return l.plan == id and (not from or (tonumber(l.created) or 0) >= from)
-            and (not rec or ns.Schedule:MayStart(rec, l.leader))
+            and (not rec or ns.Schedule:MayStart(rec, l.leader, l.members))
     end
     local mine = self:GetMine()
     if mine and Fits(mine) then return mine end

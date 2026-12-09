@@ -2007,7 +2007,7 @@ function Planned.InitPlannedRow(row, l, rec)
     end
     -- Its time has come and the leader hasn't started it: waiting, or (leader offline, or 5 min
     -- late) a player accepted can take the lead.
-    if due and (state == "accepted" or state == "retime") then
+    if due and (state == "accepted" or (state == "retime" and S:RosterStatus(rec) == "accepted")) then
         Say("|cffff9900" .. L["Starts now: waiting for the leader"] .. "|r")
         local at = S:TakeLeadAt(rec, Planned.KnownOffline)
         if at and GetServerTime() >= at then
@@ -4302,8 +4302,10 @@ local function BuildPlannedPanel()
         local me = ns.IsMe(e.n)
         if me then text = "|cff20ff20" .. L["You"] .. "|r" .. (e.r and ("  " .. RoleText(e.r)) or "") end
         row.status:SetText(text)
-        for _, b in ipairs({ row.accept, row.backup, row.decline }) do b:SetShown(not me) end
-        if me then return end
+        -- (no buttons on my row, nor on the leader'''s: a co-leader doesn'''t decide for the leader)
+        local leaderRow = d and ns.NameKey(e.n) == ns.NameKey(d.leader)
+        for _, b in ipairs({ row.accept, row.backup, row.decline }) do b:SetShown(not me and not leaderRow) end
+        if me or leaderRow then return end
         -- Going full: Accept puts them in the backups instead (said in its tooltip and in chat).
         local full = d and e.s ~= "accepted" and S.Accepted(d) >= S.Size(d)
         row.accept:SetText(e.s == "backup" and L["Going"] or L["Accept"])
@@ -4506,6 +4508,15 @@ function Planned.PlannedLink(id)
     return "|Haddon:LaTaverne:planned:" .. id .. "|h|cff71d5ff[" .. L["View"] .. "]|r|h"
 end
 
+-- My state for the start: asked to confirm a new time ("retime"), what the roster says I am:
+-- a backup or a player not answered yet isn'''t treated as going.
+function Planned.StartState(rec, state)
+    if state ~= "retime" then return state end
+    local st = ns.Schedule:RosterStatus(rec)
+    if st == "accepted" then return "retime" end
+    return st or "waiting"
+end
+
 -- At the start: the leader is asked to start it, a player accepted is told the invite is coming.
 function Planned.ShowStartPopup(id)
     local S, G = ns.Schedule, ns.Groups
@@ -4516,7 +4527,7 @@ function Planned.ShowStartPopup(id)
     local date = S:When(rec)
     if GetServerTime() >= date + S.START_WINDOW then return end
     local name = Planned.PlannedName(rec)
-    local state = S:MyState(rec)
+    local state = Planned.StartState(rec, S:MyState(rec))
     if state == "leader" then
         local text = format(L["Your planned group starts now: %s."], name) .. "\n\n"
         if IsInGroup() and not G:IsLeading() then
@@ -4565,6 +4576,7 @@ Planned.heldPopups = {} -- start popups held back during a fight: shown when it 
 -- the popup for the leader and the players accepted; after the fight if there's one). Demo mode
 -- and a real guild's group in test mode: the chat line only.
 function Planned.OnPlannedReminder(rec, stage, state, real, alt, date)
+    state = Planned.StartState(rec, state)
     local name = Planned.PlannedName(rec)
     local tail = real and ("  |cff808080" .. L["(a real guild's group: leave test mode to manage it)"] .. "|r")
         or (" " .. Planned.PlannedLink(rec.id))
