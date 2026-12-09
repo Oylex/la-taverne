@@ -329,6 +329,7 @@ end
 local KNOWN = { leader = true, start = true, rep = true, off = true, co = true, dungeon = true, title = true,
     zone = true, note = true, size = true, comp = true, timeRev = true, started = true, newbies = true,
     discord = true, dc = true, roster = true, cancelled = true, gone = true }
+local KNOWN_GONE = { n = true, a = true, w = true, x = true }
 local KNOWN_ENTRY = { n = true, s = true, r = true, roles = true, c = true, l = true, t = true, late = true, out = true, a = true }
 
 -- clean (CleanData's) with the fields it doesn't know taken back from src (the group's and each
@@ -362,11 +363,35 @@ local function WithExtras(clean, src)
         end
         roster[i] = copy
     end
+    -- (the same for those who withdrew, matched by name)
+    local gone
+    if type(clean.gone) == "table" and type(src.gone) == "table" then
+        local from = {}
+        for _, g in ipairs(src.gone) do
+            local name = type(g) == "table" and Name(g.n)
+            if name then from[ns.NameKey(name)] = g end
+        end
+        gone = {}
+        for i, g in ipairs(clean.gone) do
+            local copy = g
+            for k, x in pairs(from[ns.NameKey(g.n)] or {}) do
+                if not KNOWN_GONE[k] then
+                    if copy == g then
+                        copy = {}
+                        for kk, xx in pairs(g) do copy[kk] = xx end
+                    end
+                    copy[k], any = x, true
+                end
+            end
+            gone[i] = copy
+        end
+    end
     if not any then return nil end
     local out = {}
     for k, x in pairs(clean) do out[k] = x end
     for k, x in pairs(top) do out[k] = x end
     out.roster = roster
+    out.gone = gone or out.gone
     return out
 end
 
@@ -482,6 +507,7 @@ end
 -- Versions and trust ---------------------------------------------------------------------------
 
 -- rec = { id, cur = version, pend = version or nil, heard = { [rev..hash] = { at, n } },
+--         alts = { [hash] = version } (others with pend's number, each its own witnesses; not saved),
 --         liveSeen = a date I saw started (a live group listed for it),
 --         cancelSeen = when I first saw it cancelled (in my list) }
 -- version = { rev, hash, d, conf = true when confirmed, fl = I got it from the leader myself,
@@ -610,8 +636,23 @@ local function Take(id, rev, hash, d, sender, fl, isSelf, raw)
         rec.alts = rec.alts or {}
         local alt = rec.alts[hash]
         if not alt then
-            if Count(rec.alts) >= 3 then return false end
+            -- (only from a player who says they got it from the leader: no witness otherwise. One
+            -- slot each: a player's earlier one, witnessed by nobody else, makes room; full, the
+            -- least witnessed goes. A liar can't fill them all and shut the real one out.)
+            if not fl then return false end
+            local by = ns.NameKey(sender)
+            for h, x in pairs(rec.alts) do
+                if x.by == by and Count(x.wit) <= 1 then rec.alts[h] = nil end
+            end
+            if Count(rec.alts) >= 3 then
+                local least, lh
+                for h, x in pairs(rec.alts) do
+                    if not least or Count(x.wit) < Count(least.wit) then least, lh = x, h end
+                end
+                rec.alts[lh] = nil
+            end
             alt = NewVersion(rev, hash, d, raw)
+            alt.by = by
             rec.alts[hash] = alt
         end
         Witness(alt, sender, fl, false)
@@ -722,6 +763,7 @@ local function Prune()
     local list = {}
     for id, rec in pairs(w.recs) do
         local d = rec.cur and rec.cur.d
+        rec.alts = nil -- (heard again from the answers: not kept)
         -- (a cancelled weekly group too: an old copy of it lives that long, and must meet the cancel)
         if not d or now > d.start + (d.rep and ROLL_STOP or 0) + KEEP_AFTER then
             w.recs[id] = nil
@@ -814,7 +856,11 @@ local function MineToChange(id)
     -- (copied too: changed in place, it would change the version held, then not match its hash)
     if type(base.gone) == "table" then
         local gone = {}
-        for i, g in ipairs(base.gone) do gone[i] = type(g) == "table" and { n = g.n, a = g.a, w = g.w, x = g.x } or g end
+        for i, g in ipairs(base.gone) do
+            local copy = {}
+            for k, x in pairs(type(g) == "table" and g or {}) do copy[k] = x end
+            gone[i] = copy
+        end
         d.gone = gone
     end
     return d, rec
@@ -1818,7 +1864,14 @@ local function OnSign(sender, p, isSelf)
         -- (w: when I took it; x: declined, so signing up again stays declined)
         table.insert(d.gone, 1, { n = sender, a = Int(p.at, 1, 4e9) and math.min(p.at, now) or now, w = now,
             x = entry.s == "declined" or nil })
-        while #d.gone > GONE_MAX do table.remove(d.gone) end
+        -- (full: the oldest goes, a declined player's last, so signing up again stays declined)
+        while #d.gone > GONE_MAX do
+            local drop = #d.gone
+            for i = #d.gone, 1, -1 do
+                if not d.gone[i].x then drop = i break end
+            end
+            table.remove(d.gone, drop)
+        end
         changed = true
     end
     if changed then
@@ -2015,7 +2068,7 @@ function Schedule:CheckLost(id, s)
         -- can't tell. Not sent again: it could undo a withdrawal.)
         local oldest = math.huge
         for _, g in ipairs(gone) do oldest = math.min(oldest, g.w or g.a) end
-        if #gone >= GONE_MAX and oldest > s.at then
+        if #gone >= GONE_MAX and oldest + SKEW > s.at then
             mine[id] = nil
             Changed()
             return

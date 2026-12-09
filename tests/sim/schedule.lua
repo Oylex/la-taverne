@@ -1393,21 +1393,27 @@ S[#S + 1] = { name = "sched: a made-up version heard first doesn't shut out the 
         local real = DeepCopy(v.d)
         real.note = "real"
         local hr = lead.ns.Schedule.Hash(real)
-        local fake
-        for i = 1, 200 do
-            fake = DeepCopy(v.d)
-            fake.note = "fake " .. i
-            if lead.ns.Schedule.Hash(fake) > hr then break end
+        -- (made-up ones: the first with a higher hash than the real one, then others filling slots)
+        local fakes = {}
+        for i = 1, 500 do
+            local f = DeepCopy(v.d)
+            f.note = "fake " .. i
+            if #fakes > 0 or lead.ns.Schedule.Hash(f) > hr then fakes[#fakes + 1] = f end
+            if #fakes == 5 then break end
         end
-        SendMadeUp(p[9], id, v.rev + 1, fake)
-        w:Run(5)
+        if #fakes < 5 then return { "(test) no made-up version with a higher hash" } end
+        for _, f in ipairs(fakes) do
+            SendMadeUp(p[9], id, v.rev + 1, f)
+            w:Run(2)
+        end
         SendMadeUp(p[3], id, v.rev + 1, real)
         w:Run(5)
-        SendMadeUp(p[9], id, v.rev + 1, fake)
+        SendMadeUp(p[9], id, v.rev + 1, fakes[1])
         w:Run(5)
         SendMadeUp(p[4], id, v.rev + 1, real)
         w:Run(10)
         local got = Cur(p[8], id)
+        if not got then return { "no copy" } end
         return (got.hash == hr and got.conf) and {} or { "the real version isn't confirmed (" .. tostring(got.d.note) .. ")" }
     end }
 
