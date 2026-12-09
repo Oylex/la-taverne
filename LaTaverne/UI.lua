@@ -7846,9 +7846,26 @@ function UI:ShowGroup(id)
     end)
 end
 
+-- Shows the window on the page it opens on.
+local function ShowWindow()
+    frame:Show()
+    -- A new invitation I haven't seen yet: open on Browse, where it's on top (once).
+    -- Otherwise Groups opens on My group while in one.
+    local page = currentPage
+    if page == "browse" or page == "mygroup" then page = GroupsHome() end
+    UI:ShowPage(ns.Groups:HasUnseenInvitation() and "browse" or page)
+end
+
 function UI:Open()
     if not frame then CreateMainFrame() end
-    frame:Show()
+    -- No page shown yet (the window's first opening): the one it opens on, or the window was
+    -- empty (What's new's Open La Taverne). Otherwise as it was: callers often show a page next.
+    local panel = panels[currentPage]
+    if not (panel and panel:IsShown()) then
+        ShowWindow()
+    else
+        frame:Show()
+    end
 end
 
 -- From the button in the game's Settings: its window is on the HIGH strata, so this one goes
@@ -7895,12 +7912,7 @@ function UI:Toggle()
     if frame:IsShown() then
         frame:Hide()
     else
-        frame:Show()
-        -- A new invitation I haven't seen yet: open on Browse, where it's on top (once).
-        -- Otherwise Groups opens on My group while in one.
-        local page = currentPage
-        if page == "browse" or page == "mygroup" then page = GroupsHome() end
-        self:ShowPage(ns.Groups:HasUnseenInvitation() and "browse" or page)
+        ShowWindow()
     end
 end
 
