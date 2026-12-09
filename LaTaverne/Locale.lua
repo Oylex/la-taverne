@@ -202,8 +202,8 @@ if GetLocale() == "frFR" then
     L["Version %s"] = "Version %s"
     L["Got it"] = "Compris"
     L["Show what's new after an update"] = "Afficher les nouveautés après une mise à jour"
-    L["A small window with the headlines, the first time you log in after an update that brings something big. Not for fixes. The What's new button at the bottom shows it again."] =
-        "Une petite fenêtre avec les grandes lignes, la première fois que vous vous connectez après une mise à jour qui apporte quelque chose d'important. Pas pour les correctifs. Le bouton Quoi de neuf en bas la montre à nouveau."
+    L["A small window with the headlines, the first time you log in after an update that brings something big. Not for fixes. The What's new button at the top shows it again."] =
+        "Une petite fenêtre avec les grandes lignes, la première fois que vous vous connectez après une mise à jour qui apporte quelque chose d'important. Pas pour les correctifs. Le bouton Quoi de neuf en haut la montre à nouveau."
     L["The headlines of the last big update."] = "Les grandes nouveautés de la dernière mise à jour."
     L["Plan a group for later, once or every week. Players sign up, you choose who comes, and everyone is reminded when it starts."] =
         "Planifiez un groupe pour plus tard, une fois ou chaque semaine. Les joueurs s'inscrivent, vous choisissez qui vient, et chacun reçoit un rappel au début."

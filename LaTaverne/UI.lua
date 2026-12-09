@@ -7020,7 +7020,7 @@ local function BuildOptionsPanel()
     end)
     p.whatsNew:SetPoint("TOPLEFT", 12, rowY + 2)
     WithTooltip(p.whatsNew, { L["Show what's new after an update"],
-        L["A small window with the headlines, the first time you log in after an update that brings something big. Not for fixes. The What's new button at the bottom shows it again."] })
+        L["A small window with the headlines, the first time you log in after an update that brings something big. Not for fixes. The What's new button at the top shows it again."] })
     -- A group invites me (InviteCard.lua): the card on screen, and its sound.
     rowY = Row()
     local inviteCard = NewCheckbox(c, L["A card on screen when a group invites me"], function(self)
@@ -7196,8 +7196,9 @@ local function BuildOptionsPanel()
     lynx:SetTexture("Interface\\AddOns\\LaTaverne\\media\\lynx_icon")
     -- What's new: the last big update's headlines again (WhatsNew.lua).
     if ns.WhatsNew:HasAny() then
-        local news = NewButton(p, L["What's new"], 110, 20)
-        news:SetPoint("RIGHT", lynx, "LEFT", -8, 4)
+        -- (top right, on the title's row, like the other pages' buttons there)
+        local news = NewButton(p, L["What's new"], 120, 22)
+        news:SetPoint("TOPRIGHT", -2, -4)
         news:SetScript("OnClick", function() ns.WhatsNew:ShowLatest() end)
         news:SetScript("OnEnter", function(self) ShowTooltip(self, { L["What's new"], L["The headlines of the last big update."] }) end)
         news:SetScript("OnLeave", function() GameTooltip:Hide() end)
