@@ -421,7 +421,8 @@ function Schedule:IsOver(rec, now)
     if not d then return true end
     if d.rep then return false end
     now = now or GetServerTime()
-    return d.started ~= nil or rec.liveSeen ~= nil or now >= d.start + START_WINDOW
+    -- (a live group seen for this start: a group moved to a new time since isn't over)
+    return d.started == d.start or rec.liveSeen == d.start or now >= d.start + START_WINDOW
 end
 
 -- A cancelled group stays in my list this long after I first see it cancelled (even if I missed
@@ -480,22 +481,30 @@ local function Witness(v, sender, fl, fromLeader)
     end
 end
 
--- One answer heard for this version (the sync and correction answers count them). The leader's
--- own counts as enough: nobody needs to answer after it.
-local function Heard(rec, rev, hash, weight)
+-- One answer heard for this version (the sync and correction answers count them), once per
+-- player: an answer comes on the guild and the alliance channels both. The leader's own counts as
+-- enough: nobody needs to answer after it. Times are server time: rec.heard is saved, and the
+-- game's GetTime starts again from the PC's boot.
+local function Heard(rec, rev, hash, weight, sender)
     rec.heard = rec.heard or {}
     local k = rev .. ":" .. hash
     local h = rec.heard[k]
-    local now = GetTime()
-    if not h or now - h.at > HEARD_FOR then h = { at = now, n = 0 } end
-    h.n = h.n + (weight or 1)
+    local now = GetServerTime()
+    if not h or now - h.at > HEARD_FOR or now < h.at or type(h.who) ~= "table" then h = { at = now, n = 0, who = {} } end
+    local key = sender and ns.NameKey(sender) or "?"
+    if not h.who[key] then
+        h.who[key] = true
+        h.n = h.n + (weight or 1)
+    end
     h.at = now
     rec.heard[k] = h
 end
 
 local function HeardEnough(rec, v, need)
     local h = rec.heard and rec.heard[v.rev .. ":" .. v.hash]
-    return h ~= nil and GetTime() - h.at <= HEARD_FOR and h.n >= need
+    if not h then return false end
+    local age = GetServerTime() - h.at
+    return age >= 0 and age <= HEARD_FOR and h.n >= need
 end
 
 -- What I'd show: the version a player sees (confirmed if there is one).
@@ -512,7 +521,7 @@ local function Take(id, rev, hash, d, sender, fl, isSelf, raw)
         w.recs[id] = rec
     end
     local cur, pend = rec.cur, rec.pend
-    if not isSelf then Heard(rec, rev, hash, fromLeader and WITNESSES or 1) end
+    if not isSelf then Heard(rec, rev, hash, fromLeader and WITNESSES or 1, sender) end
 
     if not cur then
         rec.cur = NewVersion(rev, hash, d, raw)
@@ -914,7 +923,8 @@ local function LeaderChores()
         local d = rec and rec.cur and rec.cur.d
         local now = GetServerTime()
         if d and rec.liveSeen and d.started ~= rec.liveSeen and rec.liveSeen + START_WINDOW > now
-            and rec.liveSeen <= now + LIVE_EARLY then
+            and rec.liveSeen <= now + LIVE_EARLY
+            and (d.rep or rec.liveSeen == d.start) then -- (a one-off group moved since: not its date)
             Schedule:MarkStarted(id, rec.liveSeen)
         end
     end
@@ -925,7 +935,7 @@ end
 -- over (a raid lasts) would otherwise mark next week's date started. leader: the live group's
 -- leader; only the planned leader, co-leader or an accepted player starts it (anyone else's
 -- listing naming the plan counts for nothing).
-function Schedule:NoteLive(id, leader)
+function Schedule:NoteLive(id, leader, created)
     local rec = self:Get(id)
     if not rec or not rec.cur or rec.cur.d.cancelled then return end
     local d = rec.cur.d
@@ -937,6 +947,8 @@ function Schedule:NoteLive(id, leader)
         if not ok then return end
     end
     local now = GetServerTime()
+    -- (a live group listed for an earlier date, still up: not this date's)
+    if created and created < self:LiveFrom(rec, now) then return end
     if rec.liveSeen and rec.liveSeen + START_WINDOW > now then return end
     local date = NextDate(rec, now, true)
     if rec.liveSeen == date or date > now + LIVE_EARLY then return end
@@ -1404,7 +1416,8 @@ local function Diff(rec, old, new, out)
         for k, o in pairs(old.roster) do
             if not new.roster[k] and o.s ~= "declined" then Add("withdrew", { name = o.n, accepted = o.s == "accepted" }) end
         end
-    elseif not new.lead then
+    elseif not new.lead and not old.lead then
+        -- (no longer co-leader: their place didn't change, nothing to tell)
         if new.st ~= old.st then
             if new.st == "accepted" then
                 Add("accepted", { role = new.r })
@@ -1699,9 +1712,9 @@ function Schedule:OnLogin()
     if ns.Groups and ns.Groups.OnChange then
         ns.Groups:OnChange(function()
             local mine = ns.Groups:GetMine()
-            if mine and mine.plan then Schedule:NoteLive(mine.plan, mine.leader) end
+            if mine and mine.plan then Schedule:NoteLive(mine.plan, mine.leader, mine.created) end
             for _, l in ipairs(ns.Groups:GetListings()) do
-                if l.plan then Schedule:NoteLive(l.plan, l.leader) end
+                if l.plan then Schedule:NoteLive(l.plan, l.leader, l.created) end
             end
         end)
     end

@@ -1116,4 +1116,71 @@ S[#S + 1] = { name = "sched: only the group's own players start a date",
         return fails
     end }
 
+S[#S + 1] = { name = "sched: last date's live group left up doesn't start the next date",
+    about = "weekly, two days in a row: the first date's live group is still listed the next day: "
+        .. "the second date isn't marked started",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead = p[1]
+        local id = Post(lead, 1, { rep = { 0, DAY } })
+        w:Run(20)
+        local S2 = p[7].ns.Schedule
+        local first = S2:When(S2:Get(id))
+        local created = Now(w) + 3600 -- (listed at the first date)
+        w:Run(3600 + 60)
+        S2:NoteLive(id, lead.name, created)
+        w:Run(DAY - 4 * 3600) -- (the next day, 4 h before the second date)
+        S2:NoteLive(id, lead.name, created)
+        local fails = {}
+        local rec = S2:Get(id)
+        if rec.liveSeen ~= first then fails[#fails + 1] = "the second date was marked started by the first date's group" end
+        if S2:When(rec) ~= first + DAY then fails[#fails + 1] = "the next date isn't the second one" end
+        return fails
+    end }
+
+S[#S + 1] = { name = "sched: a one-off group moved after its live group was seen",
+    about = "a live group was seen for it, then the leader moves it to tomorrow: not over",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, m = p[1], p[6]
+        local id = Post(lead, 1)
+        w:Run(20)
+        Join(w, lead, id, m)
+        w:Run(3600 + 60)
+        for _, c in ipairs(w:Online()) do c.ns.Schedule:NoteLive(id, lead.name) end
+        w:Run(20)
+        lead.ns.Schedule:Update(id, { start = Now(w) + 20 * 3600 })
+        w:Run(30)
+        local fails = {}
+        for _, c in ipairs(w:Online()) do
+            if c.ns.Schedule:IsOver(c.ns.Schedule:Get(id)) then fails[#fails + 1] = c.name .. ": over after moving it" end
+        end
+        return fails
+    end }
+
+S[#S + 1] = { name = "sched: answers counted once per player",
+    about = "one answer heard on both channels counts once; a saved count from before a PC restart "
+        .. "(another clock) doesn't keep a player quiet",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local id = Post(p[1], 20)
+        w:Run(30)
+        local c = p[3]
+        local rec = c.ns.Schedule:Get(id)
+        local v = rec.cur
+        rec.heard = nil
+        local take = c.ns.Schedule._Take
+        take(id, v.rev, v.hash, v.d, p[4].name, true, false)
+        take(id, v.rev, v.hash, v.d, p[4].name, true, false)
+        local fails = {}
+        local h = rec.heard[v.rev .. ":" .. v.hash]
+        if h.n ~= 1 then fails[#fails + 1] = "one player's answer counted " .. h.n .. " times" end
+        -- (saved from before a restart: GetTime() was far larger than now)
+        rec.heard[v.rev .. ":" .. v.hash] = { at = Now(w) + 400000, n = 5, who = {} }
+        take(id, v.rev, v.hash, v.d, p[5].name, true, false)
+        h = rec.heard[v.rev .. ":" .. v.hash]
+        if h.n ~= 1 then fails[#fails + 1] = "an entry from another clock kept counting: " .. h.n end
+        return fails
+    end }
+
 return S
