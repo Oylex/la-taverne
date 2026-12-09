@@ -2046,6 +2046,13 @@ function Planned.InitPlannedRow(row, l, rec)
         row.decline:Show()
         return
     end
+    if state == "full" then
+        -- (sent again on its own: taken once there's room)
+        Say("|cffff9900" .. L["Group full: sign-up not taken yet"] .. "|r")
+        row.button:SetText(L["Withdraw"])
+        row.button:SetScript("OnClick", Withdraw)
+        return
+    end
     if state == "accepted" or state == "backup" or state == "waiting" or state == "sending" then
         if state == "accepted" then
             local role
@@ -3160,10 +3167,17 @@ local VISIBLE_MEMBERS = 5
 -- a 12 h clock, which clock that is, and the result ("Tomorrow at 8:30 PM (in 21 h)") or what's
 -- wrong. picker:Get() gives the server time of the first date and, every week, the week's dates
 -- as offsets from it (Schedule.lua's rep), or nil and why; picker:Set(t, rep) shows a group's.
--- onChange() after each change.
-local function NewWhenPicker(parent, onChange)
+-- onChange() after each change. Until the player changes something, Get() gives the group's own
+-- start and rep as Set() had them: an edit that doesn't touch the time keeps it as it is (a
+-- weekly group's dates may show different times across a daylight saving change, and a group's
+-- time may have passed during its start window).
+local function NewWhenPicker(parent, onChanged)
     local C = ns.Clock
     local w = CreateFrame("Frame", nil, parent)
+    local function onChange()
+        w.touched = true
+        onChanged()
+    end
     w:SetHeight(84)
     w.dayIndex = 1
     w.wdays = {}
@@ -3245,6 +3259,7 @@ local function NewWhenPicker(parent, onChange)
 
     -- First date, week offsets (every week) or nil, and why when there's no date.
     function w:Get()
+        if self.setStart and not self.touched then return self.setStart, self.setRep end
         local h, m, why = Typed()
         if not h then return nil, nil, why end
         local now = GetServerTime()
@@ -3275,6 +3290,7 @@ local function NewWhenPicker(parent, onChange)
     end
 
     function w:Set(t, rep)
+        self.setStart, self.setRep, self.touched = t, rep, nil
         local f = C.Fields(t)
         self.dayIndex = 1
         for i, d in ipairs(C.Days()) do
@@ -3294,6 +3310,7 @@ local function NewWhenPicker(parent, onChange)
 
     function w:Clear()
         self.dayIndex, self.pm, self.weekly = 1, nil, nil
+        self.setStart, self.setRep, self.touched = nil, nil, nil
         wipe(self.wdays)
         self.time:SetText("")
         self.time:ClearFocus()

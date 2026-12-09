@@ -8,8 +8,7 @@ local ADDON, ns = ...
 -- The realm's offset from UTC is measured from the game's calendar clock, rounded to 15 min.
 -- Known limit: in realm time, a day after a daylight saving change is shown with today's offset
 -- (one hour off) until the change happens; local time follows the PC and has no such limit.
-local Clock = {}
-ns.Clock = Clock
+local Clock = ns.NewModule("Clock")
 
 local L = ns.L
 local floor = math.floor
@@ -164,6 +163,7 @@ end
 function Clock.Wday(t) return Clock.Fields(t).wday end
 
 -- The next date on that weekday at h:m on the player's clock, later than a minute from now.
+-- (Today's weekday, its time passed: a week ahead, an hour more across a daylight saving change.)
 function Clock.NextWeekday(wday, h, m, now)
     now = now or GetServerTime()
     for _, d in ipairs(Clock.Days(7, now)) do

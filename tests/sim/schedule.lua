@@ -902,7 +902,177 @@ S[#S + 1] = { name = "sched: no group more than a week ahead",
     run = function(seed, opts)
         local w, p = Setup(seed, opts)
         local id = p[1].ns.Schedule:Create({ dungeon = "dm", start = Now(w) + 8 * DAY })
-        return id and { "a group 8 days ahead was accepted" } or {}
+        local fails = id and { "a group 8 days ahead was accepted" } or {}
+        -- A week and half an hour: once, refused; every week, taken (a date on today's weekday a
+        -- week ahead, across a daylight saving change).
+        if p[1].ns.Schedule:Create({ dungeon = "dm", start = Now(w) + 7 * DAY + 1800 }) then
+            fails[#fails + 1] = "a one-off group a week and 30 min ahead was accepted"
+        end
+        if not p[1].ns.Schedule:Create({ dungeon = "dm", start = Now(w) + 7 * DAY + 1800, rep = { 0 } }) then
+            fails[#fails + 1] = "a weekly group a week and 30 min ahead was refused"
+        end
+        return fails
+    end }
+
+local function DeepCopy(t)
+    if type(t) ~= "table" then return t end
+    local out = {}
+    for k, v in pairs(t) do out[k] = DeepCopy(v) end
+    return out
+end
+
+-- c sends a version of id as it is, made up (a newer version's, a liar's): d sent as given.
+local function SendMadeUp(c, id, rev, d)
+    local h = c.ns.Schedule.Hash(d)
+    c.ns.Comm:Send("SCH", { id = id, rev = rev, h = h, d = d, fl = true })
+    c.ns.Comm:SendAlly("SCH", { id = id, rev = rev, h = h, d = d, fl = true })
+end
+
+S[#S + 1] = { name = "sched: a newer version's fields stay through a change made here",
+    about = "the leader runs a newer version that adds fields (to the group and a roster entry); the "
+        .. "co-leader, on this version, takes a sign-up while the leader is away: the fields stay",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, co, m = p[1], p[2], p[7]
+        local id = Post(lead, 20)
+        w:Run(20)
+        Join(w, lead, id, co)
+        lead.ns.Schedule:Update(id, { co = co.name })
+        w:Run(20)
+        -- (what a newer leader would send)
+        local v = Cur(lead, id)
+        local d = DeepCopy(v.d)
+        d.voice = "channel 2"
+        for _, e in ipairs(d.roster) do
+            if e.n == co.name then e.mic = true end
+        end
+        SendMadeUp(lead, id, v.rev + 1, d)
+        w:Run(20)
+        lead:Logout()
+        w:Run(30)
+        m.ns.Schedule:SignUp(id, { "HEALER" }, "PRIEST", 60)
+        w:Run(30)
+        local fails = {}
+        if not Entry(m, id, m.name) then fails[#fails + 1] = "the co-leader didn't take the sign-up" end
+        return Expect(fails, w, id, v.rev + 2, true, function(x)
+            if not (x.raw and x.raw.voice == "channel 2") then return "the newer field was dropped" end
+            for _, e in ipairs(x.raw.roster or {}) do
+                if e.n == co.name and e.mic then return nil end
+            end
+            return "the roster entry's newer field was dropped"
+        end)
+    end }
+
+S[#S + 1] = { name = "sched: data too big isn't kept nor sent on",
+    about = "a player makes up a group with a huge field nobody knows: dropped; a small one is kept",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local liar = p[4]
+        local key = liar.ns.NameKey(liar.name)
+        local function Make(extra)
+            return { leader = liar.name, start = Now(w) + 3600, dungeon = "dm", timeRev = 0, roster = {}, junk = extra }
+        end
+        SendMadeUp(liar, key .. "#1", 1, Make(string.rep("x", 20000)))
+        SendMadeUp(liar, key .. "#2", 1, Make(string.rep("x", 100)))
+        local deep = {}
+        local t = deep
+        for _ = 1, 20 do t.x = {}; t = t.x end
+        SendMadeUp(liar, key .. "#3", 1, Make(deep))
+        w:Run(30)
+        local fails = {}
+        for _, c in ipairs(w:Online()) do
+            if c ~= liar then
+                if Cur(c, key .. "#1") then fails[#fails + 1] = c.name .. ": kept the huge one" end
+                if Cur(c, key .. "#3") then fails[#fails + 1] = c.name .. ": kept the deep one" end
+                local v = Cur(c, key .. "#2")
+                if not (v and v.raw and v.raw.junk) then fails[#fails + 1] = c.name .. ": dropped the small one" end
+            end
+        end
+        return fails
+    end }
+
+S[#S + 1] = { name = "sched: a copy that missed a conflict hears the winner",
+    about = "the leader and co-leader change it at once; a player holds the losing version (missed the "
+        .. "settling); both leave; at the player's next sync, others correct it",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, co, x = p[1], p[2], p[8]
+        local id = Post(lead, 20)
+        w:Run(20)
+        Join(w, lead, id, co)
+        lead.ns.Schedule:Update(id, { co = co.name })
+        w:Run(20)
+        lead.ns.Schedule:Update(id, { note = "from the leader" })
+        co.ns.Schedule:Update(id, { note = "from the co-leader" })
+        local a, b = Cur(lead, id), Cur(co, id)
+        local loser = a.hash < b.hash and a or b
+        w:Run(60)
+        local winner = Cur(lead, id)
+        -- (the player holds the loser, confirmed, as if they heard only it, then logged off)
+        local rec = x.ns.Schedule:Get(id)
+        rec.cur = { rev = loser.rev, hash = loser.hash, d = DeepCopy(loser.d), wit = {}, conf = true, fl = true }
+        rec.pend, rec.heard = nil, nil
+        lead:Logout()
+        co:Logout()
+        w:Run(30)
+        x.ns.Schedule:Sync(true)
+        w:Run(30)
+        local fails = {}
+        local v = Cur(x, id)
+        if v.hash ~= winner.hash then fails[#fails + 1] = "still on the losing version: " .. tostring(v.d.note) end
+        if not v.conf then fails[#fails + 1] = "the winner isn't confirmed" end
+        return fails
+    end }
+
+S[#S + 1] = { name = "sched: a sign-up to a full roster is told, and taken once there's room",
+    about = "the roster is full: the player's addon hears it wasn't taken (not acknowledged); room "
+        .. "made: sent again, taken",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, m = p[1], p[6]
+        local id = Post(lead, 20)
+        w:Run(20)
+        -- (the leader's copy filled up)
+        local roster = Cur(lead, id).d.roster
+        for i = #roster + 1, 60 do roster[i] = { n = "Filler" .. i .. "-Realm", s = "waiting", t = 0 } end
+        m.ns.Schedule:SignUp(id, { "HEALER" }, "PRIEST", 60)
+        w:Run(20)
+        local fails = {}
+        local S2 = m.ns.Schedule
+        if S2:MyState(S2:Get(id)) ~= "full" then fails[#fails + 1] = "state: " .. tostring(S2:MyState(S2:Get(id))) end
+        if S2:MySignup(id).acked then fails[#fails + 1] = "acknowledged, not taken" end
+        roster[60] = nil
+        w:Run(200)
+        if S2:MyState(S2:Get(id)) ~= "waiting" then fails[#fails + 1] = "room made: " .. tostring(S2:MyState(S2:Get(id))) end
+        return fails
+    end }
+
+S[#S + 1] = { name = "sched: a new time and the answer in one catch-up",
+    about = "the leader is away; the co-leader changes the time and a player says they still come: the "
+        .. "leader back is told of both",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        local lead, co, m = p[1], p[2], p[7]
+        local id = Post(lead, 20)
+        w:Run(20)
+        Join(w, lead, id, co)
+        Join(w, lead, id, m)
+        lead.ns.Schedule:Update(id, { co = co.name })
+        w:Run(100)
+        lead:Logout()
+        w:Run(30)
+        co.ns.Schedule:Update(id, { start = Now(w) + 30 * 3600 })
+        w:Run(20)
+        m.ns.Schedule:SignUp(id, { "DAMAGER" }, "MAGE", 60)
+        w:Run(20)
+        lead:Login(2)
+        local gl = Listen(lead)
+        w:Run(150)
+        local told = table.concat(gl.offline, ",")
+        local fails = {}
+        if not told:find("retime", 1, true) then fails[#fails + 1] = "new time not told: " .. told end
+        if not told:find("confirmed:" .. m.name, 1, true) then fails[#fails + 1] = "still coming not told: " .. told end
+        return fails
     end }
 
 return S

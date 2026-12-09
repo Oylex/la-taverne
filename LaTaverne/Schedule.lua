@@ -30,15 +30,21 @@ local ADDON, ns = ...
 --             answer to a sync. Answers go to everyone, so a player holding an older version hears
 --             the newer one too.
 --   SCH_SYNC  "I just logged in", with what I hold: { have = { "id:rev:hash", ... } }. Others
---             answer only with what's newer or missing, after a random delay, and stay quiet once
---             two answers for it came. Up to date = no answer at all.
+--             answer only with what's newer or missing (or the winner of a conflict they missed:
+--             the same rev, a higher hash), after a random delay, and stay quiet once two answers
+--             for it came. Up to date = no answer at all.
+--             A version's data with fields this version doesn't know (a newer version's) is kept
+--             and sent on as it came (raw), and a change made here keeps them; data too big or
+--             too deep is dropped.
 --   SCH_SIGN  a sign-up or a withdrawal, addressed to the leader: { id, to, op, roles, c, l, late,
 --             out, sn, tr }. tr: the timeRev of the time I said yes to (Sign up, I'm coming):
 --             "late" and "not this week" send it unchanged, so they don't confirm a new time. Kept and sent again (when the leader is heard) until acknowledged. The
 --             co-leader takes it when the leader is offline.
---   SCH_ACK   the receipt: { id, to, op, sn }. sn: the sign-up's serial (SCH_SIGN's sn, a number
+--   SCH_ACK   the receipt: { id, to, op, sn, full }. sn: the sign-up's serial (SCH_SIGN's sn, a number
 --             that grows with each change of mine), so a late receipt for an earlier change
 --             doesn't pass for the latest one (from older versions: no sn, op alone; not n: Comm's alliance messages use it).
+--             full: the roster is full, the sign-up wasn't taken (it's sent again later; older
+--             versions read it as a plain receipt).
 -- Everything goes to the guild and, when there is one, to the Guild Alliance (allied guilds count
 -- as the guild for groups). Test mode: Comm sends "guild" messages to the test channel instead.
 --
@@ -49,6 +55,8 @@ local Schedule = ns.NewModule("Schedule")
 
 local WEEK = 7 * 24 * 3600
 local AHEAD_MAX = WEEK            -- how far ahead a group can be planned
+local DST_SLACK = 3600            -- a weekly date on today's weekday, a week ahead, can be an hour more
+                                  -- across a daylight saving change
 local KEEP_AFTER = 2 * 3600       -- a group is dropped this long after its start time
 local ROLL_STOP = 4 * WEEK        -- a weekly group nobody moved on for this long is dropped
 local MAX_RECS = 300              -- copies kept at most (the oldest starts go first)
@@ -57,6 +65,9 @@ local MAX_DATES = 8               -- dates in a "not this week" or "called off" 
 local NOTE_MAX = 250
 local TITLE_BYTES = 80
 local WITNESSES = 2               -- players who saw it from the leader, to confirm a copy
+local WIRE_DEPTH = 6              -- tables in tables, at most, in a version's data as it comes
+local WIRE_MAX = 32768            -- bytes, about, of a version's data as it comes
+local RAW_EXTRA = 2048            -- bytes, about, a newer version's fields may add to what I keep
 local ANSWER_MIN, ANSWER_MAX = 1, 5     -- delay before answering a sync (s)
 local HEARD_FOR = 15              -- answers heard this recently count against answering again (s)
 local LEADER_RECHECK = 180        -- sign-ups not acknowledged: tried again this often while the leader is online
@@ -152,6 +163,27 @@ local function Hash(d)
     return format("%08x", h)
 end
 Schedule.Hash = Hash
+
+-- The bytes left of budget once v is counted (about its canonical size), or nil when it's over
+-- budget or nests deeper than depth tables. Checked before hashing what comes from the wire.
+local function Bounded(v, depth, left)
+    local t = type(v)
+    if t == "table" then
+        if depth <= 0 then return nil end
+        left = left - 2
+        for k, x in pairs(v) do
+            left = left - #tostring(k) - 4
+            if left < 0 then return nil end
+            left = Bounded(x, depth - 1, left)
+            if not left then return nil end
+        end
+    elseif t == "string" then
+        left = left - #v - 4
+    else
+        left = left - 12
+    end
+    return left >= 0 and left or nil
+end
 
 -- Checking what arrives ------------------------------------------------------------------------
 
@@ -266,6 +298,51 @@ local function CleanData(d)
             end
         end
     end
+    out.roster = roster
+    return out
+end
+
+-- The fields CleanData knows. Any other is a newer version's: kept as it came, and passed on.
+local KNOWN = { leader = true, start = true, rep = true, off = true, co = true, dungeon = true, title = true,
+    zone = true, note = true, size = true, comp = true, timeRev = true, started = true, newbies = true,
+    discord = true, dc = true, roster = true, cancelled = true }
+local KNOWN_ENTRY = { n = true, s = true, r = true, roles = true, c = true, l = true, t = true, late = true, out = true }
+
+-- clean (CleanData's) with the fields it doesn't know taken back from src (the group's and each
+-- roster entry's, matched by name), so a change made here doesn't drop a newer version's fields.
+-- nil when src has none.
+local function WithExtras(clean, src)
+    if clean.cancelled or type(src) ~= "table" then return nil end
+    local top, any = {}, false
+    for k, x in pairs(src) do
+        if not KNOWN[k] then top[k], any = x, true end
+    end
+    local byName = {}
+    if type(src.roster) == "table" then
+        for _, e in ipairs(src.roster) do
+            local name = type(e) == "table" and Name(e.n)
+            if name then byName[ns.NameKey(name)] = e end
+        end
+    end
+    local roster = {}
+    for i, e in ipairs(clean.roster or {}) do
+        local copy = e
+        local from = byName[ns.NameKey(e.n)]
+        for k, x in pairs(from or {}) do
+            if not KNOWN_ENTRY[k] then
+                if copy == e then
+                    copy = {}
+                    for kk, xx in pairs(e) do copy[kk] = xx end
+                end
+                copy[k], any = x, true
+            end
+        end
+        roster[i] = copy
+    end
+    if not any then return nil end
+    local out = {}
+    for k, x in pairs(clean) do out[k] = x end
+    for k, x in pairs(top) do out[k] = x end
     out.roster = roster
     return out
 end
@@ -445,17 +522,20 @@ local function Take(id, rev, hash, d, sender, fl, isSelf, raw)
             Witness(rec.cur, sender, fl, true)
             return true
         end
-        return false
-    end
-    if rev < cur.rev then return false end -- an older one
-    -- Newer than mine.
-    if fromLeader or not cur.conf then
+        -- A copy that missed it (offline then) hears the winner from players: two who got it from
+        -- the leader confirm it, like a newer one (below).
+        if hash < cur.hash or (pend and pend.rev > rev) then return false end
+    elseif rev < cur.rev then
+        return false -- an older one
+    elseif fromLeader or not cur.conf then
+        -- Newer than mine.
         rec.cur = NewVersion(rev, hash, d, raw)
         if pend and pend.rev <= rev then rec.pend = nil end
         Witness(rec.cur, sender, fl, fromLeader)
         return true
     end
-    -- Mine is confirmed, this one isn't: kept aside (shown as "may have changed").
+    -- Mine is confirmed (or this one is the same number), this one isn't: kept aside (shown as
+    -- "may have changed") until two who got it from the leader confirm it.
     if not pend or rev > pend.rev or (rev == pend.rev and hash ~= pend.hash and not pend.conf) then
         rec.pend = NewVersion(rev, hash, d, raw)
         pend = rec.pend
@@ -525,13 +605,14 @@ local Settle -- (below: what I made myself isn't told back to me)
 local function Publish(id, d, mine)
     local w = World()
     if not w then return nil end
-    d = CleanData(d)
-    if not d then return nil end
+    local clean = CleanData(d)
+    if not clean then return nil end
+    local raw = WithExtras(clean, d) -- (a newer version's fields, kept)
     if mine then Notice() end -- (what came before it is told first)
     local rec = w.recs[id]
     local rev = rec and rec.cur and rec.cur.rev + 1 or 1
-    local hash = Hash(d)
-    Take(id, rev, hash, d, ns.FullName("player"), true, true)
+    local hash = Hash(raw or clean)
+    Take(id, rev, hash, clean, ns.FullName("player"), true, true, raw)
     if mine then Settle(w, w.recs[id]) end
     SendVersion(w.recs[id])
     if Locked() then owed = true end
@@ -568,6 +649,14 @@ end
 
 -- Leader API ---------------------------------------------------------------------------------------
 
+-- What the leader sets (Create's fields, me apart): all of them replaced by Update's all.
+local SETTINGS = { "dungeon", "title", "zone", "note", "size", "comp", "newbies", "discord", "dc", "start", "rep" }
+
+-- Too far ahead to plan? A weekly date can be an hour more than a week ahead (DST_SLACK).
+local function TooFar(start, rep, now)
+    return start > now + AHEAD_MAX + (rep and DST_SLACK or 0)
+end
+
 local idSerial = 0
 local function NewId()
     idSerial = idSerial + 1
@@ -581,11 +670,10 @@ end
 function Schedule:Create(fields)
     local now = GetServerTime()
     if type(fields) ~= "table" or not tonumber(fields.start) then return nil, "start" end
-    if fields.start <= now or fields.start > now + AHEAD_MAX then return nil, "start" end
+    if fields.start <= now or TooFar(fields.start, fields.rep, now) then return nil, "start" end
     if fields.rep ~= nil and not CleanRep(fields.rep) then return nil, "rep" end
-    local d = {}
-    for k, v in pairs(fields) do d[k] = v end
-    d.me = nil
+    local d = { co = fields.co }
+    for _, k in ipairs(SETTINGS) do d[k] = fields[k] end
     d.leader, d.timeRev, d.roster = ns.FullName("player"), 0, {}
     local me = fields.me
     if type(me) == "table" and ROLE_SET[me.r] then
@@ -596,15 +684,18 @@ function Schedule:Create(fields)
     return id
 end
 
+-- My group's data, to change and Publish: a copy, with the fields of a newer version it came
+-- with (Publish passes them on).
 local function MineToChange(id)
     local w = World()
     local rec = w and w.recs[id]
     local v = rec and rec.cur
     if not v or v.d.cancelled or not Leads(v.d, ns.FullName("player")) then return nil end
+    local base = v.raw and WithExtras(v.d, v.raw) or v.d
     local d = {}
-    for k, x in pairs(v.d) do d[k] = x end
+    for k, x in pairs(base) do d[k] = x end
     local roster = {}
-    for i, e in ipairs(v.d.roster or {}) do
+    for i, e in ipairs(base.roster or {}) do
         local copy = {}
         for k, x in pairs(e) do copy[k] = x end
         roster[i] = copy
@@ -657,9 +748,6 @@ local function SameWeek(startA, repA, startB, repB)
 end
 Schedule.SameWeek = SameWeek
 
--- What the leader sets (Create's fields, me apart): all of them replaced by Update's all.
-local SETTINGS = { "dungeon", "title", "zone", "note", "size", "comp", "newbies", "discord", "dc", "start", "rep" }
-
 -- Changes my group: fields as for Create. Only the fields given change, unless fields.all: then
 -- every setting is the one given (a missing one cleared). me: my new role (and class, level).
 -- co = false: no co-leader. A new day, time or dungeon (activity type) raises timeRev: members
@@ -696,7 +784,7 @@ function Schedule:Update(id, fields)
     local retimed = d.start ~= oldStart or Joined(d.rep) ~= oldRep
     if retimed then
         local now = GetServerTime()
-        if d.start <= now or d.start > now + AHEAD_MAX then return false end
+        if d.start <= now or TooFar(d.start, d.rep, now) then return false end
         -- (a new time: the old dates' marks mean nothing any more)
         d.off, d.started = nil, nil
         for _, e in ipairs(d.roster) do e.late, e.out = nil, nil end
@@ -976,7 +1064,8 @@ end
 
 -- My place in a group: "leader", the roster's "accepted" / "backup" / "declined" / "waiting",
 -- "retime" (signed up before the time or dungeon changed: to confirm again), "sending" (signed up, the
--- leader's addon hasn't said it got it), "leaving" (withdrawn, not acknowledged), or nil.
+-- leader's addon hasn't said it got it), "full" (signed up, the leader's addon said the roster is
+-- full: not taken), "leaving" (withdrawn, not acknowledged), or nil.
 local function StateOf(rec, s)
     local d = rec.cur.d
     if Leads(d, ns.FullName("player")) then return "leader" end
@@ -988,7 +1077,7 @@ local function StateOf(rec, s)
             return e.s
         end
     end
-    if s then return "sending" end
+    if s then return s.full and "full" or "sending" end
     return nil
 end
 
@@ -1276,7 +1365,9 @@ local function Diff(rec, old, new, out)
                     end
                 end
                 if e.late and e.late ~= o.late then Add("late", { name = e.n, date = e.late }) end
-                if e.t > o.t and e.t >= new.tr and o.t < old.tr then Add("confirmed", { name = e.n }) end
+                -- (behind the time I see now, and caught up: even when the new time came in the
+                -- same catch-up as the answer)
+                if e.t > o.t and e.t >= new.tr and o.t < new.tr then Add("confirmed", { name = e.n }) end
             end
         end
         for k, o in pairs(old.roster) do
@@ -1351,12 +1442,20 @@ end
 local function OnVersion(sender, p, isSelf)
     if isSelf or type(p) ~= "table" or type(p.id) ~= "string" or #p.id > 80 then return end
     local rev = Int(p.rev, 1, 1e6)
-    local d = CleanData(p.d)
+    -- (too big or too deep: not a group's data, and not worth hashing)
+    local rawLeft = Bounded(p.d, WIRE_DEPTH, WIRE_MAX)
+    local d = rawLeft and CleanData(p.d)
     if not rev or not d then return end
     -- The hash of what came, before cleaning: a newer version's fields I don't know still count.
     local hash = Hash(p.d)
     if hash ~= p.h then return end -- not what the sender says it is: dropped
-    local raw = Hash(d) ~= hash and p.d or nil
+    local raw
+    if Hash(d) ~= hash then
+        -- Kept as it came (and sent on), so only when it holds little more than what I know of it:
+        -- anything bigger isn't kept nor passed on by this version.
+        if (Bounded(d, WIRE_DEPTH, WIRE_MAX) or 0) - rawLeft > RAW_EXTRA then return end
+        raw = p.d
+    end
     -- (the id starts with the leader's name: no one makes versions of another leader's ids)
     if p.id:sub(1, #ns.NameKey(d.leader) + 1) ~= ns.NameKey(d.leader) .. "#" then return end
     if Take(p.id, rev, hash, d, sender, p.fl, false, raw) then Changed() end
@@ -1384,7 +1483,10 @@ local function OnSync(sender, p, isSelf)
     for id, rec in pairs(w.recs) do
         local v = rec.cur
         local theirs = have[id]
-        if v and (not theirs or theirs.rev < v.rev) then
+        -- (the same number with another content: theirs lost a conflict they missed, when mine is
+        -- confirmed and its hash the higher: it wins everywhere)
+        if v and (not theirs or theirs.rev < v.rev
+            or (theirs.rev == v.rev and v.conf and theirs.hash < v.hash)) then
             local leading = Leads(v.d, ns.FullName("player"))
             -- The leader answers first; others wait, and stay quiet once two answers came.
             local delay = leading and (0.3 + math.random() * 0.7) or (ANSWER_MIN + math.random() * (ANSWER_MAX - ANSWER_MIN))
@@ -1420,7 +1522,7 @@ local function OnSign(sender, p, isSelf)
         if ns.NameKey(e.n) == key then entry, index = e, i end
     end
     local now = GetServerTime()
-    local changed = false
+    local changed, full = false, nil
     if p.op == "join" then
         local roles = CleanRoles(p.roles)
         -- The time they said yes to (none from builds before tr: the current one).
@@ -1437,6 +1539,9 @@ local function OnSign(sender, p, isSelf)
                         c = type(p.c) == "string" and p.c or nil, l = Int(p.l, 1, 100), t = said,
                         late = late, out = out }
                     changed = true
+                else
+                    -- (no room on the roster: the receipt says so, and they try again later)
+                    full = true
                 end
             elseif entry.s == "declined" then
                 -- (declined stays declined: signing up again doesn't undo it)
@@ -1455,7 +1560,7 @@ local function OnSign(sender, p, isSelf)
         changed = true
     end
     if changed then Publish(p.id, d) end
-    Broadcast("SCH_ACK", { id = p.id, to = sender, op = p.op, sn = n })
+    Broadcast("SCH_ACK", { id = p.id, to = sender, op = p.op, sn = n, full = full })
 end
 
 local function OnAck(sender, p, isSelf)
@@ -1465,7 +1570,15 @@ local function OnAck(sender, p, isSelf)
     if not s or not Takers(p.id, s)[ns.NameKey(sender)] or s.op ~= p.op then return end
     -- (a receipt for an earlier change; numbers may come as text)
     if p.sn ~= nil and s.n ~= nil and tonumber(p.sn) ~= tonumber(s.n) then return end
-    if s.op == "leave" then mine[p.id] = nil else s.acked = true end
+    if s.op == "leave" then
+        mine[p.id] = nil
+    elseif p.full then
+        -- The roster is full: not taken. Not acknowledged, so it's sent again while the leader is
+        -- online (taken once there's room).
+        s.full = true
+    else
+        s.acked, s.full = true, nil
+    end
     Changed()
 end
 

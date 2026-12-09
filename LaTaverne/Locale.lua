@@ -81,6 +81,7 @@ if GetLocale() == "frFR" then
     L["Signed up"] = "Inscrit"
     L["Sign-up sent"] = "Inscription envoyée"
     L["Sign-up waiting: leader offline"] = "Inscription en attente : chef hors ligne"
+    L["Group full: sign-up not taken yet"] = "Groupe complet : inscription pas encore prise"
     L["Withdraw"] = "Se retirer"
     L["Withdrawing..."] = "Retrait en cours..."
     L["Accepted"] = "Accepté"

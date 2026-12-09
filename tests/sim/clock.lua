@@ -49,6 +49,10 @@ local function Load(opts, g)
     local chunk = assert(loadfile(opts.addonDir .. "/Clock.lua"))
     setfenv(chunk, env)
     local ns = { commands = {}, L = setmetatable({}, { __index = function(_, k) return k end }) }
+    function ns.NewModule(name)
+        ns[name] = { name = name }
+        return ns[name]
+    end
     chunk("LaTaverne", ns)
     return ns.Clock
 end
