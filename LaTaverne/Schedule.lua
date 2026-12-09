@@ -89,6 +89,7 @@ local REV_AHEAD = 100             -- a new version numbered past others heard, a
 local BEHIND_WAIT = 120          -- my copy behind one heard (not confirmed): changes wait this long for it (s)
 local LOST_AFTER = 120           -- my sign-up acknowledged this long ago, the roster still behind it: sent again (s)
 local GONE_MAX = 20              -- players who withdrew, kept on the group (when), so their other PC knows
+local SKEW = 5                   -- change times this close: the same moment (two PCs''' clocks differ a little) (s)
 
 Schedule.WEEK = WEEK
 Schedule.AHEAD_MAX = AHEAD_MAX
@@ -1733,7 +1734,7 @@ local function OnSign(sender, p, isSelf)
         if ns.NameKey(e.n) == key then entry, index = e, i end
     end
     local now = GetServerTime()
-    local changed, full = false, nil
+    local changed, full, stale = false, nil, nil
     if p.op == "join" then
         local roles = CleanRoles(p.roles)
         -- The time they said yes to (none from builds before tr: the current one).
@@ -1749,9 +1750,10 @@ local function OnSign(sender, p, isSelf)
         -- (older than what the roster has from them, or than their withdrawal: a change made
         -- before a later one on their other PC, arriving late. Not taken: the receipt, and my
         -- version so their copy shows the later one.)
-        if at and (at < ((entry and entry.a) or GoneAt(d, key))) then
+        if at and at + SKEW < ((entry and entry.a) or GoneAt(d, key)) then
             SendVersion(World().recs[p.id])
-            Broadcast("SCH_ACK", { id = p.id, to = sender, op = p.op, sn = n, at = true })
+            -- (old: not taken, their addon follows the roster at once)
+            Broadcast("SCH_ACK", { id = p.id, to = sender, op = p.op, sn = n, at = true, old = true })
             return
         end
         if roles then
@@ -1780,9 +1782,10 @@ local function OnSign(sender, p, isSelf)
                 if at and (entry.a or 0) < at then entry.a, changed = at, true end
             end
         end
-    elseif p.op == "leave" and entry and Int(p.at, 1, 4e9) and math.min(p.at, now) < (entry.a or 0) then
+    elseif p.op == "leave" and entry and Int(p.at, 1, 4e9) and math.min(p.at, now) + SKEW < (entry.a or 0) then
         -- (a withdrawal older than their last sign-up change, made on their other PC: not taken)
         SendVersion(World().recs[p.id])
+        stale = true
     elseif p.op == "leave" and entry then
         table.remove(d.roster, index)
         KeepCo(d)
@@ -1799,7 +1802,7 @@ local function OnSign(sender, p, isSelf)
         SendVersion(World().recs[p.id])
     end
     -- (at: this addon keeps the change's time on the roster)
-    Broadcast("SCH_ACK", { id = p.id, to = sender, op = p.op, sn = n, full = full, at = true })
+    Broadcast("SCH_ACK", { id = p.id, to = sender, op = p.op, sn = n, full = full, at = true, old = stale })
 end
 
 local function OnAck(sender, p, isSelf)
@@ -1809,7 +1812,14 @@ local function OnAck(sender, p, isSelf)
     if not s or not Takers(p.id, s)[ns.NameKey(sender)] or s.op ~= p.op then return end
     -- (a receipt for an earlier change; numbers may come as text)
     if p.sn ~= nil and s.n ~= nil and tonumber(p.sn) ~= tonumber(s.n) then return end
-    if s.op == "leave" and not p.at then
+    if p.old and (s.op == "leave" or not MyEntry(Schedule:Get(p.id))) then
+        -- Older than what the leader has from me (changed on my other PC since): not taken. A
+        -- withdrawal: I'm still in. A sign-up, I'm not on the roster: I withdrew there.
+        mine[p.id] = nil
+    elseif p.old then
+        s.acked, s.full, s.stamped = true, nil, true
+        FromRoster(s, MyEntry(Schedule:Get(p.id)))
+    elseif s.op == "leave" and not p.at then
         mine[p.id] = nil
     elseif s.op == "leave" then
         -- (kept until a version without me comes: if this one loses to another, sent again)
@@ -1958,21 +1968,29 @@ function Schedule:CheckLost(id, s)
     if GetServerTime() - s.at <= LOST_AFTER then return end
     local e = MyEntry(rec)
     if s.op == "leave" then
-        if e and (e.a or 0) < s.at then s.acked = nil else mine[id] = nil end
+        if e and (e.a or 0) + SKEW < s.at then s.acked = nil else mine[id] = nil end
         Changed()
     elseif e then
-        if e.s ~= "declined" and (e.a or 0) < s.at then
+        if e.s ~= "declined" and (e.a or 0) + SKEW < s.at then
             s.acked = nil
             Changed()
         end
     else
         local me = MyKey()
-        for _, g in ipairs(v.d.gone or {}) do
-            if ns.NameKey(g.n) == me and g.a >= s.at then
+        local gone = v.d.gone or {}
+        for _, g in ipairs(gone) do
+            if ns.NameKey(g.n) == me and g.a + SKEW >= s.at then
                 mine[id] = nil
                 Changed()
                 return
             end
+        end
+        -- (the list full, all withdrawn after my sign-up: mine may have been pushed out of it,
+        -- can't tell. Not sent again: it could undo a withdrawal.)
+        if #gone >= GONE_MAX and gone[#gone].a > s.at then
+            mine[id] = nil
+            Changed()
+            return
         end
         s.acked = nil
         Changed()

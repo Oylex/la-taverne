@@ -1350,7 +1350,12 @@ S[#S + 1] = { name = "sched: an older change arriving late doesn't undo a newer 
         if not (e and e.out and e.out[1] == date) then fails[#fails + 1] = "the older change undid not this week" end
         -- An old withdrawal, the same.
         mine.op, mine.at, mine.acked = "leave", Now(w) - 600, nil
-        w:Run(400)
+        for _ = 1, 40 do
+            w:Run(5)
+            if S:MySignup(id) == nil then break end
+        end
+        if S:MyState(S:Get(id)) == "leaving" then fails[#fails + 1] = "still shows withdrawing after the leader refused it" end
+        w:Run(200)
         if not Entry(lead, id, a.name) then fails[#fails + 1] = "an old withdrawal took them off" end
         return fails
     end }
