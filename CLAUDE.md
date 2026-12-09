@@ -8,7 +8,7 @@ explains the guild relay, `TESTING.md` lists what still needs testing in game.
 any change to one goes in the other. They differ only where CurseForge needs it: `style="text-align:center;"`
 for centering (GitHub uses `align`), the video as CurseForge's player (an iframe GitHub drops; GitHub
 gets a linked thumbnail), and its two captions in one centered paragraph without the YouTube links.
-`diff README.md CURSEFORGE.md` must show only those lines. In French text, the space before : ; ! ?
+`diff README.md CURSEFORGE.md` must show only those lines. In the French text of these two files (not Locale.lua), the space before : ; ! ?
 is a non-breaking space (U+00A0), so the sign never wraps alone onto the next line.
 
 ## Before opening a pull request
