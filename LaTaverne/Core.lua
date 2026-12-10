@@ -285,6 +285,16 @@ ns.On("ADDON_LOADED", function(name)
     LaTaverneDB = LaTaverneDB or {}
     ApplyDefaults(LaTaverneDB, DEFAULTS)
     ns.db = LaTaverneDB
+    -- Once (on install, or with the update that brought it): a French client also shows and finds
+    -- the English names (English is the game's common language); untickable in Options. Not the
+    -- other way round: an English client gets the French names only if ticked.
+    if not ns.db.englishNamesDefault then
+        ns.db.englishNamesDefault = true
+        if GetLocale() == "frFR" then
+            ns.db.dungeonLanguages = ns.db.dungeonLanguages or {}
+            ns.db.dungeonLanguages.en = true
+        end
+    end
     -- Saved before cache versions existed: taken as the current one (nothing known to be wrong).
     if ns.db.cacheVersion ~= nil and ns.db.cacheVersion ~= CACHE_VERSION then ns.ClearCache() end
     ns.db.cacheVersion = CACHE_VERSION

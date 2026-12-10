@@ -1566,7 +1566,7 @@ if GetLocale() == "frFR" then
     L["Makes:"] = "Fabrique :"
     L["Zone tab"] = "Onglet Zone"
     L["Zone calls now have a tab of their own, not just the map button: who's in your zone, their calls for help, and yours in two clicks."] = "Les appels de zone ont maintenant leur propre onglet, pas seulement le bouton de la carte : qui est dans votre zone, leurs appels à l'aide, et le vôtre en deux clics."
-    L["Browse each profession's recipes instead of only searching, and search them in English or French (Options)."] = "Parcourez les recettes de chaque métier au lieu de seulement chercher, et cherchez-les en anglais ou en français (Options)."
+    L["Browse each profession's recipes instead of only searching, and search them in English or French (Options)."] = "Parcourez les recettes de chaque métier au lieu de seulement chercher, et cherchez-les en anglais ou en français."
     L["Group list"] = "Liste des groupes"
     L["Planned groups show their role mix, backups and players still waiting; the create form counts the players online at the dungeon's level."] = "Les groupes planifiés montrent leurs rôles, leurs réserves et les joueurs en attente ; le formulaire de création compte les joueurs en ligne au niveau du donjon."
     L["Side tabs"] = "Onglets"
