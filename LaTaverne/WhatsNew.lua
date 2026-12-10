@@ -49,6 +49,7 @@ end
 local function Newest(list) return list[1] and list[1].version end
 
 local frame
+local pending -- shown after login in a moment (Tutorial.lua waits for it)
 
 local function Build()
     local K = ns.UIKit
@@ -96,6 +97,8 @@ local function Build()
     f.optIn.Text:SetFontObject("GameFontHighlightSmall")
     f.optIn.Text:SetText(L["Show what's new after an update"]) -- (its click area follows the text)
     f.optIn:SetPoint("BOTTOMLEFT", 14, 40)
+    -- Closed: the first-time tutorial's turn, if the window is open (Tutorial.lua).
+    f:SetScript("OnHide", function() if ns.Tutorial then ns.Tutorial:TryStart() end end)
     return f
 end
 
@@ -162,6 +165,16 @@ end
 
 function WhatsNew:HasAny() return RELEASES[1] ~= nil end
 
+-- About to show after login, or open: the first-time tutorial waits (What's new first).
+function WhatsNew:Waiting()
+    return pending or (frame ~= nil and frame:IsShown())
+end
+
+local function ShowNow(list)
+    pending = nil
+    Show(list)
+end
+
 function WhatsNew:OnLogin()
     local seen = ns.db.whatsNewSeen
     if ns.freshInstall then
@@ -175,18 +188,22 @@ function WhatsNew:OnLogin()
     -- too, so turning it back on doesn't bring old news.
     ns.db.whatsNewSeen = Newest(list)
     if ns.db.whatsNew == false then return end
+    pending = true
     C_Timer.After(SHOW_AFTER, function()
-        if ns.demo then return end
+        if ns.demo then
+            pending = nil
+            return
+        end
         if InCombatLockdown() then
             local waiting = true
             ns.On("PLAYER_REGEN_ENABLED", function()
                 if not waiting then return end
                 waiting = false
-                Show(list)
+                ShowNow(list)
             end)
             return
         end
-        Show(list)
+        ShowNow(list)
     end)
 end
 

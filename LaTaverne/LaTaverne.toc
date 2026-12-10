@@ -48,6 +48,7 @@ RecruitPage.lua
 Gamepad.lua
 Minimap.lua
 WhatsNew.lua
+Tutorial.lua
 InviteCard.lua
 Dev.lua
 GuildExport.lua

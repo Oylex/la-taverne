@@ -219,6 +219,18 @@ if GetLocale() == "frFR" then
     L["Available for more"] = "Disponible pour plus"
     L["Say you're available for dungeons, raids, battlegrounds and activities, each with its own choice."] =
         "Dites que vous êtes disponible pour des donjons, des raids, des champs de bataille et des activités, chacun avec son propre choix."
+    -- First-time tutorial (Tutorial.lua)
+    L["Dungeon, raid or battleground, right now or planned for later."] = "Donjon, raid ou champ de bataille, tout de suite ou planifié pour plus tard."
+    L["Available for several things"] = "Disponible pour plusieurs choses"
+    L["Dungeons, raids, battlegrounds and activities at once: leaders find you and invite you."] =
+        "Donjons, raids, champs de bataille et activités en même temps : les chefs vous trouvent et vous invitent."
+    L["Right-click: ask for help where you are."] = "Clic droit : demandez de l'aide là où vous êtes."
+    L["In the lynx tab of the world map: ask for help where you are."] =
+        "Dans l'onglet lynx de la carte du monde : demandez de l'aide là où vous êtes."
+    L["Next"] = "Suivant"
+    L["Skip"] = "Passer"
+    L["Reset the tutorial"] = "Réinitialiser le tutoriel"
+    L["Shows the tutorial again from the start."] = "Remontre le tutoriel depuis le début."
     L["And %d more: see them in La Taverne."] = "Et %d de plus : voyez-les dans La Taverne."
     L["%s signed up (%s)."] = "%s s'est inscrit (%s)."
     L["%s withdrew."] = "%s s'est retiré."

@@ -7233,14 +7233,25 @@ local function BuildOptionsPanel()
     lynx:SetPoint("BOTTOMRIGHT", version, "BOTTOMLEFT", -6, -6)
     lynx:SetTexture("Interface\\AddOns\\LaTaverne\\media\\lynx_icon")
     -- What's new: the last big update's headlines again (WhatsNew.lua).
+    local news
     if ns.WhatsNew:HasAny() then
         -- (top right, on the title's row, like the other pages' buttons there)
-        local news = NewButton(p, L["What's new"], 120, 22)
+        news = NewButton(p, L["What's new"], 120, 22)
         news:SetPoint("TOPRIGHT", -2, -4)
         news:SetScript("OnClick", function() ns.WhatsNew:ShowLatest() end)
         news:SetScript("OnEnter", function(self) ShowTooltip(self, { L["What's new"], L["The headlines of the last big update."] }) end)
         news:SetScript("OnLeave", function() GameTooltip:Hide() end)
     end
+    -- The first-time tutorial from the start again (Tutorial.lua), left of What's new.
+    local tutorial = NewButton(p, L["Reset the tutorial"], 160, 22)
+    if news then
+        tutorial:SetPoint("RIGHT", news, "LEFT", -4, 0)
+    else
+        tutorial:SetPoint("TOPRIGHT", -2, -4)
+    end
+    tutorial:SetScript("OnClick", function() ns.Tutorial:Reset() end)
+    tutorial:SetScript("OnEnter", function(self) ShowTooltip(self, { L["Reset the tutorial"], L["Shows the tutorial again from the start."] }) end)
+    tutorial:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     function p:Refresh()
         if not bind.waiting then bind:SetText(BindingText()) end
@@ -7733,7 +7744,11 @@ local function CreateMainFrame()
         for _, page in ipairs(section.pages) do panels[page] = PAGE_BUILDERS[page]() end
     end
 
-    frame:SetScript("OnShow", function() UI:Refresh() end)
+    frame:SetScript("OnShow", function()
+        UI:Refresh()
+        -- The first-time tutorial's steps not seen yet (Tutorial.lua).
+        if ns.Tutorial then ns.Tutorial:TryStart() end
+    end)
     -- Raised above the game's Settings (UI:OpenOverSettings) only until closed.
     frame:SetScript("OnHide", function()
         if frame.normalStrata then
@@ -7817,6 +7832,17 @@ end
 -- The page shown (Gamepad.lua: what the d-pad goes through).
 function UI:CurrentPanel()
     return panels[currentPage]
+end
+
+-- For the first-time tutorial (Tutorial.lua): the window, a page, a section's side tab.
+function UI:MainFrame() return frame end
+
+function UI:Panel(page) return panels[page] end
+
+function UI:SideTab(key)
+    for _, tab in ipairs(frame and frame.SideTabs or {}) do
+        if tab.section and tab.section.key == key then return tab end
+    end
 end
 
 -- A section opens on the page last seen there.
