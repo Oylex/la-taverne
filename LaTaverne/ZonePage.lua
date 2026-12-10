@@ -92,6 +92,10 @@ local function InitRow(row, p)
     if k then row.icon:SetTexture(k.icon) end
     row.name:ClearAllPoints()
     if k then row.name:SetPoint("TOPLEFT", 30, -5) else row.name:SetPoint("LEFT", 30, 0) end
+    -- (a long name and tag: cut short before the button, never under it)
+    row.name:SetPoint("RIGHT", row.button, "LEFT", -10, 0)
+    row.name:SetJustifyH("LEFT")
+    row.name:SetWordWrap(false)
     row.name:SetText((p.mine and ("|cff808080" .. L["You"] .. ":|r ") or "") .. K.ClassColored(p.name, p.class)
         .. (p.level and ("  |cff808080" .. p.level .. "|r") or "")
         .. (p.tag and ("  |cff8fb8e8[" .. p.tag .. "]|r") or ""))
@@ -397,7 +401,8 @@ local function BuildForm(parent)
         self.status:SetText(where)
         for _, b in ipairs(self.quick) do b:SetUsable(can) end
         self.kind:SetEnabled(can and true or false)
-        self.kind:GenerateMenu()
+        -- (not while its menu is open: rebuilt every 2 s, it changed under the mouse)
+        if not (self.kind.IsMenuOpen and self.kind:IsMenuOpen()) then self.kind:GenerateMenu() end
         for _, b in ipairs(self.durations) do
             b:SetEnabled(can and true or false)
             if b.seconds == draft.duration then b:LockHighlight() else b:UnlockHighlight() end

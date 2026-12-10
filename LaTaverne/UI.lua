@@ -2304,7 +2304,9 @@ local function InitBrowseRow(row, data)
 end
 
 local function BrowseRowHeight(data)
-    return data.separator and SEPARATOR_HEIGHT or ListingRowHeight(data.listing)
+    -- (no listing: the fixed height asked of an empty row when the game can't size each row)
+    return data.separator and SEPARATOR_HEIGHT or (data.listing and ListingRowHeight(data.listing))
+        or LISTING_ROW_HEIGHT
 end
 
 -- A row of buttons that work as one switch: the chosen one stays lit. choices: { text, value };
@@ -8233,13 +8235,20 @@ function UI:ShowZone(form)
     if currentPage == "zone" and panels.zone then panels.zone:ShowForm(form) end
 end
 
+-- The window open but under the world map (opened before the map, not raised over it): not
+-- seen, so the map's button and the key bring it up instead of closing it.
+function UI:IsUnderMap()
+    return frame ~= nil and WorldMapFrame ~= nil and WorldMapFrame:IsShown() and not frame.normalStrata
+end
+
 -- The Zone tab's list is the page shown (the map button and the menus close it then).
 function UI:IsZoneListShown()
-    return frame ~= nil and frame:IsShown() and currentPage == "zone" and not self:IsZoneFormShown()
+    return frame ~= nil and frame:IsShown() and currentPage == "zone" and not self:IsUnderMap()
+        and not (ns.ZonePage and ns.ZonePage.FormShown())
 end
 
 function UI:IsZoneFormShown()
-    return ns.ZonePage and ns.ZonePage.FormShown() or false
+    return not self:IsUnderMap() and ns.ZonePage ~= nil and ns.ZonePage.FormShown() or false
 end
 
 function UI:ShowAutoInvite()
