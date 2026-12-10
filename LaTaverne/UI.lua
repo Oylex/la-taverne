@@ -7370,6 +7370,11 @@ local SECTIONS = {
     -- shouting (the map's call button too).
     { key = "zone", label = "Zone", icon = "Interface\\Icons\\Ability_Warrior_BattleShout",
       pages = { "zone" } },
+    -- Professions (ProfessionsPage.lua): who can make a recipe. An anvil, then a recipe book.
+    { key = "professions", label = "Professions",
+      icon = { "Interface\\Icons\\Trade_BlackSmithing", "Interface\\Icons\\INV_Misc_Book_11",
+          "Interface\\Icons\\INV_Hammer_20" },
+      pages = { "professions" } },
     { key = "network", label = "Alliance", icon = "Interface\\Icons\\INV_Shirt_GuildTabard_01",
       pages = { "network" } },
     -- The guild relay (RelayPage.lua): a small tab beside Alliance's, in Advanced mode (Options).
@@ -7378,11 +7383,6 @@ local SECTIONS = {
       icon = { "Interface\\Icons\\Spell_Fire_Flare", "Interface\\Icons\\Spell_Holy_MindVision",
           "Interface\\Icons\\INV_Torch_Lit" },
       pages = { "relay" } },
-    -- Professions (ProfessionsPage.lua): who can make a recipe. An anvil, then a recipe book.
-    { key = "professions", label = "Professions",
-      icon = { "Interface\\Icons\\Trade_BlackSmithing", "Interface\\Icons\\INV_Misc_Book_11",
-          "Interface\\Icons\\INV_Hammer_20" },
-      pages = { "professions" } },
     -- Recruiting (RecruitPage.lua): moving between the guilds of the alliance. A letter (an
     -- application), then a guild charter.
     { key = "recruiting", label = "Recruiting",
