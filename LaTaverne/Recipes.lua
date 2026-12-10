@@ -243,6 +243,8 @@ function Recipes:ProfessionName(prof) return profNames[prof] end
 local CLIENT_FRENCH = GetLocale() == "frFR"
 local OTHER_LOCALE, OTHER_KEY = CLIENT_FRENCH and "enUS" or "frFR", CLIENT_FRENCH and "en" or "fr"
 local otherFold = {} -- [recipe ID] = its other name, folded (once)
+-- (this client's own language: the game gives those names, not kept twice in memory)
+if ns.RecipeNames then ns.RecipeNames[GetLocale()] = nil end
 function Recipes:OtherName(id)
     if not (ns.db and ns.db.dungeonLanguages and ns.db.dungeonLanguages[OTHER_KEY]) then return nil end
     local list = ns.RecipeNames and ns.RecipeNames[OTHER_LOCALE]
