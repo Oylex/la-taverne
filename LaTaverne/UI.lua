@@ -3519,7 +3519,7 @@ local function BuildCreateForm(parent)
     near:SetScript("OnEnter", function(self)
         if not dropdown.nearCount then return end
         ShowTooltip(self, { format(L["Online at levels %d to %d: %d"], dropdown.nearLo, dropdown.nearHi, dropdown.nearCount),
-            L["Your guild and the allied players seen online, 5 levels around the dungeon's. Few: look elsewhere too; many: a better chance someone joins."] })
+            L["The dungeon's levels, 5 levels either side. Counts your guild online and the allied players seen online with La Taverne."] })
     end)
     near:SetScript("OnLeave", function() GameTooltip:Hide() end)
     -- Beside it: the available players who'd fit (a missing role, a dungeon they want or at
