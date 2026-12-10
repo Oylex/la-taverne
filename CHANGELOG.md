@@ -1,53 +1,51 @@
-# La Taverne 1.7.0
+# La Taverne 1.8.0
 
-*2026-12-09*
+*2026-12-10*
 
 ## English
 
 ### New
-- **Planned groups:** plan a group for later. In the create form, choose **Later**, then **Once** or **Every week** (the days you tick), a day and a time, and **Plan group**. Players sign up with their roles; you accept them, decline them or put them in **Backup**, and can name a **Co-leader**. Changing the time or the dungeon asks the players again: they answer **I'm coming** or **Withdraw**. Players can say **I'll be late** or **I can't come**, and on a weekly group **Not this week**.
-- **Reminders and start:** everyone signed up gets a chat line 10 minutes before and at the start. **Start now** (from 6 h before) lists the group and invites the accepted players. If the leader doesn't start it, an accepted player can **Take the lead**.
-- Times show in your own game clock (realm or local time, 12 h or 24 h, as the game's clock is set), with the day and month.
-- **Raids:** a new kind of group: Barrow Deeps (10), Hyjal Summit (20) and Onyxia's Lair (40), level 60. Post or plan them like a dungeon; Browse has a **Raids** filter.
-- **Battlegrounds:** Warsong Gulch, Arathi Basin, Darkspear Islands and Alterac Valley, in groups of up to 5, from their first level. In the create form, Browse's filters and availability.
-- **Available for more:** **I'm available** now covers dungeons, raids, battlegrounds and activities, each with **None**, **Any** (at your level) or a list, mixed as you like. Activities can name up to 5 zones. The form starts on **None** for every kind after a login, and a `/reload` keeps your availability. Players on 1.6.1 see raids or battlegrounds alone as Other (battlegrounds: PvP), not as any dungeon.
-- **What's new:** after an update with big new features, a small window gives the headlines once. **What's new** in Options shows it again (also `/taverne whatsnew`); turn it off with **Show what's new after an update**, in Options or in the window.
-- **Map:** zoomed out to Azeroth, the dots of both continents show together, each on its own continent. With MapWise, zooming out from a zone shows the dots of the whole continent and of the other one at once. Thanks to Flisher.
+- **Zone tab:** zone calls now have a tab of their own, not just the map button. It lists who from your guild and the allied guilds is in your zone, their calls first, with **Whisper** on each, and your own call marked **Your call**. Make a call in a click with the quick calls, add a short note, choose how long it lasts, or **Cancel my call**. The map's round button, the minimap button's menu and the key binding open it.
+- **Professions:** pick a profession to browse its recipes (with a filter), or search every recipe as before. **Who has it?** at the top of each profession asks your guild and the allied guilds who has it, with their skill. A recipe picked shows the item it makes, its reagents with how many you have (your bank's count too, once you've opened it), then **Search**.
+- **Recipe names in English and French:** with the Options setting for names in the other language, recipes show both names and can be searched by either. On a French client, the English names are on by default.
+- **Answers kept:** the last answers for each recipe and profession stay for a week, dimmed, until you search again. Answers to other players' searches are kept too. A guildmate back online can be whispered from them.
+- In the answers: a green flag for players **Available to help**, an icon when only another of their characters knows the recipe (its tooltip names them), and a check in the list on recipes you or your alts know.
+- **First-time tutorial:** a few short steps the first time the window opens: creating a group, being available, zone calls, professions. Clicking elsewhere pauses it until the window opens again. **Reset the tutorial** in Options shows it again.
+- **Potential candidates:** the create form shows how many players online are near the dungeon's levels (5 either side; raids: level 60; battlegrounds: their own levels; activities: players in that zone at its levels).
 
 ### Changes
-- The available player's tooltip gives their level and their wishes by kind (dungeons, raids, battlegrounds, activities with their zones).
-- Browse: **Your group** on your own group's row is a green button that opens **My group**.
-- Dungeon lists open on the chosen dungeon, or the first one for your level.
-- The create form's activity type starts empty, like the dungeon.
-- The window is a bit taller.
-- Minimap button: the guild relay lines in its tooltip only in **Advanced mode**; the map's dots switches leave its right-click menu (they're in Options and on the map).
+- Group list: a planned group's time and a group's note each have their own line. Planned groups show their role mix, their backups and a red **?** with the players still waiting for an answer (the 2/40 count is gone).
+- Side tabs: **Recruiting**, **Alliance**, **Setup** and **Options** are at the bottom; **Professions** is under **Zone**.
+- The **Auto-invite** tab is hidden unless you tick **Show the Auto-invite tab** in Options. It still shows while auto-invite runs, and its **[View]** link in chat still opens it.
+- **Search** greyed out says why in its tooltip (one search every 5 seconds).
 
 ### Fixes
-- The folding headers (Groups, Availability, Alliance) sometimes missed a click.
-- La Taverne's window opened for the first time from a link or a window (not the minimap button or the key) was empty.
+- A crafted, epic or mount link in allied guild chat showed as codes instead of a link.
+- Shift-clicking a rare or epic item into the Professions search left a code in the box and found nothing.
+- Right after a login, clicking a profession sometimes did nothing.
+- The map's call button closed La Taverne when it was open behind the map.
 - Updated developer tools.
 
 ## Français
 
 ### Nouveautés
-- **Groupes planifiés :** planifiez un groupe pour plus tard. Dans le formulaire de création, choisissez **Plus tard**, puis **Une fois** ou **Chaque semaine** (les jours cochés), un jour et une heure, et **Planifier le groupe**. Les joueurs s'inscrivent avec leurs rôles ; vous les acceptez, les refusez ou les mettez en **Réserve**, et pouvez nommer un **Co-chef**. Changer l'heure ou le donjon redemande aux joueurs : ils répondent **Je viens** ou **Se retirer**. Les joueurs peuvent dire **Je serai en retard** ou **Je ne peux pas venir**, et sur un groupe hebdomadaire **Pas cette fois**.
-- **Rappels et lancement :** chaque inscrit reçoit une ligne dans le chat 10 minutes avant et au début. **Lancer maintenant** (à partir de 6 h avant) affiche le groupe et invite les joueurs acceptés. Si le chef ne le lance pas, un joueur accepté peut **Prendre la tête**.
-- Les heures s'affichent selon votre horloge du jeu (heure du royaume ou locale, 12 h ou 24 h, comme l'horloge du jeu est réglée), avec le jour et le mois.
-- **Raids :** un nouveau type de groupe : les profondeurs des Saisons (10), le Sommet d’Hyjal (20) et le repaire d’Onyxia (40), niveau 60. Affichez-les ou planifiez-les comme un donjon ; la liste a un filtre **Raids**.
-- **Champs de bataille :** Goulet des Chanteguerres, Bassin Arathi, Îles des Sombrelances et Vallée d’Alterac, en groupes de 5 au plus, dès leur premier niveau. Dans le formulaire de création, les filtres de la liste et la disponibilité.
-- **Disponible pour plus :** **Je suis disponible** couvre maintenant les donjons, les raids, les champs de bataille et les activités, chacun avec **Aucun**, **N'importe lequel** (à votre niveau) ou une liste, à mélanger comme vous voulez. Les activités peuvent nommer jusqu'à 5 zones. Le formulaire commence sur **Aucun** pour chaque type après une connexion, et un `/reload` garde votre disponibilité. Les joueurs en 1.6.1 voient des raids ou des champs de bataille seuls comme Autre (champs de bataille : JcJ), pas comme n'importe quel donjon.
-- **Quoi de neuf :** après une mise à jour avec de grandes nouveautés, une petite fenêtre en donne les grandes lignes une fois. **Quoi de neuf** dans les Options la remontre (aussi `/taverne whatsnew`) ; désactivez-la avec **Afficher les nouveautés après une mise à jour**, dans les Options ou dans la fenêtre.
-- **Carte :** en vue d'Azeroth, les points des deux continents s'affichent ensemble, chacun sur son continent. Avec MapWise, dézoomer depuis une zone affiche tout de suite les points de tout le continent et de l'autre. Merci à Flisher.
+- **Onglet Zone :** les appels de zone ont maintenant leur propre onglet, pas seulement le bouton de la carte. Il liste qui de votre guilde et des guildes alliées est dans votre zone, leurs appels d'abord, avec **Chuchoter** sur chacun, et votre propre appel marqué **Votre appel**. Faites un appel en un clic avec les appels rapides, ajoutez une courte note, choisissez sa durée, ou **Annuler mon appel**. Le bouton rond de la carte, le menu du bouton de la minicarte et le raccourci clavier l'ouvrent.
+- **Métiers :** choisissez un métier pour parcourir ses recettes (avec un filtre), ou cherchez dans toutes les recettes comme avant. **Qui a ce métier ?** en haut de chaque métier demande à votre guilde et aux guildes alliées qui l'a, avec son niveau. Une recette choisie montre l'objet qu'elle fabrique, ses composants avec combien vous en avez (votre banque aussi, une fois ouverte), puis **Rechercher**.
+- **Noms des recettes en anglais et en français :** avec l'option des noms dans l'autre langue, les recettes montrent les deux noms et se cherchent par l'un ou l'autre. Sur un client français, les noms anglais sont activés d'office.
+- **Réponses gardées :** les dernières réponses de chaque recette et métier restent une semaine, en grisé, jusqu'à votre prochaine recherche. Les réponses aux recherches des autres joueurs sont gardées aussi. Un membre de la guilde de retour en ligne peut être chuchoté depuis celles-ci.
+- Dans les réponses : un drapeau vert pour les joueurs **Disponible pour aider**, une icône quand seul un autre de leurs personnages connaît la recette (son infobulle les nomme), et une coche dans la liste sur les recettes que vous ou vos alts connaissez.
+- **Tutoriel de départ :** quelques courtes étapes à la première ouverture de la fenêtre : créer un groupe, être disponible, les appels de zone, les métiers. Cliquer ailleurs le met en pause jusqu'à la prochaine ouverture. **Réinitialiser le tutoriel** dans les Options le remontre.
+- **Candidats potentiels :** le formulaire de création indique combien de joueurs en ligne sont près des niveaux du donjon (5 de chaque côté ; raids : niveau 60 ; champs de bataille : leurs propres niveaux ; activités : les joueurs dans cette zone à ses niveaux).
 
 ### Changements
-- L'infobulle d'un joueur disponible donne son niveau et ses souhaits par type (donjons, raids, champs de bataille, activités avec leurs zones).
-- Liste des groupes : **Votre groupe** sur la ligne de votre groupe est un bouton vert qui ouvre **Mon groupe**.
-- Les listes de donjons s'ouvrent sur le donjon choisi, ou le premier de votre niveau.
-- Le type d'activité du formulaire de création commence vide, comme le donjon.
-- La fenêtre est un peu plus haute.
-- Bouton de la minicarte : les lignes du relais de guilde dans son infobulle seulement en **Mode avancé** ; les options des points de la carte quittent son menu du clic droit (elles sont dans les Options et sur la carte).
+- Liste des groupes : l'heure d'un groupe planifié et la note d'un groupe ont chacune leur ligne. Les groupes planifiés montrent leurs rôles, leurs réserves et un **?** rouge avec les joueurs qui attendent encore une réponse (le compte 2/40 disparaît).
+- Onglets sur le côté : **Recrutement**, **Alliance**, **Configuration** et **Options** sont en bas ; **Métiers** est sous **Zone**.
+- L'onglet **Invitation automatique** est caché tant que vous ne cochez pas **Afficher l'onglet Invitation automatique** dans les Options. Il s'affiche quand même pendant l'invitation automatique, et son lien **[Voir]** dans le chat l'ouvre toujours.
+- **Rechercher** grisé dit pourquoi dans son infobulle (une recherche toutes les 5 secondes).
 
 ### Corrections
-- Les en-têtes repliables (Groupes, Disponibilité, Alliance) rataient parfois un clic.
-- La fenêtre de La Taverne ouverte pour la première fois depuis un lien ou une fenêtre (pas le bouton de la minicarte ni le raccourci) était vide.
+- Un lien d'objet fabriqué, épique ou de monture dans le chat des guildes alliées s'affichait en codes au lieu d'un lien.
+- Un Maj-clic sur un objet rare ou épique dans la recherche des Métiers laissait un code dans la case et ne trouvait rien.
+- Juste après une connexion, cliquer sur un métier ne faisait parfois rien.
+- Le bouton d'appel de la carte fermait La Taverne quand elle était ouverte derrière la carte.
 - Mise à jour des outils de développement.
