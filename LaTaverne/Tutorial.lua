@@ -37,12 +37,18 @@ local STEPS = {
           -- (in a group of the finder: My group is shown, no Create button)
           return UI:SideTab("groups"), "left"
       end },
-    -- The one that matters most: barely used, and powerful. Next opens its page.
-    { id = "available", icon = "Interface\\Icons\\INV_Misc_PocketWatch_01",
+    -- The one that matters most: barely used, and powerful. On its page, at its button.
+    { id = "available", section = "availability", icon = "Interface\\Icons\\INV_Misc_PocketWatch_01",
       title = L["Available for several things"],
       text = L["Dungeons, raids, battlegrounds and activities at once: leaders find you and invite you."],
-      target = function(UI) return UI:SideTab("availability"), "left" end,
-      onNext = function(UI) UI:ShowSection("availability") end },
+      target = function(UI)
+          local view = UI:Panel("players") and UI:Panel("players").view
+          -- (I'm available..., or My availability while available)
+          for _, button in ipairs(view and { view.avail, view.change } or {}) do
+              if button:IsVisible() then return button, "below" end
+          end
+          return UI:SideTab("availability"), "left"
+      end },
     { id = "zonecall", title = L["Zone call"],
       text = L["Right-click: ask for help where you are."],
       alt = L["In the lynx tab of the world map: ask for help where you are."],
@@ -204,8 +210,6 @@ end
 
 function Tutorial:Next()
     if not run then return end
-    local step = run.list[run.at]
-    if step.onNext then step.onNext(ns.UI) end
     if run.at >= #run.list then
         popup:Hide()
         return
