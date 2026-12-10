@@ -697,8 +697,17 @@ FillLive = function()
     if entry then
         p.chosenIcon:SetTexture(RecipeIcon(entry.id))
         p.chosenName:SetText(entry.name)
+        -- Under it: its name in the other language (Options), else nothing (the profession is
+        -- known from the left: the one open, or the recipe's own line).
         local other = R:OtherName(entry.id)
-        p.chosenProf:SetText((R:ProfessionName(entry.prof) or "") .. (other and ("  |cff808080" .. other .. "|r") or ""))
+        p.chosenProf:SetText(other and ("|cff808080" .. other .. "|r") or "")
+        p.chosenName:ClearAllPoints()
+        if other then
+            p.chosenName:SetPoint("TOPLEFT", p.chosenIcon, "TOPRIGHT", 8, -1)
+        else
+            p.chosenName:SetPoint("LEFT", p.chosenIcon, "RIGHT", 8, 0)
+        end
+        p.chosenName:SetPoint("RIGHT", -2, 0)
     end
     if p.reagents.shownFor ~= selected then ShowReagents() end
 
@@ -755,11 +764,27 @@ function ns.BuildProfessionsPanel()
     p.search:SetPoint("TOPLEFT", 14, -70)
     p.placeholder = K.SetPlaceholder(p.search, L["Search every recipe, or shift-click an item"])
     -- Escape: the text first; then, in a profession, back to the list; then the box lets go.
+    local function ClearSearch()
+        p.search:SetText("")
+        p.linked = nil
+        Fill()
+    end
+    -- An x in the box, while it holds text: clears it (as Escape).
+    p.clear = CreateFrame("Button", nil, p.search)
+    p.clear:SetSize(14, 14)
+    p.clear:SetPoint("RIGHT", -4, 0)
+    p.clear.icon = p.clear:CreateTexture(nil, "ARTWORK")
+    p.clear.icon:SetAllPoints()
+    p.clear.icon:SetTexture("Interface\\FriendsFrame\\ClearBroadcastIcon")
+    p.clear.icon:SetAlpha(0.6)
+    p.clear:SetScript("OnEnter", function(self) self.icon:SetAlpha(1) end)
+    p.clear:SetScript("OnLeave", function(self) self.icon:SetAlpha(0.6) end)
+    p.clear:SetScript("OnClick", ClearSearch)
+    p.clear:Hide()
+    p.search:SetTextInsets(0, 18, 0, 0)
     p.search:SetScript("OnEscapePressed", function(self)
         if (self:GetText() or "") ~= "" then
-            self:SetText("")
-            p.linked = nil
-            Fill()
+            ClearSearch()
         elseif browse then
             p:OpenProfession(nil)
         else
@@ -780,6 +805,7 @@ function ns.BuildProfessionsPanel()
         -- A link the game put in the box itself: kept as its plain name (a link can't be edited
         -- letter by letter).
         local text = self:GetText() or ""
+        p.clear:SetShown(text ~= "")
         if text:find("|H", 1, true) then
             local plain = text:gsub("|H.-|h(.-)|h", "%1"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
             self:SetText(plain)
