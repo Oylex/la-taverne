@@ -587,10 +587,24 @@ local function CacheScope()
     return (ns.Guild:IsSandbox() and "test:" or "") .. (ns.Guild:GetName() or "")
 end
 
+-- Too many recipes and professions kept: the one searched longest ago goes.
+local function CacheTrim()
+    local n, oldest, oldKind, oldKey = 0, nil, nil, nil
+    for _, k in ipairs({ "r", "p" }) do
+        for key, e in pairs(Cache()[k]) do
+            n = n + 1
+            local t = type(e) == "table" and tonumber(e.t) or 0
+            if not oldest or t < oldest then oldest, oldKind, oldKey = t, k, key end
+        end
+    end
+    if n > CACHE_MAX and oldKind then Cache()[oldKind][oldKey] = nil end
+end
+
 -- A new search of kind ("r": a recipe, "p": a profession) and key: its entry started over.
 local function CacheStart(kind, key)
     local c = Cache()[kind]
     local old = c[key]
+    local new = old == nil
     local scope = CacheScope()
     local entry = { t = Now(), list = {} }
     for _, a in ipairs(type(old) == "table" and type(old.list) == "table" and old.list or {}) do
@@ -600,6 +614,7 @@ local function CacheStart(kind, key)
         end
     end
     c[key] = entry
+    if new then CacheTrim() end
 end
 
 -- An answer heard: kept (in place of an older one from the same player). No cooldowns: they're
@@ -614,16 +629,7 @@ local function CacheAnswer(kind, key, answer)
     if type(entry) ~= "table" or type(entry.list) ~= "table" then
         entry = { t = Now(), list = {} }
         c[key] = entry
-        -- (too many: the one searched longest ago goes)
-        local n, oldest, oldKind, oldKey = 0, nil, nil, nil
-        for _, k in ipairs({ "r", "p" }) do
-            for key2, e in pairs(Cache()[k]) do
-                n = n + 1
-                local t = type(e) == "table" and tonumber(e.t) or 0
-                if not oldest or t < oldest then oldest, oldKind, oldKey = t, k, key2 end
-            end
-        end
-        if n > CACHE_MAX and oldKind then Cache()[oldKind][oldKey] = nil end
+        CacheTrim()
     end
     entry.t = math.max(tonumber(entry.t) or 0, Now())
     local chars = {}

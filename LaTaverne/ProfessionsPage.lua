@@ -119,7 +119,7 @@ end
 local function RecipeTooltip(owner, entry, spellFirst)
     HookTooltip()
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
-    local t = { owner = owner, entry = entry }
+    local t = { owner = owner, entry = entry, spellFirst = spellFirst }
     tipFor = t
     local shown = spellFirst and pcall(GameTooltip.SetSpellByID, GameTooltip, entry.id)
     if not shown then
@@ -362,6 +362,11 @@ local function KnowsLine(answer)
     return L["On another character"]
 end
 
+-- The right side shows who has a profession (no recipe picked), not who can make a recipe.
+local function ProfView()
+    return browse ~= nil and not (selected and ns.Recipes:Get(selected))
+end
+
 -- Where the one who answered is: the zone they share on the map (AllyMap.lua), else, for a
 -- guildmate, the one the guild roster shows. Nil when neither says.
 local function ZoneOf(name)
@@ -465,8 +470,10 @@ local function InitAnswer(row, answer)
     -- A past answer (the last search's, kept): dimmed, when it came instead of where they are,
     -- Whisper grayed out (search again first: they may be offline, or no longer know it).
     local cached = answer.cached
+    -- (a past answer isn't marked: it's the saved one, the profession's when one is shown)
+    local isProf = answer.isProf or (cached and ProfView()) or false
     local zone = not answer.mine and not cached and ZoneOf(answer.from)
-    local otherOnly = not answer.isProf and KnowsLine(answer) ~= nil
+    local otherOnly = not isProf and KnowsLine(answer) ~= nil
     row.name:SetText((answer.mine and ("|cff808080" .. L["You"] .. ":|r ") or "")
         .. (cached and "|cff9a8a50" or "|cffffd100") .. answer.from .. "|r")
     row.info:SetAlpha(cached and 0.6 or 1)
@@ -488,7 +495,7 @@ local function InitAnswer(row, answer)
     if cached and tonumber(answer.t) then
         bits[1] = "|cff808080" .. format(L["answered %s ago"], Ago(GetServerTime() - answer.t)) .. "|r"
     end
-    if answer.isProf then bits[#bits + 1] = HasLine(answer) end
+    if isProf then bits[#bits + 1] = HasLine(answer) end
     for _, c in ipairs(answer.chars) do
         local left = c.readyAt and c.readyAt - GetTime()
         if left and left > 0 then
@@ -505,16 +512,14 @@ end
 -- The answers shown: the live ones, then the past ones not among them (the last search's: all
 -- of them when there's no search now). Set again only when they changed, else redrawn in
 -- place: set every second, a Whisper click falling between press and release was lost.
-local function WithPast(live, kind, key, isProf)
+-- (the past answers are the saved tables: nothing is added to them here)
+local function WithPast(live, kind, key)
     local entry = ns.Recipes:Cached(kind, key)
     if not entry then return live, nil end
     local heard = {}
     for _, a in ipairs(live) do heard[ns.NameKey(a.from)] = true end
     for _, a in ipairs(entry.list) do
-        if not heard[ns.NameKey(a.from)] then
-            a.isProf = isProf or nil
-            live[#live + 1] = a
-        end
+        if not heard[ns.NameKey(a.from)] then live[#live + 1] = a end
     end
     return live, entry
 end
@@ -808,7 +813,7 @@ FillLive = function()
             end
         end
         local past
-        answers, past = WithPast(answers, "p", browse, true)
+        answers, past = WithPast(answers, "p", browse)
         SetAnswers(answers)
         -- (the past answers left out: "nobody" when this search found nobody)
         local others, heardNow = 0, 0
@@ -1134,7 +1139,7 @@ function ns.BuildProfessionsPanel()
             waitingItems[itemID] = nil
             ShowReagents()
             local t = tipFor
-            if t and GameTooltip:IsShown() and GameTooltip:GetOwner() == t.owner then RecipeTooltip(t.owner, t.entry) end
+            if t and GameTooltip:IsShown() and GameTooltip:GetOwner() == t.owner then RecipeTooltip(t.owner, t.entry, t.spellFirst) end
         elseif not bagsPending then
             bagsPending = true
             C_Timer.After(0.2, function()

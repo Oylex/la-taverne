@@ -59,7 +59,8 @@ Calls.NOTE_LETTERS = NOTE_LETTERS
 -- empty, not text or too long (more bytes than NOTE_LETTERS letters can take).
 local function CleanNote(note)
     if type(note) ~= "string" or #note > NOTE_LETTERS * 4 then return nil end
-    note = strtrim((note:gsub("%c", " ")))
+    -- (a "|" typed in the form's box comes as "||": one, not escaped twice)
+    note = strtrim((note:gsub("||", "|"):gsub("%c", " ")))
     if note == "" then return nil end
     return (note:gsub("|", "||"))
 end
