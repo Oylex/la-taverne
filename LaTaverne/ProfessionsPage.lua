@@ -340,17 +340,20 @@ local function InitSuggestion(row, entry)
     row.glow:SetShown(entry.id == selected)
 end
 
--- Who knows it, in one line: "knows it · Kaz (alt)". The one who answered is the character to
--- whisper; an alt of theirs that knows it is named.
+-- Who knows a recipe, under the one who answered (the character to whisper). Nothing when the one who answered knows it: their name says it all. Else the other characters
+-- of theirs that do ("alt" is vague: the one answering may be the alt, the recipe on the main).
+local function OtherChars(names)
+    if #names == 0 then return nil end
+    return format(#names == 1 and L["On another character: %s"] or L["On other characters: %s"],
+        table.concat(names, ", "))
+end
 local function KnowsLine(answer)
-    local parts = {}
+    local others = {}
     for _, c in ipairs(answer.chars) do
-        if not c.alt then table.insert(parts, 1, L["knows it"]) end
+        if not c.alt then return nil end
+        others[#others + 1] = c.name
     end
-    for _, c in ipairs(answer.chars) do
-        if c.alt then parts[#parts + 1] = format(L["%s (alt)"], c.name) end
-    end
-    return table.concat(parts, "  ·  ")
+    return OtherChars(others)
 end
 
 -- Where the one who answered is: the zone they share on the map (AllyMap.lua), else, for a
@@ -363,25 +366,22 @@ local function ZoneOf(name)
 end
 
 -- A profession's answer, in one line, each character named with its skill: "Alys 225/300 ·
--- Kaz (alt) 150/300". The skill only when known.
+-- On another character: Kaz 150/300". The skill only when known.
 local function SkillText(c)
     return c.rank and (c.max and c.max > 0 and (c.rank .. "/" .. c.max) or tostring(c.rank)) or nil
 end
 local function HasLine(answer)
-    local own, alts = nil, {}
+    local own, others = nil, {}
     for _, c in ipairs(answer.chars) do
+        local skill = SkillText(c)
         if c.alt then
-            local skill = SkillText(c)
-            alts[#alts + 1] = format(L["%s (alt)"], c.name) .. (skill and ("  |cffffffff" .. skill .. "|r") or "")
+            others[#others + 1] = c.name .. (skill and ("  |cffffffff" .. skill .. "|r") or "")
         else
-            local skill = SkillText(c)
             own = c.name .. "  " .. (skill and ("|cffffffff" .. skill .. "|r") or L["has it"])
         end
     end
-    local parts = {}
-    if own then parts[#parts + 1] = own end
-    for _, alt in ipairs(alts) do parts[#parts + 1] = alt end
-    return table.concat(parts, "  ·  ")
+    local parts = { own, OtherChars(others) }
+    return #parts > 0 and table.concat(parts, "  ·  ") or nil
 end
 
 local function InitAnswer(row, answer)
@@ -443,7 +443,10 @@ local function InitAnswer(row, answer)
         row.name:SetWidth(room)
         row.name:SetWordWrap(false)
     end
-    local bits = { answer.isProf and HasLine(answer) or KnowsLine(answer) }
+    local bits = {}
+    local line
+    if answer.isProf then line = HasLine(answer) else line = KnowsLine(answer) end
+    if line then bits[1] = line end
     for _, c in ipairs(answer.chars) do
         local left = c.readyAt and c.readyAt - GetTime()
         if left and left > 0 then
