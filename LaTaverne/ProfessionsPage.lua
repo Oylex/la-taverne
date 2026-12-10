@@ -347,13 +347,12 @@ local function OtherChars(names)
     return format(#names == 1 and L["On another character: %s"] or L["On other characters: %s"],
         table.concat(names, ", "))
 end
+-- (not named: what matters is that they'd have to log on another one)
 local function KnowsLine(answer)
-    local others = {}
     for _, c in ipairs(answer.chars) do
         if not c.alt then return nil end
-        others[#others + 1] = c.name
     end
-    return OtherChars(others)
+    return L["On another character"]
 end
 
 -- Where the one who answered is: the zone they share on the map (AllyMap.lua), else, for a

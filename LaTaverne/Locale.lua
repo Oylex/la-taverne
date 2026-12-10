@@ -1567,6 +1567,7 @@ if GetLocale() == "frFR" then
     L["Makes:"] = "Fabrique :"
     L["This player ticked \"Available to help\": ask away."] = "Ce joueur a coché « Disponible pour aider » : n'hésitez pas à demander."
     L["has it"] = "l'a"
+    L["On another character"] = "Sur un autre personnage"
     L["On another character: %s"] = "Sur un autre personnage : %s"
     L["On other characters: %s"] = "Sur d'autres personnages : %s"
     L["Who has it in your guild and the allied guilds, and their skill"] = "Qui l'a dans votre guilde et les guildes alliées, et son niveau"
