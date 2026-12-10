@@ -1060,11 +1060,24 @@ function ns.BuildProfessionsPanel()
 
     p.ask = K.NewButton(right, L["Search"], 140, 24)
     -- (a profession picked and no recipe: who has the profession)
+    -- Grayed out: why (the 5 s between two searches, or the recipe list still being built).
+    p.ask:SetMotionScriptsWhileDisabled(true)
     p.ask:SetScript("OnEnter", function(self)
-        K.ShowTooltip(self, { L["Search"], (browse and not selected)
+        local R = ns.Recipes
+        local prof = browse and not selected
+        local lines = { L["Search"], prof
             and L["Searches your guild and the allied guilds in the background: nothing is written in chat. Those who have the profession answer within a few seconds, with their skill."]
             or L["Searches your guild and the allied guilds in the background: nothing is written in chat. Those whose characters know the recipe answer within a few seconds."],
-            L["One search every 5 seconds."] })
+            L["One search every 5 seconds."] }
+        if not self:IsEnabled() then
+            local wait = prof and R:ProfAskWait() or R:AskWait()
+            if not R:IsReady() then
+                lines[#lines + 1] = "|cffff6060" .. L["The recipe list is being built: a few seconds after login."] .. "|r"
+            elseif wait > 0 then
+                lines[#lines + 1] = "|cffff6060" .. format(L["You just searched: again in %d s."], math.ceil(wait)) .. "|r"
+            end
+        end
+        K.ShowTooltip(self, lines)
     end)
     p.ask:SetScript("OnLeave", function() GameTooltip:Hide() end)
     p.ask:SetScript("OnClick", function()

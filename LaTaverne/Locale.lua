@@ -1565,6 +1565,7 @@ if GetLocale() == "frFR" then
     L["Filter %s"] = "Filtrer %s"
     L["Who has it?"] = "Qui a ce métier ?"
     L["Makes:"] = "Fabrique :"
+    L["You just searched: again in %d s."] = "Vous venez de chercher : de nouveau dans %d s."
     L["This player ticked \"Available to help\": ask away."] = "Ce joueur a coché « Disponible pour aider » : n'hésitez pas à demander."
     L["has it"] = "l'a"
     L["On another character"] = "Sur un autre personnage"

@@ -7658,7 +7658,10 @@ local function PageAllowed(page)
     if not ns.Guild:InGuild() and not GUILDLESS_PAGES[page] then return false end
     if page == "officers" then return ns.Guild:IsOfficer() and true or false end
     if page == "debug" then return ns.Guild:ShowsSandbox() and true or false end
-    if page == "autoinvite" or page == "autoinviteSettings" then return ns.Invites:IsShown() end
+    -- (its tab hidden in Options: still opened from its chat link, until another page is shown)
+    if page == "autoinvite" or page == "autoinviteSettings" then
+        return (ns.Invites:IsShown() or (UI.autoInviteAsked and ns.Invites:IsAllowed())) and true or false
+    end
     -- Advanced mode with an alliance (the relay is for the allied guilds), or opened by
     -- /taverne relay (until another page is shown).
     if page == "relay" and ns.demo then return false end -- (a diagnostic page: not in demo mode)
@@ -8068,6 +8071,7 @@ function UI:ShowPage(page)
     end
     -- /taverne relay without Advanced mode: its page until another one is shown.
     if page ~= "relay" then self.relayAsked = nil end
+    if page ~= "autoinvite" and page ~= "autoinviteSettings" then self.autoInviteAsked = nil end
     if not PageAllowed(page) then page = Fallback(page) end
     if page ~= "browse" then self.focusGroup = nil end
     if page ~= "mygroup" then self.editPlanned = nil end
@@ -8254,6 +8258,7 @@ end
 function UI:ShowAutoInvite()
     if not frame then CreateMainFrame() end
     frame:Show()
+    self.autoInviteAsked = true -- (after Show: showing the window may show its last page first)
     self:ShowPage("autoinvite")
 end
 
