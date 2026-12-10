@@ -458,7 +458,7 @@ local function InitAnswer(row, answer)
     -- First line: the name (and the other-character icon); second: where they are, then their
     -- skills (a profession) or the recipe's cooldown.
     -- A past answer (the last search's, kept): dimmed, when it came instead of where they are,
-    -- no Whisper (search again first: they may be offline, or no longer know it).
+    -- Whisper grayed out (search again first: they may be offline, or no longer know it).
     local cached = answer.cached
     local zone = not answer.mine and not cached and ZoneOf(answer.from)
     local otherOnly = not answer.isProf and KnowsLine(answer) ~= nil
@@ -492,7 +492,9 @@ local function InitAnswer(row, answer)
         end
     end
     row.info:SetText(table.concat(bits, "  ·  "))
-    row.whisper:SetShown(not answer.mine and not cached)
+    -- (a past answer: there, but grayed out; search again to whisper)
+    row.whisper:SetShown(not answer.mine)
+    row.whisper:SetEnabled(not cached)
 end
 
 -- The answers shown: the live ones, then the past ones not among them (the last search's: all
