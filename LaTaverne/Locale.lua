@@ -255,6 +255,8 @@ if GetLocale() == "frFR" then
     L["Change my call"] = "Changer mon appel"
     L["Pick a call..."] = "Choisissez un appel..."
     L["Change"] = "Changer"
+    L["Quick call"] = "Appel rapide"
+    L["Starts it right away: %d min, no note."] = "Le lance tout de suite : %d min, sans note."
     L["Note (optional), e.g. the elite near the camp"] = "Note (facultative), ex. : l'élite près du camp"
     L["Pick a call first."] = "Choisissez d'abord un appel."
     L["That's your call already."] = "C'est déjà votre appel."

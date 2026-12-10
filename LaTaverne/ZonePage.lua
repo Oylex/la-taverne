@@ -249,10 +249,36 @@ local function BuildForm(parent)
     preview.text:SetWordWrap(false)
     f.preview = preview
 
+    -- Quick calls: one click starts the call at once, its own length, no note (like the small
+    -- window zone calls had before the tab).
+    local quickY = seeY - 64
+    K.NewLabel(f, L["Quick call"], "GameFontNormal"):SetPoint("TOPLEFT", 8, quickY)
+    f.quick = {}
+    for i, k in ipairs(C.KINDS) do
+        local b = K.NewButton(f, C.IconText(k) .. "  " .. k.text, 250, 26)
+        b:SetPoint("TOPLEFT", LEFT + ((i - 1) % 2) * 256, quickY + 4 - math.floor((i - 1) / 2) * 30)
+        b:SetMotionScriptsWhileDisabled(true)
+        b:SetScript("OnEnter", function(self)
+            local ok, why = C:CanCall()
+            K.ShowTooltip(self, { k.text, ok and format(L["Starts it right away: %d min, no note."], k.last / 60)
+                or ("|cffff4040" .. why .. "|r") })
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        b:SetScript("OnClick", function()
+            local ok, why = C:Start(k.key)
+            if ok then
+                parent:ShowForm(false)
+            elseif why then
+                f.message:SetText("|cffff4040" .. why .. "|r")
+            end
+        end)
+        f.quick[i] = b
+    end
+
     -- To reach everyone: an activity (it shows in every guild's group list).
     local hint = K.NewLabel(f, L["Only players in this zone get a chat line; your guild and the allied guilds see the call on their map. To reach everyone, post an activity: it shows in every guild's group list."],
         "GameFontDisableSmall")
-    hint:SetPoint("TOPLEFT", 8, seeY - 62)
+    hint:SetPoint("TOPLEFT", 8, quickY - 74)
     hint:SetPoint("RIGHT", f, "RIGHT", -8, 0)
     hint:SetJustifyH("LEFT")
     f.activity = K.NewButton(f, L["Post an activity"], 160, 22)
@@ -341,6 +367,7 @@ local function BuildForm(parent)
         self.confirm:SetEnabled(whyNot == nil)
         self.second:SetShown(c ~= nil)
         self.activity:SetEnabled(not ns.Groups:GetMine() and not ns.Groups:GetJoined())
+        for _, b in ipairs(self.quick) do b:SetEnabled(can and true or false) end
     end
     return f
 end
