@@ -3,7 +3,7 @@ local ADDON, ns = ...
 -- First-time tutorial: a few quick steps the first time the window opens, each a small popup
 -- pointing at one place. Only what players miss on their own (everyone already uses the group
 -- list and the shared chat): creating a group (now or planned), being available for several
--- things at once, zone calls. A title and one short line per step: players don't read much.
+-- things at once, finding who can make a recipe, zone calls. A title and one short line per step: players don't read much.
 --
 -- After What's new: while What's new is waiting to show or open, the tutorial waits too.
 -- Steps are remembered one by one (per account), so a later release that adds a step for a new
@@ -48,6 +48,13 @@ local STEPS = {
               if button:IsVisible() then return button, "below" end
           end
           return UI:SideTab("availability"), "left"
+      end },
+    { id = "professions", section = "professions", title = L["Professions"],
+      text = L["Search for a recipe to see if someone in the guild alliance can make it."],
+      target = function(UI)
+          local p = UI:Panel("professions")
+          if p and p.search and p.search:IsVisible() then return p.search, "below" end
+          return UI:SideTab("professions"), "left"
       end },
     { id = "zonecall", title = L["Zone call"],
       text = L["Right-click: ask for help where you are."],

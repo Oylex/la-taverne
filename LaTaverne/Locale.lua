@@ -224,6 +224,8 @@ if GetLocale() == "frFR" then
     L["Available for several things"] = "Disponible pour plusieurs choses"
     L["Dungeons, raids, battlegrounds and activities at once: leaders find you and invite you."] =
         "Donjons, raids, champs de bataille et activités en même temps : les chefs vous trouvent et vous invitent."
+    L["Search for a recipe to see if someone in the guild alliance can make it."] =
+        "Cherchez une recette pour voir si quelqu'un de l'alliance de guildes peut la fabriquer."
     L["Right-click: ask for help where you are."] = "Clic droit : demandez de l'aide là où vous êtes."
     L["In the lynx tab of the world map: ask for help where you are."] =
         "Dans l'onglet lynx de la carte du monde : demandez de l'aide là où vous êtes."
