@@ -157,8 +157,51 @@ end
 
 -- My call's form -------------------------------------------------------------------------------
 
--- Laid out like the availability and create forms: labels on the left, choices on the right,
--- what the others will see, the main action at the bottom right.
+-- Top to bottom: quick calls (one click sends), then a call of my own (call, length, note) with
+-- what the others will see; at the bottom, Make the call (the page's only red button) and a
+-- link to post an activity instead.
+
+-- A quick call's button: dark with the call's icon, not the red of the button that sends the form.
+local function NewQuickButton(f, k)
+    local K = Kit()
+    local b = CreateFrame("Button", nil, f, "BackdropTemplate")
+    b:SetSize(300, 30)
+    K.BoxBackdrop(b, { 0, 0, 0, 0.6 }, { 0.6, 0.5, 0.25, 1 })
+    b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetSize(20, 20)
+    b.icon:SetPoint("LEFT", 8, 0)
+    b.icon:SetTexture(k.icon)
+    b.label = K.NewLabel(b, k.text, "GameFontHighlight")
+    b.label:SetPoint("LEFT", b.icon, "RIGHT", 8, 0)
+    b.label:SetPoint("RIGHT", -8, 0)
+    b.label:SetJustifyH("LEFT")
+    b.label:SetWordWrap(false)
+    b:SetMotionScriptsWhileDisabled(true) -- (greyed: its tooltip says why)
+    function b:SetUsable(on)
+        self:SetEnabled(on and true or false)
+        self:SetAlpha(on and 1 or 0.5)
+    end
+    return b
+end
+
+-- A line of gold text that acts as a link (white under the mouse; grey when it can't be used).
+local function NewLink(f, text)
+    local b = CreateFrame("Button", nil, f)
+    b.text = Kit().NewLabel(b, text, "GameFontNormal")
+    b.text:SetPoint("LEFT")
+    b:SetSize(b.text:GetStringWidth() + 4, 20)
+    b:SetScript("OnEnter", function(self) if self:IsEnabled() then self.text:SetTextColor(1, 1, 1) end end)
+    b:SetScript("OnLeave", function(self) if self:IsEnabled() then self.text:SetTextColor(1, 0.82, 0) end end)
+    function b:SetUsable(on)
+        self:SetEnabled(on and true or false)
+        if on then self.text:SetTextColor(1, 0.82, 0) else self.text:SetTextColor(0.5, 0.5, 0.5) end
+    end
+    return b
+end
+
+local DEFAULT_DURATION = 600
+
 local function BuildForm(parent)
     local K = Kit()
     local C = ns.Calls
@@ -168,42 +211,84 @@ local function BuildForm(parent)
     local back = K.NewButton(f, L["Back"], 110)
     back:SetPoint("TOPRIGHT", -2, -4)
     back:SetScript("OnClick", function() parent:ShowForm(false) end)
+    -- Who sees a call: in the title's (i).
     K.NewPageTitle(f, L["Zone call"], { L["Zone call"],
-        L["Zone call: ask for help where you are. Players in this zone get a chat line, and your guild and the allied guilds see it on their map."] })
+        L["Ask for help where you are. A new call replaces yours."],
+        L["Players in this zone: a line in their chat."],
+        L["Your guild and the allied guilds: an icon on the map (click it to whisper)."] })
     -- Where I am and my call, under the title.
     f.status = K.NewLabel(f, "", "GameFontHighlight")
     f.status:SetPoint("TOPLEFT", 8, -38)
     f.status:SetPoint("RIGHT", f, "RIGHT", -8, 0)
     f.status:SetJustifyH("LEFT")
-    local TOP = -62  -- the form starts here
+    local TOP = -64
     local LEFT = 110 -- x of the input column
 
-    -- { kind (a KINDS key, nil: none picked yet), duration (seconds), picked (the duration was
-    -- chosen: picking another call keeps it) }
-    local draft = {}
+    -- { kind (a KINDS key, nil: none picked yet), duration (seconds), note }
+    local draft = { duration = DEFAULT_DURATION, note = "" }
+    local Send -- (below)
+
+    -- Quick calls: one click sends that call (its own length, no note), filled in the form too.
+    K.NewLabel(f, L["Quick call"], "GameFontNormal"):SetPoint("TOPLEFT", 8, TOP)
+    local sub = K.NewLabel(f, L["Sent at once"], "GameFontDisableSmall")
+    sub:SetPoint("TOPLEFT", 8, TOP - 16)
+    f.quick = {}
+    for i, k in ipairs(C.KINDS) do
+        local b = NewQuickButton(f, k)
+        b:SetPoint("TOPLEFT", LEFT + ((i - 1) % 2) * 306, TOP + 4 - math.floor((i - 1) / 2) * 34)
+        b:SetScript("OnEnter", function(self)
+            local ok, why = C:CanCall()
+            K.ShowTooltip(self, { k.text, ok and format(L["Sends: %s · %d min"], k.text, k.last / 60)
+                or ("|cffff4040" .. why .. "|r") })
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        b:SetScript("OnClick", function()
+            draft = { kind = k.key, duration = k.last, note = "" }
+            f.note:SetText("")
+            Send()
+        end)
+        f.quick[i] = b
+    end
+
+    -- Divider: "or a call of your own".
+    local dividerY = TOP - 82
+    local orText = K.NewLabel(f, L["or a call of your own"], "GameFontDisableSmall")
+    orText:SetPoint("TOP", f, "TOP", 0, dividerY)
+    for _, side in ipairs({ -1, 1 }) do
+        local line = f:CreateTexture(nil, "ARTWORK")
+        line:SetColorTexture(1, 1, 1, 0.15)
+        line:SetHeight(1)
+        if side < 0 then
+            line:SetPoint("LEFT", f, "LEFT", 8, 0)
+            line:SetPoint("RIGHT", orText, "LEFT", -10, 0)
+        else
+            line:SetPoint("LEFT", orText, "RIGHT", 10, 0)
+            line:SetPoint("RIGHT", f, "RIGHT", -8, 0)
+        end
+        line:SetPoint("TOP", orText, "CENTER", 0, 0)
+    end
 
     -- The call: a dropdown.
-    K.NewLabel(f, L["Call"]):SetPoint("TOPLEFT", 8, TOP - 18)
+    local F = dividerY - 24
+    K.NewLabel(f, L["Call"]):SetPoint("TOPLEFT", 8, F - 6)
     local choices = {}
     for _, k in ipairs(C.KINDS) do choices[#choices + 1] = { text = C.IconText(k) .. "  " .. k.text, value = k.key } end
     f.kind = K.NewChoice(f, 300, choices, function() return draft.kind end, function(key)
         draft.kind = key
-        -- (the call's own length, until one is chosen)
-        if not draft.picked then draft.duration = C.Kind(key).last end
         f:Refresh()
     end)
-    f.kind:SetPoint("TOPLEFT", LEFT, TOP - 12)
+    f.kind:SetPoint("TOPLEFT", LEFT, F)
     f.kind:SetDefaultText(L["Pick a call..."])
 
     -- Duration: one button per length, the chosen one lit (like the availability form's).
-    K.NewLabel(f, L["Duration"]):SetPoint("TOPLEFT", 8, TOP - 54)
+    K.NewLabel(f, L["Duration"]):SetPoint("TOPLEFT", 8, F - 40)
     f.durations = {}
     local previous
     for _, seconds in ipairs(C.DURATIONS) do
         local b = K.NewButton(f, format(L["%d min"], seconds / 60), 64, 22)
-        if previous then b:SetPoint("LEFT", previous, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", LEFT, TOP - 50) end
+        if previous then b:SetPoint("LEFT", previous, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", LEFT, F - 36) end
         b:SetScript("OnClick", function()
-            draft.duration, draft.picked = seconds, true
+            draft.duration = seconds
             f:Refresh()
         end)
         b.seconds = seconds
@@ -212,9 +297,9 @@ local function BuildForm(parent)
     end
 
     -- Note (optional): a few words more ("the elite near the camp").
-    K.NewLabel(f, L["Note"]):SetPoint("TOPLEFT", 8, TOP - 90)
+    K.NewLabel(f, L["Note"]):SetPoint("TOPLEFT", 8, F - 74)
     f.note = K.NewInput(f, 380, C.NOTE_LETTERS)
-    f.note:SetPoint("TOPLEFT", LEFT + 4, TOP - 84)
+    f.note:SetPoint("TOPLEFT", LEFT + 4, F - 68)
     K.SetPlaceholder(f.note, L["Note (optional), e.g. the elite near the camp"])
     f.note:HookScript("OnTextChanged", function(self, user)
         if user then
@@ -223,22 +308,10 @@ local function BuildForm(parent)
         end
     end)
 
-    -- Who sees it.
-    local whoY = TOP - 126
-    K.NewLabel(f, L["Who sees it"]):SetPoint("TOPLEFT", 8, whoY)
-    local who = K.NewLabel(f, L["Players in this zone: a line in their chat."] .. "\n"
-        .. L["Your guild and the allied guilds: an icon on your dot on their map, and a click on it whispers you."],
-        "GameFontHighlightSmall")
-    who:SetPoint("TOPLEFT", LEFT + 4, whoY)
-    who:SetPoint("RIGHT", f, "RIGHT", -8, 0)
-    who:SetJustifyH("LEFT")
-    who:SetSpacing(3)
-
-    -- What players in this zone will see: the chat line.
-    local seeY = whoY - 48
-    K.NewLabel(f, L["They will see:"], "GameFontNormal"):SetPoint("TOPLEFT", 8, seeY)
+    -- What players in this zone will see: the chat line ("—" until a call is picked).
+    K.NewLabel(f, L["They will see:"], "GameFontNormal"):SetPoint("TOPLEFT", 8, F - 108)
     local preview = CreateFrame("Frame", nil, f)
-    preview:SetPoint("TOPLEFT", 4, seeY - 18)
+    preview:SetPoint("TOPLEFT", 4, F - 126)
     preview:SetPoint("RIGHT", f, "RIGHT", -4, 0)
     preview:SetHeight(28)
     K.RowBackground(preview)
@@ -249,77 +322,52 @@ local function BuildForm(parent)
     preview.text:SetWordWrap(false)
     f.preview = preview
 
-    -- Quick calls: one click starts the call at once, its own length, no note (like the small
-    -- window zone calls had before the tab).
-    local quickY = seeY - 64
-    K.NewLabel(f, L["Quick call"], "GameFontNormal"):SetPoint("TOPLEFT", 8, quickY)
-    f.quick = {}
-    for i, k in ipairs(C.KINDS) do
-        local b = K.NewButton(f, C.IconText(k) .. "  " .. k.text, 250, 26)
-        b:SetPoint("TOPLEFT", LEFT + ((i - 1) % 2) * 256, quickY + 4 - math.floor((i - 1) / 2) * 30)
-        b:SetMotionScriptsWhileDisabled(true)
-        b:SetScript("OnEnter", function(self)
-            local ok, why = C:CanCall()
-            K.ShowTooltip(self, { k.text, ok and format(L["Starts it right away: %d min, no note."], k.last / 60)
-                or ("|cffff4040" .. why .. "|r") })
-        end)
-        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        b:SetScript("OnClick", function()
-            local ok, why = C:Start(k.key)
-            if ok then
-                parent:ShowForm(false)
-            elseif why then
-                f.message:SetText("|cffff4040" .. why .. "|r")
-            end
-        end)
-        f.quick[i] = b
-    end
-
-    -- To reach everyone: an activity (it shows in every guild's group list).
-    local hint = K.NewLabel(f, L["Only players in this zone get a chat line; your guild and the allied guilds see the call on their map. To reach everyone, post an activity: it shows in every guild's group list."],
-        "GameFontDisableSmall")
-    hint:SetPoint("TOPLEFT", 8, quickY - 74)
-    hint:SetPoint("RIGHT", f, "RIGHT", -8, 0)
-    hint:SetJustifyH("LEFT")
-    f.activity = K.NewButton(f, L["Post an activity"], 160, 22)
-    f.activity:SetPoint("TOPLEFT", hint, "BOTTOMLEFT", -2, -8)
+    -- Bottom: post an activity (a link) on the left; Make the call on the right, cancelling mine
+    -- left of it, and above it what a new call does to mine; errors over the link.
+    f.activity = NewLink(f, L["Need to reach everyone? Post an activity »"])
+    f.activity:SetPoint("BOTTOMLEFT", 6, 10)
     f.activity:SetScript("OnClick", function()
         ns.UI.presetDungeon = "QUEST"
         ns.UI:ShowPage("mygroup")
     end)
-
-    -- Bottom bar: the main action on the right, cancelling mine left of it, errors on the left.
-    f.confirm = K.NewButton(f, "", 180, 26)
+    f.confirm = K.NewButton(f, L["Make the call"], 180, 26)
     f.confirm:SetPoint("BOTTOMRIGHT", -2, 6)
     f.confirm:SetMotionScriptsWhileDisabled(true) -- (greyed out: why, in its tooltip)
     f.confirm:SetScript("OnEnter", function(self)
         if self.why then K.ShowTooltip(self, { self:GetText(), "|cffff4040" .. self.why .. "|r" }) end
     end)
     f.confirm:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    f.second = K.NewButton(f, L["Cancel my call"], 160, 26)
-    f.second:SetPoint("RIGHT", f.confirm, "LEFT", -8, 0)
+    f.cancel = NewLink(f, L["Cancel my call"])
+    f.cancel:SetPoint("RIGHT", f.confirm, "LEFT", -14, 0)
+    f.cancel:SetUsable(true)
+    f.replaces = K.NewLabel(f, "", "GameFontHighlightSmall")
+    f.replaces:SetPoint("BOTTOMRIGHT", f.confirm, "TOPRIGHT", 0, 6)
+    f.replaces:SetTextColor(1, 0.6, 0.1)
     f.message = K.NewLabel(f, "", "GameFontHighlightSmall")
-    f.message:SetPoint("LEFT", f, "BOTTOMLEFT", 8, 19)
-    f.message:SetPoint("RIGHT", f.second, "LEFT", -10, 0)
+    f.message:SetPoint("BOTTOMLEFT", f.activity, "TOPLEFT", 2, 6)
+    f.message:SetPoint("RIGHT", f.replaces, "LEFT", -10, 0)
     f.message:SetJustifyH("LEFT")
 
-    f.confirm:SetScript("OnClick", function()
+    -- Sends the draft: back to the list once it's on, or why not (the wait between two calls).
+    Send = function()
         local ok, why = C:Start(draft.kind, draft.duration, draft.note)
         if ok then
-            parent:ShowForm(false) -- (called: back to the list, the call on top of the page)
+            parent:ShowForm(false) -- (the call on top of the list)
         elseif why then
+            f:Refresh()
             f.message:SetText("|cffff4040" .. why .. "|r")
         end
-    end)
-    f.second:SetScript("OnClick", function()
+    end
+    f.confirm:SetScript("OnClick", function() Send() end)
+    f.cancel:SetScript("OnClick", function()
         C:Stop(L["Your zone call is cancelled."])
         parent:ShowForm(false)
     end)
 
-    -- The form starts from my call each time it opens (none: nothing picked).
+    -- The form starts from my call each time it opens (none: nothing picked, 10 min).
     function f:Load()
         local c = C:Mine()
-        draft = { kind = c and c.kind, duration = c and (c.ends - c.start), picked = c ~= nil, note = c and c.note or "" }
+        draft = { kind = c and c.kind, duration = c and (c.ends - c.start) or DEFAULT_DURATION, note = c and c.note or "" }
         self.note:SetText(draft.note)
         self.message:SetText("")
     end
@@ -336,10 +384,11 @@ local function BuildForm(parent)
                 math.max(1, math.ceil((c.ends - GetServerTime()) / 60)))
         end
         self.status:SetText(where)
+        for _, b in ipairs(self.quick) do b:SetUsable(can) end
         self.kind:SetEnabled(can and true or false)
         self.kind:GenerateMenu()
         for _, b in ipairs(self.durations) do
-            b:SetEnabled((can and draft.kind) and true or false)
+            b:SetEnabled(can and true or false)
             if b.seconds == draft.duration then b:LockHighlight() else b:UnlockHighlight() end
         end
         -- The chat line, as players in this zone get it.
@@ -350,9 +399,9 @@ local function BuildForm(parent)
                 ns.FullName("player") or UnitName("player")) .. (note and (": \"" .. note .. "\"") or "")
                 .. " |cff71d5ff[" .. L["Map"] .. "]|r")
         else
-            self.preview.text:SetText("|cff808080" .. L["Pick a call: a new one replaces yours."] .. "|r")
+            self.preview.text:SetText("|cff808080—|r")
         end
-        -- Buttons: make the call (or change it), cancel mine while it's on.
+        -- Make the call: greyed with why; with mine on, what it does to mine.
         local whyNot
         if not can then
             whyNot = why
@@ -363,11 +412,11 @@ local function BuildForm(parent)
             whyNot = L["That's your call already."]
         end
         self.confirm.why = whyNot
-        self.confirm:SetText(c and L["Change my call"] or L["Make the call"])
         self.confirm:SetEnabled(whyNot == nil)
-        self.second:SetShown(c ~= nil)
-        self.activity:SetEnabled(not ns.Groups:GetMine() and not ns.Groups:GetJoined())
-        for _, b in ipairs(self.quick) do b:SetEnabled(can and true or false) end
+        self.cancel:SetShown(c ~= nil)
+        self.replaces:SetText(c and format(L["Replaces your call on now (%d min left)"],
+            math.max(1, math.ceil((c.ends - GetServerTime()) / 60))) or "")
+        self.activity:SetUsable(not ns.Groups:GetMine() and not ns.Groups:GetJoined())
     end
     return f
 end
