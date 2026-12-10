@@ -336,7 +336,8 @@ local function InitSuggestion(row, entry)
     local known = ns.Recipes:KnownByMine(entry.id)
     row.known:SetShown(known)
     row.prof:SetPoint("RIGHT", known and -24 or -6, 0)
-    if browse and known then row.name:SetPoint("RIGHT", -24, 0) end
+    -- (the name stops before the check, and before the profession moved left of it)
+    if known then row.name:SetPoint("RIGHT", browse and -24 or -108, 0) end
     row.icon:SetTexture(RecipeIcon(entry.id))
     row.name:SetText(entry.name)
     row.prof:SetText(browse and "" or (ns.Recipes:ProfessionName(entry.prof) or ""))
@@ -516,14 +517,36 @@ end
 -- of them when there's no search now). Set again only when they changed, else redrawn in
 -- place: set every second, a Whisper click falling between press and release was lost.
 -- (the past answers are the saved tables: nothing is added to them here)
-local function WithPast(live, kind, key)
+-- A profession's answer, for its order: the skill of the character they're on, else (lower) the
+-- best of their other characters'.
+local function SkillKey(a)
+    local own, others = SplitChars(a)
+    if own then return tonumber(own.rank) or 0 end
+    local best = 0
+    for _, c in ipairs(others) do best = math.max(best, tonumber(c.rank) or 0) end
+    return best - 1000
+end
+
+-- bySkill: the past ones in a profession's order (SkillKey), as the live ones.
+local function WithPast(live, kind, key, bySkill)
     local entry = ns.Recipes:Cached(kind, key)
     if not entry then return live, nil end
     local heard = {}
     for _, a in ipairs(live) do heard[ns.NameKey(a.from)] = true end
-    for _, a in ipairs(entry.list) do
-        if not heard[ns.NameKey(a.from)] then live[#live + 1] = a end
+    local past = {}
+    for i, a in ipairs(entry.list) do
+        if not heard[ns.NameKey(a.from)] then past[#past + 1] = { a = a, i = i } end
     end
+    if bySkill then
+        table.sort(past, function(x, y)
+            local hx, hy = x.a.help and 0 or 1, y.a.help and 0 or 1
+            if hx ~= hy then return hx < hy end
+            local kx, ky = SkillKey(x.a), SkillKey(y.a)
+            if kx ~= ky then return kx > ky end
+            return x.i < y.i
+        end)
+    end
+    for _, e in ipairs(past) do live[#live + 1] = e.a end
     return live, entry
 end
 
@@ -553,21 +576,15 @@ end
 
 -- The answers in order: mine first, then the ones available to help, then as they came.
 -- A profession's: those who have it on the character they're on first (they can use it now),
--- highest skill first; then those who'd have to log on another, by that one's skill.
-local function SkillKey(a)
-    local own, others = SplitChars(a)
-    if own then return tonumber(own.rank) or 0 end
-    local best = 0
-    for _, c in ipairs(others) do best = math.max(best, tonumber(c.rank) or 0) end
-    return best - 1000
-end
+-- highest skill first; then those who'd have to log on another, by that one's skill (SkillKey).
 local function SortedAnswers(q, bySkill)
     local list = {}
     for i, key in ipairs(q.order) do
         local a = q.answers[key]
         if a then
-            a.rank = (a.mine and 0 or a.help and 1 or 2) * 1000000
-                + (bySkill and (1000 - math.max(-999, math.min(999, SkillKey(a)))) * 100 or 0) + i
+            -- (the order in which they came within a skill: up to 9999 answers)
+            a.rank = (a.mine and 0 or a.help and 1 or 2) * 100000000
+                + (bySkill and (1000 - math.max(-999, math.min(999, SkillKey(a)))) * 10000 or 0) + i
             list[#list + 1] = a
         end
     end
@@ -830,9 +847,11 @@ FillLive = function()
                 a.isProf = true
                 answers[#answers + 1] = a
             end
+        elseif p.ownAnswer and p.ownAnswer.prof == browse then
+            answers[1] = p.ownAnswer.answer
         end
         local past
-        answers, past = WithPast(answers, "p", browse)
+        answers, past = WithPast(answers, "p", browse, true)
         SetAnswers(answers)
         -- (the past answers left out: "nobody" when this search found nobody)
         local others, heardNow = 0, 0
@@ -994,6 +1013,19 @@ function ns.BuildProfessionsPanel()
         selected = nil
         self.linked = nil
         self.search:SetText("")
+        -- (my own characters, shown while no question about it is on: fresh answers, or the
+        -- 5 s between two questions; built once, so the list isn't set again every second)
+        self.ownAnswer = nil
+        if prof and ns.Recipes:IsReady() then
+            local chars = {}
+            for _, w in ipairs(ns.Recipes:WhoHas(prof)) do
+                chars[#chars + 1] = { name = w.name, alt = w.alt or false, rank = w.rank, max = w.max }
+            end
+            if #chars > 0 then
+                self.ownAnswer = { prof = prof, answer = { from = ns.FullName("player"), chars = chars,
+                    help = ns.Recipes:IsHelping(), after = 0, mine = true, isProf = true } }
+            end
+        end
         AskOpened(prof)
         Fill()
     end
@@ -1027,7 +1059,7 @@ function ns.BuildProfessionsPanel()
     end, InitSuggestion)
     -- (down to the same bottom as the right side, above the checkboxes)
     p.suggestions:SetPoint("TOPLEFT", 8, -100)
-    p.suggestions:SetPoint("BOTTOM", 0, 40)
+    p.suggestions:SetPoint("BOTTOMLEFT", 8, 40)
     p.suggestions:SetWidth(304)
     p.hint = K.NewLabel(p, "", "GameFontDisable")
     p.hint:SetPoint("TOPLEFT", p.suggestions, "TOPLEFT", 6, -6)

@@ -249,10 +249,24 @@ end
 -- does something else, the tour waits for the next opening. (Pressed: before the click's own
 -- work, which may show another page.)
 local clicks = CreateFrame("Frame")
+-- (only a click on the window itself: not a bag or another window lying over it, when the game
+-- says what's under the mouse)
+local function OnMain(main)
+    local get = _G.GetMouseFoci or _G.GetMouseFocus
+    if not get then return main:IsMouseOver() end
+    local ok, a = pcall(get)
+    local frame = ok and (type(a) == "table" and a[1] == nil and a or (type(a) == "table" and a[1])) or nil
+    for _ = 1, 30 do
+        if not frame or type(frame) ~= "table" or not frame.GetParent then return false end
+        if frame == main then return true end
+        frame = frame:GetParent()
+    end
+    return false
+end
 clicks:SetScript("OnEvent", function()
     if not run or not popup or popup:IsMouseOver() then return end
     local main = ns.UI:MainFrame()
-    if main and main:IsShown() and main:IsMouseOver() then Tutorial:PageShown() end
+    if main and main:IsShown() and main:IsMouseOver() and OnMain(main) then Tutorial:PageShown() end
 end)
 pcall(clicks.RegisterEvent, clicks, "GLOBAL_MOUSE_DOWN")
 
