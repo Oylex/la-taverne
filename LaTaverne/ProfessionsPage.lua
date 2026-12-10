@@ -1152,6 +1152,12 @@ function ns.BuildProfessionsPanel()
     -- profession picked: it opens on the list of professions again.
     p:SetScript("OnHide", function()
         ns.Recipes:Forget()
+        -- (a profession's filter text goes with it: kept, it came back as a search of every
+        -- profession instead of the list)
+        if browse then
+            p.search:SetText("")
+            p.linked = nil
+        end
         browse = nil
         p.shownList = nil -- (set again on return: the row heights follow Options)
         p.shownAnswers = nil

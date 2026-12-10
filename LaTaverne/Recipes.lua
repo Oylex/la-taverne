@@ -243,8 +243,13 @@ function Recipes:ProfessionName(prof) return profNames[prof] end
 local CLIENT_FRENCH = GetLocale() == "frFR"
 local OTHER_LOCALE, OTHER_KEY = CLIENT_FRENCH and "enUS" or "frFR", CLIENT_FRENCH and "en" or "fr"
 local otherFold = {} -- [recipe ID] = its other name, folded (once)
--- (this client's own language: the game gives those names, not kept twice in memory)
-if ns.RecipeNames then ns.RecipeNames[GetLocale()] = nil end
+-- (only the other language's list is kept: the client's own names come from the game, and an
+-- enGB or deDE client's GetLocale() isn't a key here, so the lists not used go by name)
+if ns.RecipeNames then
+    for locale in pairs(ns.RecipeNames) do
+        if locale ~= OTHER_LOCALE then ns.RecipeNames[locale] = nil end
+    end
+end
 function Recipes:OtherName(id)
     if not (ns.db and ns.db.dungeonLanguages and ns.db.dungeonLanguages[OTHER_KEY]) then return nil end
     local list = ns.RecipeNames and ns.RecipeNames[OTHER_LOCALE]
@@ -653,11 +658,16 @@ end
 function Recipes:Cached(kind, key)
     local entry = Cache()[kind][key]
     if type(entry) ~= "table" or not tonumber(entry.t) or type(entry.list) ~= "table" then return nil end
-    local scope, list = CacheScope(), {}
+    -- (t: the newest answer in my scope; the entry's own t is any guild's, as a character of
+    -- another guild searching on this account set it)
+    local scope, list, t = CacheScope(), {}, nil
     for _, a in ipairs(entry.list) do
-        if a.g == scope then list[#list + 1] = a end
+        if a.g == scope then
+            list[#list + 1] = a
+            if tonumber(a.t) and (not t or a.t > t) then t = a.t end
+        end
     end
-    return { t = entry.t, list = list }
+    return { t = t or entry.t, list = list }
 end
 
 local function PruneCache()
