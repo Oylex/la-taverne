@@ -1570,7 +1570,6 @@ if GetLocale() == "frFR" then
     L["Group list"] = "Liste des groupes"
     L["Planned groups show their role mix, backups and players still waiting; the create form counts the players online at the dungeon's level."] = "Les groupes planifiés montrent leurs rôles, leurs réserves et les joueurs en attente ; le formulaire de création compte les joueurs en ligne au niveau du donjon."
     L["Its tab is now hidden: turn it on in Options if you use it."] = "Son onglet est maintenant caché : activez-le dans les Options si vous l'utilisez."
-    L["(bank: %d)"] = "(banque : %d)"
     L["In your bank: %d"] = "Dans votre banque : %d"
     L["online"] = "en ligne"
     L["You just searched: again in %d s."] = "Vous venez de chercher : de nouveau dans %d s."

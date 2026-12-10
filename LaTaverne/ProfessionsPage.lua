@@ -88,20 +88,7 @@ local function AddRecipeLines(tooltip, entry)
     local prof = R:ProfessionName(entry.prof)
     if prof then tooltip:AddLine(prof, 0.6, 0.6, 0.6) end
     if R:Knows(entry.id) then tooltip:AddLine(L["You know this recipe."], 0.13, 1, 0.13) end
-    local reagents = R:Reagents(entry.id)
-    if #reagents > 0 or reagents.unread then
-        tooltip:AddLine(" ")
-        tooltip:AddLine(L["Reagents:"], 1, 0.82, 0)
-        for _, r in ipairs(reagents) do
-            local have, bank = R:HaveOf(r), R:InBankOf(r)
-            local cr, cg, cb = HaveColor(have, r.need)
-            tooltip:AddDoubleLine(format("%d x %s", r.need, ItemName(r.itemID) or "..."),
-                have .. "/" .. r.need .. (bank > 0 and ("  |cff808080" .. format(L["(bank: %d)"], bank) .. "|r") or ""),
-                1, 1, 1, cr, cg, cb)
-        end
-        -- (a reagent that isn't an item, or that the game doesn't give: there's more)
-        if reagents.unread then tooltip:AddLine("...", 0.6, 0.6, 0.6) end
-    end
+    -- (no reagents: the game's recipe tooltip lists them, and the page shows them with counts)
 end
 
 local tipHooked = false
