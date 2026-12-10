@@ -406,7 +406,9 @@ end
 -- this text, so links are rebuilt from their numbers only: the game's own link (its name and
 -- color) for an item it knows, otherwise a plain link with the name as typed. Clicking it shows
 -- the real thing either way.
-local LINK_TYPES = { item = true, spell = true, enchant = true, quest = true, achievement = true, talent = true }
+-- (mount: from the mount journal, |Hmount:spell:display|h; numbers only, opens the journal)
+local LINK_TYPES = { item = true, spell = true, enchant = true, quest = true, achievement = true, talent = true,
+    mount = true }
 local LINK_COLORS = { item = "ffffffff", quest = "ffffff00" }
 
 -- The color an item link came with, kept only when it's one of the game's item quality colors
@@ -430,8 +432,10 @@ end
 
 local function SafeLink(kind, data, name, color)
     if not LINK_TYPES[kind] or #data > 150 then return nil end
-    -- Letters only in an achievement's (a player's ID, and its data isn't used): the others are numbers.
-    if kind ~= "achievement" and data:find("[^%d:%-]") then return nil end
+    -- Letters only in a player's ID (Player-6933-0114A488): an achievement's (its data isn't
+    -- used) and a crafted item's (who made it). The rest is numbers.
+    local rest = kind == "item" and data:gsub("Player%-%d+%-%x+", "") or data
+    if kind ~= "achievement" and rest:find("[^%d:%-]") then return nil end
     name = name:gsub("|", "")
     if name == "" or #name > 100 then return nil end
     if kind == "item" then

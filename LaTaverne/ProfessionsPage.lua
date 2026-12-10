@@ -551,7 +551,7 @@ function ns.BuildProfessionsPanel()
         -- letter by letter).
         local text = self:GetText() or ""
         if text:find("|H", 1, true) then
-            local plain = text:gsub("|H.-|h(.-)|h", "%1"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+            local plain = text:gsub("|H.-|h(.-)|h", "%1"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:|]*:", ""):gsub("|r", "")
             self:SetText(plain)
             self:SetCursorPosition(#plain)
             return
