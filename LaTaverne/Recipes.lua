@@ -372,6 +372,18 @@ function Recipes:HaveOf(r)
     return n
 end
 
+-- How many more my bank holds (as far as the game knows it: once the bank was opened).
+function Recipes:InBankOf(r)
+    local get = (C_Item and C_Item.GetItemCount) or _G.GetItemCount
+    if not get then return 0 end
+    local n = 0
+    for _, itemID in ipairs(r.items or { r.itemID }) do
+        local ok, all = pcall(get, itemID, true)
+        n = n + math.max(0, (ok and tonumber(all) or 0) - self:CountInBags(itemID))
+    end
+    return n
+end
+
 -- Do my bags hold every reagent of this recipe? False when its reagents aren't known.
 function Recipes:HasReagents(id)
     local list, whole = self:Reagents(id)
@@ -387,6 +399,25 @@ end
 -- Does the character I'm playing know this recipe? Read live, no profession window needed.
 function Recipes:Knows(id)
     return IsPlayerSpell(id) and true or false
+end
+
+-- Known by me or one of my alts (the guild's or the alliance's, as WhoKnows): for the list's
+-- marks. My alts' recipes read once every few seconds, not for every row.
+local altsKnow, altsKnowAt
+function Recipes:KnownByMine(id)
+    if self:Knows(id) then return true end
+    if not altsKnowAt or GetTime() - altsKnowAt > 5 then
+        altsKnow, altsKnowAt = {}, GetTime()
+        local me = ns.FullName("player")
+        local sandbox = ns.Guild:IsSandbox() and true or nil
+        for name, char in pairs(Store().chars or {}) do
+            if name ~= me and type(char) == "table" and char.test == sandbox and char.guild
+                and (ns.Guild:IsMyGuild(char.guild) or ns.Alliance:IsAllied(char.guild)) then
+                for _, known in ipairs(Decode(char.ids)) do altsKnow[known] = true end
+            end
+        end
+    end
+    return altsKnow[id] or false
 end
 
 -- This character's skill in each profession: { [prof] = { rank, max } }. Read from the game

@@ -17,6 +17,7 @@ local L = ns.L
 local function Kit() return ns.UIKit end
 
 local SUGGEST_H = 24     -- a suggestion row
+local FRESH_FOR = 600    -- a profession opened isn't asked again within this of its last answers (s)
 local PROF_H = 30        -- a profession's row, at least (taller: the professions fill the box)
 local TWO_LINES_H = 36   -- a recipe with its name in the other language on a second line
 local ANSWER_H = 40      -- an answer row
@@ -92,10 +93,11 @@ local function AddRecipeLines(tooltip, entry)
         tooltip:AddLine(" ")
         tooltip:AddLine(L["Reagents:"], 1, 0.82, 0)
         for _, r in ipairs(reagents) do
-            local have = R:HaveOf(r)
+            local have, bank = R:HaveOf(r), R:InBankOf(r)
             local cr, cg, cb = HaveColor(have, r.need)
             tooltip:AddDoubleLine(format("%d x %s", r.need, ItemName(r.itemID) or "..."),
-                have .. "/" .. r.need, 1, 1, 1, cr, cg, cb)
+                have .. "/" .. r.need .. (bank > 0 and ("  |cff808080" .. format(L["(bank: %d)"], bank) .. "|r") or ""),
+                1, 1, 1, cr, cg, cb)
         end
         -- (a reagent that isn't an item, or that the game doesn't give: there's more)
         if reagents.unread then tooltip:AddLine("...", 0.6, 0.6, 0.6) end
@@ -292,6 +294,11 @@ local function InitSuggestion(row, entry)
         row.other:SetPoint("RIGHT", -6, 0)
         row.other:SetJustifyH("LEFT")
         row.other:SetWordWrap(false)
+        -- Known by me or one of my alts: a check at the right.
+        row.known = row:CreateTexture(nil, "ARTWORK")
+        row.known:SetSize(14, 14)
+        row.known:SetPoint("RIGHT", -6, 0)
+        row.known:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
         row.prof = K.NewLabel(row, "", "GameFontDisableSmall")
         row.prof:SetPoint("RIGHT", -6, 0)
         row.prof:SetWidth(84)
@@ -337,9 +344,14 @@ local function InitSuggestion(row, entry)
         row.icon:SetTexture(entry.icon)
         row.name:SetText(entry.kind == "who" and ("|cffffd100" .. entry.name .. "|r") or entry.name)
         row.prof:SetText("")
+        row.known:Hide()
         row.glow:SetShown(entry.kind == "who" and selected == nil)
         return
     end
+    local known = ns.Recipes:KnownByMine(entry.id)
+    row.known:SetShown(known)
+    row.prof:SetPoint("RIGHT", known and -24 or -6, 0)
+    if browse and known then row.name:SetPoint("RIGHT", -24, 0) end
     row.icon:SetTexture(RecipeIcon(entry.id))
     row.name:SetText(entry.name)
     row.prof:SetText(browse and "" or (ns.Recipes:ProfessionName(entry.prof) or ""))
@@ -459,7 +471,7 @@ local function InitAnswer(row, answer)
         row.badge:SetPoint("RIGHT", row.whisper, "LEFT", -6, 0)
         row.whisper:SetScript("OnClick", function(self)
             local a = self:GetParent().answer
-            if a and a.isProf then WhisperPlain(a.from)
+            if a and (a.isProf or (a.cached and ProfView())) then WhisperPlain(a.from)
             elseif a and selected then Whisper(a.from, selected) end
         end)
     end
@@ -469,6 +481,9 @@ local function InitAnswer(row, answer)
     -- A past answer (the last search's, kept): dimmed, when it came instead of where they are,
     -- Whisper grayed out (search again first: they may be offline, or no longer know it).
     local cached = answer.cached
+    -- (a past answer from a guildmate online now: Whisper works, "online" said)
+    local member = cached and ns.Guild:GetMember(answer.from)
+    local online = member and member.online and true or false
     -- (a past answer isn't marked: it's the saved one, the profession's when one is shown)
     local isProf = answer.isProf or (cached and ProfView()) or false
     local zone = not answer.mine and not cached and ZoneOf(answer.from)
@@ -493,6 +508,7 @@ local function InitAnswer(row, answer)
     if zone then bits[1] = "|cff808080" .. zone:gsub("|", "||") .. "|r" end
     if cached and tonumber(answer.t) then
         bits[1] = "|cff808080" .. format(L["answered %s ago"], Ago(GetServerTime() - answer.t)) .. "|r"
+            .. (online and ("  |cff20ff20" .. L["online"] .. "|r") or "")
     end
     if isProf then bits[#bits + 1] = HasLine(answer) end
     for _, c in ipairs(answer.chars) do
@@ -503,9 +519,9 @@ local function InitAnswer(row, answer)
         end
     end
     row.info:SetText(table.concat(bits, "  ·  "))
-    -- (a past answer: there, but grayed out; search again to whisper)
+    -- (a past answer: there, but grayed out, search again to whisper; a guildmate online: not)
     row.whisper:SetShown(not answer.mine)
-    row.whisper:SetEnabled(not cached)
+    row.whisper:SetEnabled(not cached or online)
 end
 
 -- The answers shown: the live ones, then the past ones not among them (the last search's: all
@@ -548,12 +564,19 @@ local function PastStatus(entry, fallback)
 end
 
 -- The answers in order: mine first, then the ones available to help, then as they came.
-local function SortedAnswers(q)
+-- A profession's: then the highest skill first (the best of their characters; unknown last).
+local function BestSkill(a)
+    local best = 0
+    for _, c in ipairs(a.chars or {}) do best = math.max(best, tonumber(c.rank) or 0) end
+    return best
+end
+local function SortedAnswers(q, bySkill)
     local list = {}
     for i, key in ipairs(q.order) do
         local a = q.answers[key]
         if a then
-            a.rank = (a.mine and 0 or a.help and 1 or 2) * 1000 + i
+            a.rank = (a.mine and 0 or a.help and 1 or 2) * 100000
+                + (bySkill and (1000 - math.min(999, BestSkill(a))) * 100 or 0) + i
             list[#list + 1] = a
         end
     end
@@ -598,6 +621,9 @@ local function ReagentSlot(strip, i)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         if not pcall(GameTooltip.SetItemByID, GameTooltip, self.itemID) then
             GameTooltip:SetText(ItemName(self.itemID) or "...")
+        end
+        if self.bank and self.bank > 0 then
+            GameTooltip:AddLine(format(L["In your bank: %d"], self.bank), 0.6, 0.6, 0.6)
         end
         GameTooltip:Show()
     end)
@@ -672,8 +698,10 @@ local function ShowReagents()
         local slot = ReagentSlot(strip, i)
         slot.itemID = r.itemID
         slot.icon:SetTexture(ItemIcon(r.itemID))
-        local have = ns.Recipes:HaveOf(r)
-        slot.count:SetText(have .. "/" .. r.need)
+        -- (more in the bank: "+6" in gray after it; its tooltip says so)
+        local have, bank = ns.Recipes:HaveOf(r), ns.Recipes:InBankOf(r)
+        slot.bank = bank
+        slot.count:SetText(have .. "/" .. r.need .. (bank > 0 and (" |cff808080+" .. bank .. "|r") or ""))
         slot.count:SetTextColor(HaveColor(have, r.need))
         slot:SetWidth(REAGENT_ICON + 3 + slot.count:GetStringWidth())
         if x > start and x + slot:GetWidth() > width then x, line = start, line + 1 end
@@ -807,7 +835,7 @@ FillLive = function()
         p.ask:SetEnabled(R:IsReady() and R:ProfAskWait() <= 0)
         local answers = {}
         if asked then
-            for _, a in ipairs(SortedAnswers(q)) do
+            for _, a in ipairs(SortedAnswers(q, true)) do
                 a.isProf = true
                 answers[#answers + 1] = a
             end
@@ -949,12 +977,33 @@ function ns.BuildProfessionsPanel()
     end)
     -- A profession picked (nil: back to the list): the text and the recipe picked cleared, and
     -- who has it asked at once (when a question may go: else its Search button).
+    -- Not asked when its answers are fresh (heard in the last FRESH_FOR: they show, Search is
+    -- there): every La Taverne with the profession answers each question. Within the 5 s between
+    -- two questions: asked once they're up, if it's still the one open.
+    local function AskOpened(prof)
+        local R = ns.Recipes
+        if not prof or not R:IsReady() then return end
+        local past = R:Cached("p", prof)
+        if past and #past.list > 0 and GetServerTime() - past.t < FRESH_FOR then return end
+        local wait = R:ProfAskWait()
+        if wait > 0 then
+            C_Timer.After(wait + 0.05, function()
+                local q = R:GetProfQuestion()
+                if p:IsShown() and browse == prof and not selected and not (q and q.p == prof) then
+                    R:AskProfession(prof)
+                    Fill()
+                end
+            end)
+            return
+        end
+        R:AskProfession(prof)
+    end
     function p:OpenProfession(prof)
         browse = prof
         selected = nil
         self.linked = nil
         self.search:SetText("")
-        if prof and ns.Recipes:IsReady() then ns.Recipes:AskProfession(prof) end
+        AskOpened(prof)
         Fill()
     end
     p.search:SetScript("OnTextChanged", function(self, user)
@@ -1147,7 +1196,9 @@ function ns.BuildProfessionsPanel()
     -- The bags changed: the counts again (once for a burst of bag events). An item came from the
     -- server: its name and icon, in the strip and the recipe tooltip on screen.
     local events = CreateFrame("Frame", nil, p)
-    for _, event in ipairs({ "BAG_UPDATE_DELAYED", "BAG_UPDATE", "GET_ITEM_INFO_RECEIVED" }) do
+    -- (the bank: its counts known once it's opened, and when what's in it changes)
+    for _, event in ipairs({ "BAG_UPDATE_DELAYED", "BAG_UPDATE", "GET_ITEM_INFO_RECEIVED", "BANKFRAME_OPENED",
+        "PLAYERBANKSLOTS_CHANGED" }) do
         pcall(events.RegisterEvent, events, event)
     end
     local bagsPending = false
