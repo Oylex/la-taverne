@@ -161,31 +161,41 @@ local function BuildForm(parent)
     local TOP = -62  -- the form starts here
     local LEFT = 110 -- x of the input column
 
-    local draft -- the call picked (a KINDS key), nil: none yet
+    -- { kind (a KINDS key, nil: none picked yet), duration (seconds), picked (the duration was
+    -- chosen: picking another call keeps it) }
+    local draft = {}
 
-    -- The call: one button per kind, the one picked lit and ticked.
+    -- The call: a dropdown.
     K.NewLabel(f, L["Call"]):SetPoint("TOPLEFT", 8, TOP - 18)
-    f.buttons = {}
-    for i, k in ipairs(C.KINDS) do
-        local b = K.NewButton(f, C.IconText(k) .. "  " .. C.KindLabel(k), 320, 28)
-        b:SetPoint("TOPLEFT", LEFT, TOP - 10 - (i - 1) * 32)
-        b:GetFontString():SetJustifyH("LEFT")
-        b:GetFontString():ClearAllPoints()
-        b:GetFontString():SetPoint("LEFT", 12, 0)
-        b.kind = k
-        b.on = b:CreateTexture(nil, "OVERLAY")
-        b.on:SetSize(16, 16)
-        b.on:SetPoint("RIGHT", -10, 0)
-        b.on:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
+    local choices = {}
+    for _, k in ipairs(C.KINDS) do choices[#choices + 1] = { text = C.IconText(k) .. "  " .. k.text, value = k.key } end
+    f.kind = K.NewChoice(f, 300, choices, function() return draft.kind end, function(key)
+        draft.kind = key
+        -- (the call's own length, until one is chosen)
+        if not draft.picked then draft.duration = C.Kind(key).last end
+        f:Refresh()
+    end)
+    f.kind:SetPoint("TOPLEFT", LEFT, TOP - 12)
+    f.kind:SetDefaultText(L["Pick a call..."])
+
+    -- Duration: one button per length, the chosen one lit (like the availability form's).
+    K.NewLabel(f, L["Duration"]):SetPoint("TOPLEFT", 8, TOP - 54)
+    f.durations = {}
+    local previous
+    for _, seconds in ipairs(C.DURATIONS) do
+        local b = K.NewButton(f, format(L["%d min"], seconds / 60), 64, 22)
+        if previous then b:SetPoint("LEFT", previous, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", LEFT, TOP - 50) end
         b:SetScript("OnClick", function()
-            draft = k.key
+            draft.duration, draft.picked = seconds, true
             f:Refresh()
         end)
-        f.buttons[i] = b
+        b.seconds = seconds
+        f.durations[#f.durations + 1] = b
+        previous = b
     end
 
     -- Who sees it.
-    local whoY = TOP - 10 - #C.KINDS * 32 - 14
+    local whoY = TOP - 92
     K.NewLabel(f, L["Who sees it"]):SetPoint("TOPLEFT", 8, whoY)
     local who = K.NewLabel(f, L["Players in this zone: a line in their chat."] .. "\n"
         .. L["Your guild and the allied guilds: an icon on your dot on their map, and a click on it whispers you."],
@@ -239,7 +249,7 @@ local function BuildForm(parent)
     f.message:SetJustifyH("LEFT")
 
     f.confirm:SetScript("OnClick", function()
-        local ok, why = C:Start(draft)
+        local ok, why = C:Start(draft.kind, draft.duration)
         if ok then
             parent:ShowForm(false) -- (called: back to the list, the call on top of the page)
         elseif why then
@@ -254,7 +264,7 @@ local function BuildForm(parent)
     -- The form starts from my call each time it opens (none: nothing picked).
     function f:Load()
         local c = C:Mine()
-        draft = c and c.kind or nil
+        draft = { kind = c and c.kind, duration = c and (c.ends - c.start), picked = c ~= nil }
         self.message:SetText("")
     end
     f:SetScript("OnShow", function(self) self:Load() end)
@@ -270,13 +280,14 @@ local function BuildForm(parent)
                 math.max(1, math.ceil((c.ends - GetServerTime()) / 60)))
         end
         self.status:SetText(where)
-        for _, b in ipairs(self.buttons) do
-            b:SetEnabled(can and true or false)
-            if b.kind.key == draft then b:LockHighlight() else b:UnlockHighlight() end
-            b.on:SetShown(b.kind.key == draft)
+        self.kind:SetEnabled(can and true or false)
+        self.kind:GenerateMenu()
+        for _, b in ipairs(self.durations) do
+            b:SetEnabled((can and draft.kind) and true or false)
+            if b.seconds == draft.duration then b:LockHighlight() else b:UnlockHighlight() end
         end
         -- The chat line, as players in this zone get it.
-        local k = draft and C.Kind(draft)
+        local k = draft.kind and C.Kind(draft.kind)
         if k and zone then
             self.preview.text:SetText(format(L["Zone call in %s: %s %s by %s"], ns.ZoneLabel(zone) or "?", C.IconText(k), k.text,
                 ns.FullName("player") or UnitName("player")) .. " |cff71d5ff[" .. L["Map"] .. "]|r")
@@ -287,9 +298,9 @@ local function BuildForm(parent)
         local whyNot
         if not can then
             whyNot = why
-        elseif not draft then
+        elseif not draft.kind then
             whyNot = L["Pick a call first."]
-        elseif c and c.kind == draft then
+        elseif c and c.kind == draft.kind and c.ends - c.start == draft.duration then
             whyNot = L["That's your call already."]
         end
         self.confirm.why = whyNot

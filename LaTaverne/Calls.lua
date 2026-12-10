@@ -30,7 +30,8 @@ local ICON = 16         -- the call's icon, a badge on the ring
 local BADGE_AT = 11     -- the badge's centre, right and up from the dot's
 local PIN = "LaTaverneZoneCallPin"
 
--- The calls: key (sent), text, seconds it lasts, its icon, its ring colour on the map.
+-- The calls: key (sent), text, seconds it lasts by default (the most 1.7.0 takes), its icon,
+-- its ring colour on the map.
 local KINDS = {
     { key = "HELP", text = L["Help: hard quest / elite"], last = 600,
       icon = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull", color = { 1, 0.82, 0 } },
@@ -45,15 +46,15 @@ local byKey = {}
 for _, k in ipairs(KINDS) do byKey[k.key] = k end
 Calls.KINDS = KINDS
 
--- "Help: hard quest / elite (10 min)"
-local function KindLabel(k)
-    return format(L["%s (%d min)"], k.text, math.floor(k.last / 60))
-end
+-- How long a call lasts: chosen on the Zone tab's form (each kind's own length above by default).
+local DURATIONS = { 180, 300, 600, 900, 1800 }
+local LONGEST = 1800
+Calls.DURATIONS = DURATIONS
 
 local function IconText(k)
     return "|T" .. k.icon .. ":0|t"
 end
-Calls.KindLabel, Calls.IconText = KindLabel, IconText
+Calls.IconText = IconText
 function Calls.Kind(key) return byKey[key] end
 
 -- Mine ----------------------------------------------------------------------------------------
@@ -78,7 +79,14 @@ end
 local function Send(c)
     local m, x, y = ns.AllyMap.Here()
     local now = GetServerTime()
-    local payload = { k = c.kind, z = c.zone, id = c.id, left = c.ends - now, age = now - c.start }
+    -- left and age stay within the kind's own length: 1.7.0 drops a call outside it. Sent again
+    -- every RESEND, so a longer call still lasts there (its end pushed back each time). L and A:
+    -- the real ones, for the versions that let the length be chosen.
+    local left, age = c.ends - now, now - c.start
+    local last = byKey[c.kind].last
+    local shortLeft = math.min(left, last)
+    local payload = { k = c.kind, z = c.zone, id = c.id, left = shortLeft, age = math.max(0, math.min(age, last - shortLeft)),
+        L = left, A = age }
     if m then payload.p = format("%d %d %d", m, math.floor(x * 10000 + 0.5), math.floor(y * 10000 + 0.5)) end
     -- (a copy for each: the guild channel, and the alliance channel when there is one)
     ns.Comm:Send("CALL", payload, "NORMAL")
@@ -92,10 +100,13 @@ local function Changed()
     for _, fn in ipairs(listeners) do fn() end
 end
 
--- Start a call (a KINDS key). Returns ok, or false and why.
-function Calls:Start(kindKey)
+-- Start a call (a KINDS key) for that long (seconds, one of DURATIONS; nil: the kind's own).
+-- Returns ok, or false and why.
+function Calls:Start(kindKey, seconds)
     local k = byKey[kindKey]
     if not k then return false end
+    local last = k.last
+    for _, d in ipairs(DURATIONS) do if d == seconds then last = d end end
     if not ns.Guild:InGuild() then return false, L["Zone calls need a guild."] end
     local zone = ns.MyZone()
     if not zone or not ns.AllyMap.Here() then return false, L["You can only call from outside, in a zone."] end
@@ -105,7 +116,7 @@ function Calls:Start(kindKey)
     local now = GetServerTime()
     local s = Store()
     s.callId = ((s.callId or 0) % 100000) + 1
-    s.call = { kind = k.key, zone = zone, id = s.callId, start = now, ends = now + k.last }
+    s.call = { kind = k.key, zone = zone, id = s.callId, start = now, ends = now + last }
     s.lastStart = now
     endAgain = nil -- (the new call replaces the old one on the others' maps)
     Send(s.call)
@@ -206,6 +217,12 @@ local function OnCall(sender, p, isSelf, scope)
     if ns.IsIgnored(sender) then return end
     local k = byKey[p.k]
     if not k or not Between(p.left, 1, k.last) or not Between(p.age, 0, k.last) then return end
+    -- (a length chosen on the form: the real time left and age)
+    local left, age = p.left, p.age
+    if p.L ~= nil or p.A ~= nil then
+        if not Between(p.L, 1, LONGEST) or not Between(p.A, 0, LONGEST) then return end
+        left, age = p.L, p.A
+    end
     if not Between(p.id, 1, 100000) or not Between(p.z, 1, 1000000) or not ns.ZoneName(p.z) then return end
     local key = ns.NameKey(sender)
     local old = live[key]
@@ -216,7 +233,7 @@ local function OnCall(sender, p, isSelf, scope)
         guild = scope == "ally" and type(p.g) == "string" and p.g:gsub("|", "||") or nil,
         tag = scope == "ally" and (ns.Alliance:GetTag(p.g) or "?") or nil,
         kind = k.key, zone = p.z, id = p.id, m = m, x = x, y = y,
-        start = now - p.age, ends = now + p.left, heard = now,
+        start = now - age, ends = now + left, heard = now,
     }
     live[key] = e
     -- (the same call sent again: no second notice, once told)
