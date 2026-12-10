@@ -250,7 +250,7 @@ if GetLocale() == "frFR" then
     L["They will see:"] = "Ils verront :"
     L["Make the call"] = "Lancer l'appel"
     L["Pick a call..."] = "Choisissez un appel..."
-    L["Change"] = "Changer"
+    L["Your call"] = "Votre appel"
     L["Quick call"] = "Appel rapide"
     L["Sent at once"] = "Envoi immédiat"
     L["Sends: %s · %d min"] = "Envoie : %s · %d min"

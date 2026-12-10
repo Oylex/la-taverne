@@ -100,7 +100,8 @@ local function InitRow(row, p)
     else
         row.call:Hide()
     end
-    row.button:SetText(p.mine and L["Change"] or L["Whisper"])
+    -- (mine: green Your call, like Your group on the Groups list; it opens its form)
+    row.button:SetText(p.mine and ("|cff20ff20" .. L["Your call"] .. "|r") or L["Whisper"])
 end
 
 -- The list ------------------------------------------------------------------------------------
