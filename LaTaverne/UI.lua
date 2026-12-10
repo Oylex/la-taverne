@@ -7553,8 +7553,6 @@ local SECTIONS = {
       icon = { "Interface\\Icons\\Trade_BlackSmithing", "Interface\\Icons\\INV_Misc_Book_11",
           "Interface\\Icons\\INV_Hammer_20" },
       pages = { "professions" } },
-    { key = "network", label = "Alliance", icon = "Interface\\Icons\\INV_Shirt_GuildTabard_01",
-      pages = { "network" } },
     -- The guild relay (RelayPage.lua): a small tab beside Alliance's, in Advanced mode (Options).
     -- A flare: a signal passed along.
     { key = "relay", label = "Guild relay", beside = "network",
@@ -7571,8 +7569,11 @@ local SECTIONS = {
     { key = "autoinvite", label = "Auto-invite",
       icon = { "Interface\\Icons\\INV_Misc_Horn_01", "Interface\\Icons\\Ability_Warrior_BattleShout" },
       pages = { "autoinvite", "autoinviteSettings" } },
-    -- Pinned to the bottom of the side bar, last one lowest. Setup: players who can edit the
-    -- Guild Info only; everything La Taverne writes there (the alliance, who can use auto-invite).
+    -- Pinned to the bottom of the side bar, last one lowest: Alliance, Setup, Options. Setup:
+    -- players who can edit the Guild Info only; everything La Taverne writes there (the alliance,
+    -- who can use auto-invite).
+    { key = "network", label = "Alliance", icon = "Interface\\Icons\\INV_Shirt_GuildTabard_01",
+      pages = { "network" }, bottom = true },
     { key = "setup", label = "Setup",
       icon = { "Interface\\Icons\\INV_Scroll_03", "Interface\\Icons\\INV_Misc_Note_01" },
       pages = { "officers" }, bottom = true },
