@@ -3,7 +3,8 @@ local ADDON, ns = ...
 -- First-time tutorial: a few quick steps the first time the window opens, each a small popup
 -- pointing at one place. Only what players miss on their own (everyone already uses the group
 -- list and the shared chat): creating a group (now or planned), being available for several
--- things at once, finding who can make a recipe, zone calls. A title and one short line per step: players don't read much.
+-- things at once, zone calls, finding who can make a recipe. A title and one short line per
+-- step: players don't read much.
 --
 -- After What's new: while What's new is waiting to show or open, the tutorial waits too.
 -- Steps are remembered one by one (per account), so a later release that adds a step for a new
@@ -18,16 +19,9 @@ local L = ns.L
 local WIDTH = 270
 local GAP = 34 -- between the popup and what it points at (the arrow goes there)
 
--- The minimap button, when it shows (not hidden, not only in the add-on drawer).
-local function MinimapButton()
-    local icon = LibStub("LibDBIcon-1.0", true)
-    local button = icon and icon.GetMinimapButton and icon:GetMinimapButton(ADDON)
-    return button and button:IsVisible() and button or nil
-end
-
 -- In order. id: never changes once released. target(UI): the frame to point at and the popup's
--- side of it ("below", "above", "left", "auto": below or above, whichever has room), or nil (no
--- arrow, the popup in the window's middle, alt as its line). section: shown first.
+-- side of it ("below", "above", "left"), or nil (no arrow, the popup in the window's middle).
+-- section: shown first.
 local STEPS = {
     { id = "create", section = "groups", title = L["Create a group"],
       text = L["Dungeon, raid or battleground, right now or planned for later."],
@@ -49,6 +43,14 @@ local STEPS = {
           end
           return UI:SideTab("availability"), "left"
       end },
+    -- Beside I'm available..., on the same page: right after it.
+    { id = "zonecall", section = "availability", title = L["Zone call"],
+      text = L["Ask for help where you are: hard quest, under attack, campfire, quest partner."],
+      target = function(UI)
+          local view = UI:Panel("players") and UI:Panel("players").view
+          if view and view.call and view.call:IsVisible() then return view.call, "below" end
+          return UI:SideTab("availability"), "left"
+      end },
     { id = "professions", section = "professions", title = L["Professions"],
       text = L["Search for a recipe to see if someone in the guild alliance can make it."],
       target = function(UI)
@@ -56,10 +58,6 @@ local STEPS = {
           if p and p.search and p.search:IsVisible() then return p.search, "below" end
           return UI:SideTab("professions"), "left"
       end },
-    { id = "zonecall", title = L["Zone call"],
-      text = L["Right-click: ask for help where you are."],
-      alt = L["In the lynx tab of the world map: ask for help where you are."],
-      target = function() return MinimapButton(), "auto" end },
 }
 
 local popup, run
@@ -144,12 +142,8 @@ local function Place(f, target, side)
         return
     end
     local scale = target:GetEffectiveScale()
-    local x, y = target:GetCenter()
+    local x = target:GetCenter()
     local right = x and x * scale > UIParent:GetWidth() * UIParent:GetEffectiveScale() / 2
-    if side == "auto" then
-        local top = y and y * scale > UIParent:GetHeight() * UIParent:GetEffectiveScale() / 2
-        side = top and "below" or "above"
-    end
     local h = right and "RIGHT" or "LEFT"
     if side == "below" then
         f:SetPoint("TOP" .. h, target, "BOTTOM" .. h, 0, -GAP)
@@ -191,7 +185,7 @@ local function ShowStep()
     f.text:ClearAllPoints()
     f.text:SetPoint("TOPLEFT", 18, step.icon and -52 or -20 - f.title:GetStringHeight() - 8)
     f.text:SetWidth(WIDTH - 36)
-    f.text:SetText(not target and step.alt or step.text)
+    f.text:SetText(step.text)
     local top = step.icon and 52 or 20 + f.title:GetStringHeight() + 8
     f:SetHeight(top + f.text:GetStringHeight() + 16 + 22 + 14)
     local last = run.at == #run.list

@@ -5582,6 +5582,14 @@ local function BuildPlayersPanel()
     p.change = NewButton(p, "|cff20ff20" .. L["My availability"] .. "|r", 160)
     p.change:SetPoint("TOPRIGHT", -2, -4)
     p.change:SetScript("OnClick", function() OpenAvailability() end)
+    -- Zone call (Calls.lua), left of them: help where I stand, like being available. Green while
+    -- my call is on (its menu cancels it).
+    p.call = NewButton(p, L["Zone call..."], 140)
+    p.call:SetScript("OnClick", function() ns.Calls:OpenForm() end)
+    p.call:SetScript("OnEnter", function(self)
+        ShowTooltip(self, { L["Zone call"], L["Ask for help where you are: your guild and the allied guilds see it on their map."] })
+    end)
+    p.call:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     -- While available: a "My availability" section (status line, note). In a group: the status
     -- line alone. Otherwise nothing: the page starts with the lists.
@@ -5649,6 +5657,9 @@ local function BuildPlayersPanel()
         self.avail:SetShown(not active)
         self.avail:SetEnabled(not ns.InParty() and not ns.Groups:GetMine())
         self.change:SetShown(active)
+        self.call:ClearAllPoints()
+        self.call:SetPoint("RIGHT", active and self.change or self.avail, "LEFT", -6, 0)
+        self.call:SetText(ns.Calls:Mine() and ("|cff20ff20" .. L["Zone call"] .. "|r") or L["Zone call..."])
         local s = P.Settings()
         local forText = "|cff9fdf7f" .. DungeonsShort(s.dungeons, s.any, ZoneNames(s.dungeons, s.any, s.zones)) .. "|r"
         if active then
@@ -6765,14 +6776,14 @@ end -- (the Alliance tab's block)
 
 -- Options tab ---------------------------------------------------------------------------------
 
-local function BindingText()
-    local key = GetBindingKey(BINDING)
+local function BindingText(binding)
+    local key = GetBindingKey(binding or BINDING)
     if not key then return "|cff808080" .. L["Not set"] .. "|r" end
     return GetBindingText and GetBindingText(key) or key
 end
 
-local function ClearBinding()
-    local keys = { GetBindingKey(BINDING) }
+local function ClearBinding(binding)
+    local keys = { GetBindingKey(binding or BINDING) }
     for _, key in ipairs(keys) do SetBinding(key) end
 end
 
@@ -6852,69 +6863,80 @@ local function BuildOptionsPanel()
     -- General ------------------------------------------------------------------
     Section(L["General"])
 
-    -- Keyboard shortcut: click, then press a key. Dark like the game's key binding buttons.
-    local rowY = Row(L["Shortcut to open La Taverne"])
-    local bind = CreateFrame("Button", nil, c, "BackdropTemplate")
-    bind:SetSize(180, 24)
-    bind:SetPoint("TOPLEFT", CONTROL_X, rowY)
-    BoxBackdrop(bind, { 0, 0, 0, 0.7 }, { 0.6, 0.6, 0.6, 1 })
-    local bindText = bind:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    bindText:SetPoint("CENTER")
-    bind:SetFontString(bindText)
-    bind:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-    bind:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    WithTooltip(bind, { L["Shortcut to open La Taverne"], L["Click to change, right-click to remove. Escape cancels."] })
+    -- Keyboard shortcuts: click, then press a key. Dark like the game's key binding buttons.
+    -- binding: its name in Bindings.xml.
+    local function NewBindBox(rowY, binding, title)
+        local bind = CreateFrame("Button", nil, c, "BackdropTemplate")
+        bind:SetSize(180, 24)
+        bind:SetPoint("TOPLEFT", CONTROL_X, rowY)
+        BoxBackdrop(bind, { 0, 0, 0, 0.7 }, { 0.6, 0.6, 0.6, 1 })
+        local bindText = bind:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        bindText:SetPoint("CENTER")
+        bind:SetFontString(bindText)
+        bind:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+        bind:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        WithTooltip(bind, { title, L["Click to change, right-click to remove. Escape cancels."] })
 
-    -- While it waits for a key it takes the whole keyboard (nothing else gets the key), so it
-    -- never waits for long: a click anywhere else, Escape, closing the page, or 10 s stop it.
-    local BIND_WAIT = 10
-    local function StopWaiting()
-        bind.waiting = false
-        bind:EnableKeyboard(false)
-        bind:UnregisterEvent("GLOBAL_MOUSE_DOWN")
-        if bind.waitTimer then bind.waitTimer:Cancel() bind.waitTimer = nil end
-        bind:SetText(BindingText())
-        if bind.SetBackdropBorderColor then bind:SetBackdropBorderColor(0.6, 0.6, 0.6, 1) end
-    end
-    bind:SetScript("OnClick", function(self, button)
-        if button == "RightButton" then
-            ClearBinding()
+        -- While it waits for a key it takes the whole keyboard (nothing else gets the key), so it
+        -- never waits for long: a click anywhere else, Escape, closing the page, or 10 s stop it.
+        local BIND_WAIT = 10
+        local function StopWaiting()
+            bind.waiting = false
+            bind:EnableKeyboard(false)
+            bind:UnregisterEvent("GLOBAL_MOUSE_DOWN")
+            if bind.waitTimer then bind.waitTimer:Cancel() bind.waitTimer = nil end
+            bind:SetText(BindingText(binding))
+            if bind.SetBackdropBorderColor then bind:SetBackdropBorderColor(0.6, 0.6, 0.6, 1) end
+        end
+        bind:SetScript("OnClick", function(self, button)
+            if button == "RightButton" then
+                ClearBinding(binding)
+                SaveKeyBindings()
+                StopWaiting()
+                return
+            end
+            self.waiting = true
+            self:EnableKeyboard(true)
+            if self.SetPropagateKeyboardInput then self:SetPropagateKeyboardInput(false) end
+            self:RegisterEvent("GLOBAL_MOUSE_DOWN")
+            if self.waitTimer then self.waitTimer:Cancel() end
+            self.waitTimer = C_Timer.NewTimer(BIND_WAIT, function()
+                self.waitTimer = nil
+                if self.waiting then StopWaiting() end
+            end)
+            self:SetText(L["Press a key..."])
+            if self.SetBackdropBorderColor then self:SetBackdropBorderColor(1, 0.82, 0, 1) end
+        end)
+        bind:SetScript("OnKeyDown", function(self, key)
+            if not self.waiting then return end
+            if key == "ESCAPE" then StopWaiting() return end
+            -- A modifier on its own: wait for the actual key.
+            if key:find("SHIFT") or key:find("CTRL") or key:find("ALT") then return end
+            local combo = (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "")
+                .. (IsShiftKeyDown() and "SHIFT-" or "") .. key
+            ClearBinding(binding)
+            SetBinding(combo, binding)
             SaveKeyBindings()
             StopWaiting()
-            return
-        end
-        self.waiting = true
-        self:EnableKeyboard(true)
-        if self.SetPropagateKeyboardInput then self:SetPropagateKeyboardInput(false) end
-        self:RegisterEvent("GLOBAL_MOUSE_DOWN")
-        if self.waitTimer then self.waitTimer:Cancel() end
-        self.waitTimer = C_Timer.NewTimer(BIND_WAIT, function()
-            self.waitTimer = nil
-            if self.waiting then StopWaiting() end
         end)
-        self:SetText(L["Press a key..."])
-        if self.SetBackdropBorderColor then self:SetBackdropBorderColor(1, 0.82, 0, 1) end
-    end)
-    bind:SetScript("OnKeyDown", function(self, key)
-        if not self.waiting then return end
-        if key == "ESCAPE" then StopWaiting() return end
-        -- A modifier on its own: wait for the actual key.
-        if key:find("SHIFT") or key:find("CTRL") or key:find("ALT") then return end
-        local combo = (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "")
-            .. (IsShiftKeyDown() and "SHIFT-" or "") .. key
-        ClearBinding()
-        SetBinding(combo, BINDING)
-        SaveKeyBindings()
-        StopWaiting()
-    end)
-    bind:SetScript("OnHide", StopWaiting)
-    -- Giving a frame an OnKeyDown script turns its keyboard on: without this, the box took every
-    -- key (movement, Enter, Escape) as soon as the Options page showed.
-    bind:EnableKeyboard(false)
-    bind:SetScript("OnShow", StopWaiting)
-    bind:SetScript("OnEvent", function(self, event)
-        if event == "GLOBAL_MOUSE_DOWN" and self.waiting and not self:IsMouseOver() then StopWaiting() end
-    end)
+        bind:SetScript("OnHide", StopWaiting)
+        -- Giving a frame an OnKeyDown script turns its keyboard on: without this, the box took every
+        -- key (movement, Enter, Escape) as soon as the Options page showed.
+        bind:EnableKeyboard(false)
+        bind:SetScript("OnShow", StopWaiting)
+        bind:SetScript("OnEvent", function(self, event)
+            if event == "GLOBAL_MOUSE_DOWN" and self.waiting and not self:IsMouseOver() then StopWaiting() end
+        end)
+        function bind:Update()
+            if not self.waiting then self:SetText(BindingText(binding)) end
+        end
+        return bind
+    end
+    local rowY = Row(L["Shortcut to open La Taverne"])
+    local bind = NewBindBox(rowY, BINDING, L["Shortcut to open La Taverne"])
+    -- The zone call menu straight away (Calls.lua), without the window.
+    rowY = Row(L["Shortcut for a zone call"])
+    local callBind = NewBindBox(rowY, "LATAVERNE_CALL", L["Shortcut for a zone call"])
 
     -- Window size, and back to the middle of the screen.
     rowY = Row(L["Window size"])
@@ -7254,7 +7276,8 @@ local function BuildOptionsPanel()
     tutorial:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     function p:Refresh()
-        if not bind.waiting then bind:SetText(BindingText()) end
+        bind:Update()
+        callBind:Update()
         for _, dd in ipairs({ scale, chatWindow, alerts, activityAlerts }) do
             if dd.GenerateMenu then dd:GenerateMenu() end
         end

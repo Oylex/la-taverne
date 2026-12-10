@@ -226,9 +226,11 @@ if GetLocale() == "frFR" then
         "Donjons, raids, champs de bataille et activités en même temps : les chefs vous trouvent et vous invitent."
     L["Search for a recipe to see if someone in the guild alliance can make it."] =
         "Cherchez une recette pour voir si quelqu'un de l'alliance de guildes peut la fabriquer."
-    L["Right-click: ask for help where you are."] = "Clic droit : demandez de l'aide là où vous êtes."
-    L["In the lynx tab of the world map: ask for help where you are."] =
-        "Dans l'onglet lynx de la carte du monde : demandez de l'aide là où vous êtes."
+    L["Ask for help where you are: hard quest, under attack, campfire, quest partner."] =
+        "Demandez de l'aide là où vous êtes : quête difficile, attaque, feu de camp, partenaire de quête."
+    L["Ask for help where you are: your guild and the allied guilds see it on their map."] =
+        "Demandez de l'aide là où vous êtes : votre guilde et les guildes alliées le voient sur leur carte."
+    L["Shortcut for a zone call"] = "Raccourci pour un appel de zone"
     L["Next"] = "Suivant"
     L["Skip"] = "Passer"
     L["Reset the tutorial"] = "Réinitialiser le tutoriel"

@@ -12,8 +12,9 @@
 -- whispers them. Players in that zone also get one chat line (Options, Alerts: on by default),
 -- with the new group alert's sound (its "With a sound" box). Never guild-wide in chat.
 -- Made from the map (a round button in its corner, the lynx tab's menu), the minimap button's
--- menu, a key binding and /taverne call: a small window with the calls. Not the main window:
--- the point is to call without leaving the game.
+-- menu, the Availability page (beside I'm available...), a key binding (also set in Options) and
+-- /taverne call: a small window with the calls, apart from the main window, so calling doesn't
+-- need the window open.
 local ADDON, ns = ...
 local Calls = ns.NewModule("Calls")
 local L = ns.L
@@ -449,6 +450,7 @@ end
 
 function Calls.Refresh()
     if MapShown() then provider:RefreshAllData() end
+    ns.UI:Refresh() -- (the Availability page's button, green while my call is on)
 end
 
 local function Register()

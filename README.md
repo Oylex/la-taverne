@@ -113,7 +113,7 @@ For moving a character, often an alt, from one guild of the alliance to another.
 - Your party and raid show with a gold ring, bigger than the game's own dots. **Flash my group (5 s)** makes them beat so you find them at a glance: the round button in the map's bottom left corner while you're in a group (on OpenMap's map too), or the lynx tab's menu on the game's map.
 - To show or hide your guild's and the allies' dots: the lynx tab on the world map, or **Options > Map**.
 - Zoomed out to Azeroth, the dots of both continents show together, each on its own continent.
-- **Zone call:** ask for help where you are: a hard quest or an elite, under attack (PvP), a campfire with buffs, or a quest partner. Open it from the round button in the map's corner, the minimap button's menu or a key binding. Players in that zone get a chat line; your guild and the allied guilds see an icon on your dot, and a click on it whispers you. A call lasts 3 or 10 minutes, and ends when you leave the zone. To skip the chat lines: **Options > Alerts**.
+- **Zone call:** ask for help where you are: a hard quest or an elite, under attack (PvP), a campfire with buffs, or a quest partner. Open it from **Availability** (beside **I'm available...**), the round button in the map's corner, the minimap button's menu or a key binding (set it in **Options**). Players in that zone get a chat line; your guild and the allied guilds see an icon on your dot, and a click on it whispers you. A call lasts 3 or 10 minutes, and ends when you leave the zone. To skip the chat lines: **Options > Alerts**.
 
 ### Auto-invite
 
@@ -273,7 +273,7 @@ Pour passer un personnage, souvent un alt, d'une guilde de l'alliance à une aut
 - Votre groupe et votre raid ont un anneau doré, plus gros que les points du jeu. **Faire clignoter mon groupe (5 s)** les fait battre pour les repérer d'un coup d'œil : le bouton rond en bas à gauche de la carte quand vous êtes en groupe (sur la carte d'OpenMap aussi), ou le menu de l'onglet lynx sur la carte du jeu.
 - Pour afficher ou cacher les points de votre guilde et des alliés : l'onglet lynx sur la carte du monde, ou **Options > Carte**.
 - En vue d'Azeroth, les points des deux continents s'affichent ensemble, chacun sur son continent.
-- **Appel de zone :** demandez de l'aide là où vous êtes : une quête difficile ou un élite, une attaque (JcJ), un feu de camp avec des buffs, ou un partenaire de quête. Ouvrez-le avec le bouton rond dans le coin de la carte, le menu du bouton de la minicarte ou un raccourci. Les joueurs de cette zone ont une ligne dans le chat ; votre guilde et les guildes alliées voient une icône sur votre point, et un clic dessus vous chuchote. Un appel dure 3 ou 10 minutes, et se termine quand vous quittez la zone. Pour ne pas avoir les lignes dans le chat : **Options > Alertes**.
+- **Appel de zone :** demandez de l'aide là où vous êtes : une quête difficile ou un élite, une attaque (JcJ), un feu de camp avec des buffs, ou un partenaire de quête. Ouvrez-le depuis **Disponibilités** (à côté de **Je suis disponible...**), avec le bouton rond dans le coin de la carte, le menu du bouton de la minicarte ou un raccourci (réglable dans **Options**). Les joueurs de cette zone ont une ligne dans le chat ; votre guilde et les guildes alliées voient une icône sur votre point, et un clic dessus vous chuchote. Un appel dure 3 ou 10 minutes, et se termine quand vous quittez la zone. Pour ne pas avoir les lignes dans le chat : **Options > Alertes**.
 
 ### Invitation automatique
 
