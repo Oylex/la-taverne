@@ -544,7 +544,10 @@ local function ShowReagents()
     if selected then reagents, whole = ns.Recipes:Reagents(selected) end
     strip:SetShown(#reagents > 0)
     -- (too many for one line, as 7 reagents: they go on under the first, after the label)
-    local start = strip.label:GetStringWidth() + 8
+    -- (the item made and the reagents start at the same x: after the wider of their labels)
+    local start = math.max(strip.label:GetStringWidth(), panel.makes.label:GetStringWidth()) + 10
+    panel.makes.icon:ClearAllPoints()
+    panel.makes.icon:SetPoint("LEFT", panel.makes, "LEFT", start, 0)
     local width = (panel.right:GetWidth() or 0) - 8
     if width < 100 then width = 400 end
     local x, line = start, 0
