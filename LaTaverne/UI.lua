@@ -1465,7 +1465,7 @@ end
 -- badges like the role icons (a gold rim, the icon cut round), with their count.
 local BACKUP_ICON = "Interface\\Icons\\INV_Misc_PocketWatch_02"
 local WAITING_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
-local BADGE_SIZE = 20
+local BADGE_SIZE = 18 -- (the role icons draw a little inside their 20: the same size seen)
 local DISC = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- (a white disc)
 
 local function NewCountBadge(row, icon, color)
@@ -1475,10 +1475,10 @@ local function NewCountBadge(row, icon, color)
     b.rim:SetPoint("LEFT")
     b.rim:SetSize(BADGE_SIZE, BADGE_SIZE)
     b.rim:SetTexture(DISC)
-    b.rim:SetVertexColor(0.75, 0.62, 0.3)
+    b.rim:SetVertexColor(0.42, 0.36, 0.22) -- (dark, thin: like the role icons' rim)
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetPoint("CENTER", b.rim)
-    b.icon:SetSize(BADGE_SIZE - 3, BADGE_SIZE - 3)
+    b.icon:SetSize(BADGE_SIZE - 2, BADGE_SIZE - 2)
     b.icon:SetTexture(icon)
     b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     local mask = b:CreateMaskTexture()
