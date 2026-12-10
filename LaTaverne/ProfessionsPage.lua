@@ -362,8 +362,8 @@ local function ZoneOf(name)
     return member and member.zone
 end
 
--- A profession's answer, in one line: "225/300 · Kaz (alt, 150/300)". The skill only when
--- known.
+-- A profession's answer, in one line, each character named with its skill: "Alys 225/300 ·
+-- Kaz (alt) 150/300". The skill only when known.
 local function SkillText(c)
     return c.rank and (c.max and c.max > 0 and (c.rank .. "/" .. c.max) or tostring(c.rank)) or nil
 end
@@ -372,9 +372,10 @@ local function HasLine(answer)
     for _, c in ipairs(answer.chars) do
         if c.alt then
             local skill = SkillText(c)
-            alts[#alts + 1] = skill and format(L["%s (alt, %s)"], c.name, skill) or format(L["%s (alt)"], c.name)
+            alts[#alts + 1] = format(L["%s (alt)"], c.name) .. (skill and ("  |cffffffff" .. skill .. "|r") or "")
         else
-            own = SkillText(c) or L["has it"]
+            local skill = SkillText(c)
+            own = c.name .. "  " .. (skill and ("|cffffffff" .. skill .. "|r") or L["has it"])
         end
     end
     local parts = {}

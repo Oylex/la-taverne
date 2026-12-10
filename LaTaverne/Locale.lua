@@ -1567,7 +1567,6 @@ if GetLocale() == "frFR" then
     L["Makes:"] = "Fabrique :"
     L["has it"] = "l'a"
     L["%s (alt)"] = "%s (alt)"
-    L["%s (alt, %s)"] = "%s (alt, %s)"
     L["Who has it in your guild and the allied guilds, and their skill"] = "Qui l'a dans votre guilde et les guildes alliées, et son niveau"
     L["Search for who has it: your guild and the allied guilds answer."] = "Cherchez qui l'a : votre guilde et les guildes alliées répondent."
     L["Nobody online has it, or nobody who can answer."] = "Personne en ligne ne l'a, ou personne qui peut répondre."
