@@ -1054,9 +1054,14 @@ function ns.BuildProfessionsPanel()
     p.makes:Hide()
 
     p.ask = K.NewButton(right, L["Search"], 140, 24)
-    K.WithTooltip(p.ask, { L["Search"],
-        L["Searches your guild and the allied guilds in the background: nothing is written in chat. Those whose characters know the recipe answer within a few seconds."],
-        L["One search every 5 seconds."] })
+    -- (a profession picked and no recipe: who has the profession)
+    p.ask:SetScript("OnEnter", function(self)
+        K.ShowTooltip(self, { L["Search"], (browse and not selected)
+            and L["Searches your guild and the allied guilds in the background: nothing is written in chat. Those who have the profession answer within a few seconds, with their skill."]
+            or L["Searches your guild and the allied guilds in the background: nothing is written in chat. Those whose characters know the recipe answer within a few seconds."],
+            L["One search every 5 seconds."] })
+    end)
+    p.ask:SetScript("OnLeave", function() GameTooltip:Hide() end)
     p.ask:SetScript("OnClick", function()
         if browse and not selected then
             local ok, sent = ns.Recipes:AskProfession(browse)

@@ -581,14 +581,21 @@ local function OfflineGuildmate(name)
     return m ~= nil and not m.online
 end
 
+-- Whose answers these are: my guild (test mode's apart). The saved variables are the account's:
+-- a character in another guild, not allied, must not see (nor drop) this guild's answers.
+local function CacheScope()
+    return (ns.Guild:IsSandbox() and "test:" or "") .. (ns.Guild:GetName() or "")
+end
+
 -- A new search of kind ("r": a recipe, "p": a profession) and key: its entry started over.
 local function CacheStart(kind, key)
     local c = Cache()[kind]
     local old = c[key]
+    local scope = CacheScope()
     local entry = { t = Now(), list = {} }
     for _, a in ipairs(type(old) == "table" and type(old.list) == "table" and old.list or {}) do
         if type(a) == "table" and type(a.from) == "string" and tonumber(a.t) and Now() - a.t < CACHE_KEEP
-            and OfflineGuildmate(a.from) then
+            and (a.g ~= scope or OfflineGuildmate(a.from)) then
             entry.list[#entry.list + 1] = a
         end
     end
@@ -623,23 +630,28 @@ local function CacheAnswer(kind, key, answer)
     for _, ch in ipairs(answer.chars) do
         chars[#chars + 1] = { name = ch.name, alt = ch.alt or nil, rank = ch.rank, max = ch.max }
     end
-    local from = ns.NameKey(answer.from)
+    local from, scope = ns.NameKey(answer.from), CacheScope()
     for i, a in ipairs(entry.list) do
-        if ns.NameKey(a.from) == from then
+        if ns.NameKey(a.from) == from and a.g == scope then
             table.remove(entry.list, i)
             break
         end
     end
     entry.list[#entry.list + 1] = { from = answer.from, chars = chars, help = answer.help or nil, t = Now(),
-        cached = true }
+        cached = true, g = scope }
 end
 
 -- The last search's answers kept for a recipe ("r", its ID) or a profession ("p", its skill
--- line): { t = when searched, list = { { from, chars, help, t = when answered, cached } } }, or nil.
+-- line), heard in my guild's scope (CacheScope): { t = when searched, list = { { from, chars,
+-- help, t = when answered, cached } } }, or nil.
 function Recipes:Cached(kind, key)
     local entry = Cache()[kind][key]
     if type(entry) ~= "table" or not tonumber(entry.t) or type(entry.list) ~= "table" then return nil end
-    return entry
+    local scope, list = CacheScope(), {}
+    for _, a in ipairs(entry.list) do
+        if a.g == scope then list[#list + 1] = a end
+    end
+    return { t = entry.t, list = list }
 end
 
 local function PruneCache()

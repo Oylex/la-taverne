@@ -1584,6 +1584,7 @@ if GetLocale() == "frFR" then
     L["Pick a recipe on the left."] = "Choisissez une recette à gauche."
     L["Search"] = "Rechercher"
     L["Searches your guild and the allied guilds in the background: nothing is written in chat. Those whose characters know the recipe answer within a few seconds."] = "Cherche dans votre guilde et les guildes alliées en arrière-plan : rien n'est écrit dans le chat. Ceux dont les personnages connaissent la recette répondent en quelques secondes."
+    L["Searches your guild and the allied guilds in the background: nothing is written in chat. Those who have the profession answer within a few seconds, with their skill."] = "Cherche dans votre guilde et les guildes alliées en arrière-plan : rien n'est écrit dans le chat. Ceux qui ont ce métier répondent en quelques secondes, avec leur niveau."
     L["One search every 5 seconds."] = "Une recherche toutes les 5 secondes."
     L["Nothing was sent: no guild or alliance channel is ready yet."] = "Rien n'a été envoyé : aucun canal de guilde ou d'alliance n'est encore prêt."
     L["Search for who can make it: your guild and the allied guilds answer."] = "Recherchez qui peut la fabriquer : votre guilde et les guildes alliées répondent."
