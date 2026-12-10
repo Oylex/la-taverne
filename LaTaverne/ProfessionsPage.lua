@@ -294,6 +294,12 @@ local function InitSuggestion(row, entry)
         row.glow = row:CreateTexture(nil, "BACKGROUND", nil, 1)
         row.glow:SetAllPoints()
         row.glow:SetColorTexture(1, 0.82, 0, 0.18)
+        -- Under the mouse: lit, as the game's lists.
+        row.hover = row:CreateTexture(nil, "HIGHLIGHT")
+        row.hover:SetAllPoints()
+        row.hover:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+        row.hover:SetBlendMode("ADD")
+        row.hover:SetAlpha(0.6)
         row:EnableMouse(true)
         row:SetScript("OnMouseUp", function(self)
             local e = self.entry
@@ -334,19 +340,17 @@ local function InitSuggestion(row, entry)
     row.glow:SetShown(entry.id == selected)
 end
 
--- Who knows it, in one line: "Kaz, alt of Alys" style. The one who answered is the character to
+-- Who knows it, in one line: "knows it · Kaz (alt)". The one who answered is the character to
 -- whisper; an alt of theirs that knows it is named.
 local function KnowsLine(answer)
-    local own, alts = false, {}
-    for _, c in ipairs(answer.chars) do
-        if c.alt then alts[#alts + 1] = c.name else own = true end
-    end
     local parts = {}
-    if own then parts[#parts + 1] = L["knows it"] end
-    if #alts > 0 then
-        parts[#parts + 1] = format(#alts == 1 and L["on their alt %s"] or L["on their alts %s"], table.concat(alts, ", "))
+    for _, c in ipairs(answer.chars) do
+        if not c.alt then table.insert(parts, 1, L["knows it"]) end
     end
-    return table.concat(parts, ", ")
+    for _, c in ipairs(answer.chars) do
+        if c.alt then parts[#parts + 1] = format(L["%s (alt)"], c.name) end
+    end
+    return table.concat(parts, "  ·  ")
 end
 
 -- Where the one who answered is: the zone they share on the map (AllyMap.lua), else, for a
@@ -358,8 +362,8 @@ local function ZoneOf(name)
     return member and member.zone
 end
 
--- A profession's answer, in one line: "225/300, on their alt Kaz (150/300)". The skill only
--- when known.
+-- A profession's answer, in one line: "225/300 · Kaz (alt, 150/300)". The skill only when
+-- known.
 local function SkillText(c)
     return c.rank and (c.max and c.max > 0 and (c.rank .. "/" .. c.max) or tostring(c.rank)) or nil
 end
@@ -368,17 +372,15 @@ local function HasLine(answer)
     for _, c in ipairs(answer.chars) do
         if c.alt then
             local skill = SkillText(c)
-            alts[#alts + 1] = c.name .. (skill and (" (" .. skill .. ")") or "")
+            alts[#alts + 1] = skill and format(L["%s (alt, %s)"], c.name, skill) or format(L["%s (alt)"], c.name)
         else
             own = SkillText(c) or L["has it"]
         end
     end
     local parts = {}
     if own then parts[#parts + 1] = own end
-    if #alts > 0 then
-        parts[#parts + 1] = format(#alts == 1 and L["on their alt %s"] or L["on their alts %s"], table.concat(alts, ", "))
-    end
-    return table.concat(parts, ", ")
+    for _, alt in ipairs(alts) do parts[#parts + 1] = alt end
+    return table.concat(parts, "  ·  ")
 end
 
 local function InitAnswer(row, answer)
