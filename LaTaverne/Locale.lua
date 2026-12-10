@@ -175,6 +175,10 @@ if GetLocale() == "frFR" then
     L["next:"] = "prochain :"
     L["Going: %d/%d"] = "Viennent : %d/%d"
     L["Backups: %d"] = "Réserves : %d"
+    L["%d online"] = "%d en ligne"
+    L["Online at levels %d to %d: %d"] = "En ligne du niveau %d au niveau %d : %d"
+    L["Your guild and the allied players seen online, 5 levels around the dungeon's. Few: look elsewhere too; many: a better chance someone joins."] =
+        "Votre guilde et les joueurs alliés vus en ligne, à 5 niveaux près de ceux du donjon. Peu : cherchez aussi ailleurs ; beaucoup : plus de chances que quelqu'un vienne."
     L["Waiting: %d"] = "En attente : %d"
     L["Not this week: %d"] = "Absents cette fois : %d"
     L["You: not this week."] = "Vous : pas cette fois."

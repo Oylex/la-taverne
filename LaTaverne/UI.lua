@@ -3477,6 +3477,49 @@ local function BuildCreateForm(parent)
         onPick = function(key) f.dungeon = key; f.error = nil; f:Refresh() end,
     })
     dropdown:SetPoint("TOPLEFT", COL, -78)
+    -- In it, on the right: how many players online are near the dungeon's levels (its range, 5
+    -- levels either side), my guild's and the allied ones seen: few, look elsewhere too; many,
+    -- a better chance someone joins. Hover: what it counts.
+    local NEAR_LEVELS = 5
+    local MAX_LEVEL = 60
+    dropdown.near = NewLabel(dropdown, "", "GameFontHighlightSmall")
+    dropdown.near:SetPoint("RIGHT", dropdown.arrow, "LEFT", -4, 0)
+    dropdown.text:SetPoint("RIGHT", dropdown.near, "LEFT", -6, 0)
+    -- Online players (not me, not in my group) from lo to hi: count, lo, hi; nil: no range.
+    local function NearLevel(d)
+        if not (d and d.min and d.max) then return nil end
+        local lo, hi = math.max(1, d.min - NEAR_LEVELS), math.min(MAX_LEVEL, d.max + NEAR_LEVELS)
+        local n, seen = 0, {}
+        for _, p in ipairs(ns.Players:GetOnline()) do
+            local key = p.key or ns.NameKey(p.name)
+            local level = tonumber(p.level)
+            local short = p.name and Ambiguate(p.name, "none")
+            if key and not seen[key] and level and level >= lo and level <= hi and not ns.IsMe(p.name)
+                and not (short and (UnitInParty(short) or UnitInRaid(short))) then
+                seen[key] = true
+                n = n + 1
+            end
+        end
+        return n, lo, hi
+    end
+    function dropdown:UpdateNear()
+        local d = f.dungeon and ns.DungeonByKey(f.dungeon)
+        local n, lo, hi = NearLevel(d)
+        self.nearCount, self.nearLo, self.nearHi = n, lo, hi
+        self.near:SetText(n and ((n == 0 and "|cff808080" or "|cff9fdf7f") .. format(L["%d online"], n) .. "|r") or "")
+    end
+    dropdown:HookScript("OnEnter", function(self)
+        if not self.nearCount then return end
+        if not GameTooltip:IsOwned(self) then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:ClearLines()
+        else
+            GameTooltip:AddLine(" ")
+        end
+        GameTooltip:AddLine(format(L["Online at levels %d to %d: %d"], self.nearLo, self.nearHi, self.nearCount), 1, 0.82, 0)
+        GameTooltip:AddLine(L["Your guild and the allied players seen online, 5 levels around the dungeon's. Few: look elsewhere too; many: a better chance someone joins."], 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
     -- Beside it: the available players who'd fit (a missing role, a dungeon they want or at
     -- their level). Hover: who; click: add one to the players invited when the group is posted.
     local availHint = CreateFrame("Button", nil, f)
@@ -3920,6 +3963,7 @@ local function BuildCreateForm(parent)
             self.error = nil
         end
         dropdown:Update()
+        dropdown:UpdateNear()
         -- Dungeon or activity: which rows show, and where the rest starts.
         local activity = self.activity == true
         local later = self.later == true
