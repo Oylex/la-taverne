@@ -3510,7 +3510,7 @@ local function BuildCreateForm(parent)
         local d = f.dungeon and ns.DungeonByKey(f.dungeon)
         local n, lo, hi = NearLevel(d)
         self.nearCount, self.nearLo, self.nearHi = n, lo, hi
-        near.text:SetText(n and ((n == 0 and "|cff808080" or "|cff9fdf7f") .. format(L["%d online"], n) .. "|r") or "")
+        near.text:SetText(n and ((n == 0 and "|cff808080" or "|cff9fdf7f") .. format(n == 1 and L["%d potential candidate online"] or L["%d potential candidates online"], n) .. "|r") or "")
         near:SetWidth(math.max(1, near.text:GetStringWidth()))
         near:SetShown(n ~= nil)
     end
