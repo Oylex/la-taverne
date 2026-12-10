@@ -1614,7 +1614,8 @@ if GetLocale() == "frFR" then
     L["this character"] = "ce personnage"
     L["(test)"] = "(test)"
     L["Answering questions: %s, available to help: %s"] = "Réponses aux questions : %s, disponible pour aider : %s"
-    L["/taverne recipes find <text> | ask <id or text> | share on|off | help on|off | save | sweep"] = "/taverne recipes find <texte> | ask <numéro ou texte> | share on|off | help on|off | save | sweep"
+    L["/taverne recipes find <text> | ask <id or text> | share on|off | help on|off | save | sweep | dump"] = "/taverne recipes find <texte> | ask <numéro ou texte> | share on|off | help on|off | save | sweep | dump"
+    L["Recipe names saved for %s: %d recipes. /reload (or log out) writes them to the saved variables."] = "Noms des recettes enregistrés pour %s : %d recettes. /reload (ou déconnectez-vous) les écrit dans les variables sauvegardées."
     L["Profession recipes are now shared: when someone in your guild or an allied guild asks who can make a recipe, La Taverne answers for your characters that know it, your alts in the guild or an allied guild too. To stop: the Professions tab, Share my recipes."] = "Les recettes de métier sont maintenant partagées : quand quelqu'un de votre guilde ou d'une guilde alliée demande qui peut fabriquer une recette, La Taverne répond pour vos personnages qui la connaissent, vos alts de la guilde ou d'une guilde alliée aussi. Pour arrêter : l'onglet Métiers, Partager mes recettes."
 
     -- Map: my group (AllyMap.lua)

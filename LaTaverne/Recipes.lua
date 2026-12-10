@@ -627,6 +627,20 @@ ns.commands.recipes = function(arg)
         local on = rest:lower() ~= "off"
         if sub == "share" then Recipes:SetSharing(on) else Recipes:SetHelping(on) end
         ns.Print(format(sub == "share" and L["Answering questions about my recipes: %s"] or L["Available to help: %s"], OnOff(on)))
+    elseif sub == "dump" then
+        -- Every recipe's name in this client's language, saved for the shipped name list (plan 14:
+        -- .dev/tools/recipe_names.py reads it). Run on a French and an English client.
+        if not ready then
+            ns.Print(L["The recipe list isn't ready yet."])
+            return
+        end
+        local names, profs = {}, {}
+        for _, entry in ipairs(entries) do names[entry.id] = entry.name end
+        for prof, name in pairs(profNames) do profs[prof] = name end
+        ns.db.recipeNameDump = ns.db.recipeNameDump or {}
+        ns.db.recipeNameDump[GetLocale()] = { build = Build(), t = Now(), count = #entries, names = names, profs = profs }
+        ns.Print(format(L["Recipe names saved for %s: %d recipes. /reload (or log out) writes them to the saved variables."],
+            GetLocale(), #entries))
     elseif sub == "sweep" then
         ns.Print(Recipes:StartSweep() and L["Recipe list: building it again..."] or L["Recipe list: already being built, or not possible here."])
     elseif sub == "find" and rest ~= "" then
@@ -677,6 +691,6 @@ ns.commands.recipes = function(arg)
             end
         end
         ns.Print(format(L["Answering questions: %s, available to help: %s"], OnOff(Recipes:IsSharing()), OnOff(Recipes:IsHelping())))
-        ns.Print(L["/taverne recipes find <text> | ask <id or text> | share on|off | help on|off | save | sweep"])
+        ns.Print(L["/taverne recipes find <text> | ask <id or text> | share on|off | help on|off | save | sweep | dump"])
     end
 end
