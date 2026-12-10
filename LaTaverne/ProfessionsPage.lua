@@ -17,7 +17,7 @@ local L = ns.L
 local function Kit() return ns.UIKit end
 
 local SUGGEST_H = 24     -- a suggestion row
-local PROF_H = 30        -- a profession's row: the 12 fill the box, no scroll bar
+local PROF_H = 30        -- a profession's row, at least (taller: the professions fill the box)
 local TWO_LINES_H = 36   -- a recipe with its name in the other language on a second line
 local ANSWER_H = 40      -- an answer row
 local SEARCHING_FOR = 15 -- seconds "Searching..." is shown after asking (answers still come after)
@@ -724,6 +724,7 @@ Fill = function()
         for _, prof in ipairs(R:IsReady() and R:ProfessionList() or {}) do
             list[#list + 1] = { kind = "prof", prof = prof.prof, name = prof.name, icon = prof.icon }
         end
+        p.profCount = #list
     else
         list = R:Search(text, SUGGEST_MAX)
     end
@@ -976,7 +977,11 @@ function ns.BuildProfessionsPanel()
 
     -- (rows: a profession's taller, a recipe's with its other name on two lines)
     p.suggestions = K.NewScrollList(p, function(e)
-        if e.kind == "prof" then return PROF_H end
+        if e.kind == "prof" then
+            -- (shared out over the box's height, never so tall a scroll bar shows)
+            local h = p.suggestions and p.suggestions:GetHeight() or 0
+            return math.max(PROF_H, math.floor(h / math.max(1, p.profCount or 12)))
+        end
         if e.id and ns.Recipes:OtherName(e.id) then return TWO_LINES_H end
         return SUGGEST_H
     end, InitSuggestion)
