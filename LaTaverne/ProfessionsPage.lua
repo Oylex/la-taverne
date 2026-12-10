@@ -820,8 +820,9 @@ function ns.BuildProfessionsPanel()
     iconFrame:SetPoint("LEFT", 4, 0)
     iconFrame:EnableMouse(true)
     iconFrame:SetScript("OnEnter", function(self)
+        -- (the recipe's own tooltip, as in the list: the item it makes has its own line below)
         local entry = selected and ns.Recipes:Get(selected)
-        if entry then RecipeTooltip(self, entry) end
+        if entry then RecipeTooltip(self, entry, true) end
     end)
     iconFrame:SetScript("OnLeave", HideRecipeTooltip)
     p.chosenIcon = iconFrame:CreateTexture(nil, "ARTWORK")
