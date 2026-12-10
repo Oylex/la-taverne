@@ -360,11 +360,6 @@ end
 
 -- Who knows a recipe, under the one who answered (the character to whisper). Nothing when the one who answered knows it: their name says it all. Else the other characters
 -- of theirs that do ("alt" is vague: the one answering may be the alt, the recipe on the main).
-local function OtherChars(names)
-    if #names == 0 then return nil end
-    return format(#names == 1 and L["On another character: %s"] or L["On other characters: %s"],
-        table.concat(names, ", "))
-end
 -- (not named: what matters is that they'd have to log on another one)
 local function KnowsLine(answer)
     for _, c in ipairs(answer.chars) do
@@ -387,28 +382,19 @@ local function ZoneOf(name)
     return member and member.zone
 end
 
--- A profession's answer, in one line, each character named with its skill: "Alys 225/300 ·
--- On another character: Kaz 150/300". The skill only when known.
+-- A profession's answer, as a recipe's: the character they're on (the one to whisper) and its
+-- skill under the name; their other characters with it behind the icon, with their skills (worth
+-- knowing even when the one they're on has it: an alt may be far higher). The skill only when
+-- known.
 local function SkillText(c)
     return c.rank and (c.max and c.max > 0 and (c.rank .. "/" .. c.max) or tostring(c.rank)) or nil
 end
-local function HasLine(answer)
+local function SplitChars(answer)
     local own, others = nil, {}
-    for _, c in ipairs(answer.chars) do
-        local skill = SkillText(c)
-        if c.alt then
-            others[#others + 1] = c.name .. (skill and ("  |cffffffff" .. skill .. "|r") or "")
-        else
-            own = c.name .. "  " .. (skill and ("|cffffffff" .. skill .. "|r") or L["has it"])
-        end
+    for _, c in ipairs(answer.chars or {}) do
+        if c.alt then others[#others + 1] = c else own = c end
     end
-    -- (built one by one: { own, ... } with own nil, an answer from alts only, left a hole that
-    -- table.concat refused)
-    local parts = {}
-    if own then parts[#parts + 1] = own end
-    local rest = OtherChars(others)
-    if rest then parts[#parts + 1] = rest end
-    return #parts > 0 and table.concat(parts, "  ·  ") or nil
+    return own, others
 end
 
 local function InitAnswer(row, answer)
@@ -452,11 +438,24 @@ local function InitAnswer(row, answer)
         row.other.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         row.other:EnableMouse(true)
         row.other:SetScript("OnEnter", function(self)
-            local lines = { L["On another character"],
-                L["This player knows it on another of their characters: they'd have to log on it to make it."] }
-            local a = self:GetParent().answer
-            for _, c in ipairs(a and a.chars or {}) do
-                if c.alt then lines[#lines + 1] = "|cffffffff" .. c.name .. "|r" end
+            local row2 = self:GetParent()
+            local a = row2.answer
+            if not a then return end
+            local own, others = SplitChars(a)
+            local lines
+            if not row2.isProf then
+                lines = { L["On another character"],
+                    L["This player knows it on another of their characters: they'd have to log on it to make it."] }
+            elseif own then
+                lines = { L["Also on other characters"],
+                    L["This player has it on other characters too: they'd have to log on one to use it."] }
+            else
+                lines = { L["On another character"],
+                    L["This player has it on another of their characters: they'd have to log on it to use it."] }
+            end
+            for _, c in ipairs(others) do
+                local skill = row2.isProf and SkillText(c)
+                lines[#lines + 1] = "|cffffffff" .. c.name .. "|r" .. (skill and ("  " .. skill) or "")
             end
             K.ShowTooltip(self, lines)
         end)
@@ -487,7 +486,10 @@ local function InitAnswer(row, answer)
     -- (a past answer isn't marked: it's the saved one, the profession's when one is shown)
     local isProf = answer.isProf or (cached and ProfView()) or false
     local zone = not answer.mine and not cached and ZoneOf(answer.from)
-    local otherOnly = not isProf and KnowsLine(answer) ~= nil
+    local own, others = SplitChars(answer)
+    -- (the icon: a recipe known only on another character; a profession on others at all)
+    local otherOnly = (isProf and #others > 0) or (not isProf and KnowsLine(answer) ~= nil)
+    row.isProf = isProf
     row.name:SetText((answer.mine and ("|cff808080" .. L["You"] .. ":|r ") or "")
         .. (cached and "|cff9a8a50" or "|cffffd100") .. answer.from .. "|r")
     row.info:SetAlpha(cached and 0.6 or 1)
@@ -510,7 +512,8 @@ local function InitAnswer(row, answer)
         bits[1] = "|cff808080" .. format(L["answered %s ago"], Ago(GetServerTime() - answer.t)) .. "|r"
             .. (online and ("  |cff20ff20" .. L["online"] .. "|r") or "")
     end
-    if isProf then bits[#bits + 1] = HasLine(answer) end
+    local skill = isProf and own and SkillText(own)
+    if skill then bits[#bits + 1] = "|cffffffff" .. format(L["Skill %s"], skill) .. "|r" end
     for _, c in ipairs(answer.chars) do
         local left = c.readyAt and c.readyAt - GetTime()
         if left and left > 0 then
@@ -564,19 +567,22 @@ local function PastStatus(entry, fallback)
 end
 
 -- The answers in order: mine first, then the ones available to help, then as they came.
--- A profession's: then the highest skill first (the best of their characters; unknown last).
-local function BestSkill(a)
+-- A profession's: those who have it on the character they're on first (they can use it now),
+-- highest skill first; then those who'd have to log on another, by that one's skill.
+local function SkillKey(a)
+    local own, others = SplitChars(a)
+    if own then return tonumber(own.rank) or 0 end
     local best = 0
-    for _, c in ipairs(a.chars or {}) do best = math.max(best, tonumber(c.rank) or 0) end
-    return best
+    for _, c in ipairs(others) do best = math.max(best, tonumber(c.rank) or 0) end
+    return best - 1000
 end
 local function SortedAnswers(q, bySkill)
     local list = {}
     for i, key in ipairs(q.order) do
         local a = q.answers[key]
         if a then
-            a.rank = (a.mine and 0 or a.help and 1 or 2) * 100000
-                + (bySkill and (1000 - math.min(999, BestSkill(a))) * 100 or 0) + i
+            a.rank = (a.mine and 0 or a.help and 1 or 2) * 1000000
+                + (bySkill and (1000 - math.max(-999, math.min(999, SkillKey(a)))) * 100 or 0) + i
             list[#list + 1] = a
         end
     end
