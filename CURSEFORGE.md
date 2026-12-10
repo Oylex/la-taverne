@@ -35,7 +35,7 @@ Everything works inside your own guild right away. Linking allied guilds is done
 
 1. Install La Taverne and log in. Everyone who wants to use it needs the addon.
 2. Open it with the minimap button (right-click for a quick menu), the game's add-on menu, `/taverne`, or a key binding (Options > Key Bindings > AddOns).
-3. The tabs on the side: **Groups**, **Availability**, **Zone**, **Professions**, **Recruiting** (with a Guild Alliance), **Auto-invite** (turned on in Options); at the bottom, **Alliance**, **Setup** (only for players who can edit the Guild Info) and **Options**. A green dot on a tab means something of yours is running there.
+3. The tabs on the side: **Groups**, **Availability**, **Zone**, **Professions**, **Auto-invite** (turned on in Options); at the bottom, **Recruiting** (with a Guild Alliance), **Alliance**, **Setup** (only for players who can edit the Guild Info) and **Options**. A green dot on a tab means something of yours is running there.
 
 ### Groups
 
@@ -196,7 +196,7 @@ Tout marche tout de suite dans votre guilde. Le lien avec les guildes alliées s
 
 1. Installez La Taverne et connectez-vous. Chaque joueur qui veut l'utiliser a besoin de l'addon.
 2. Ouvrez-la avec le bouton de la minicarte (clic droit pour un menu rapide), le menu des addons du jeu, `/taverne`, ou un raccourci clavier (Options > Raccourcis > AddOns).
-3. Les onglets sur le côté : **Groupes**, **Disponibilités**, **Zone**, **Métiers**, **Recrutement** (avec une Alliance de guildes), **Invitation automatique** (à activer dans les Options) ; en bas, **Alliance**, **Configuration** (seulement pour qui peut modifier les infos de guilde) et **Options**. Un point vert sur un onglet veut dire que quelque chose à vous y est en cours.
+3. Les onglets sur le côté : **Groupes**, **Disponibilités**, **Zone**, **Métiers**, **Invitation automatique** (à activer dans les Options) ; en bas, **Recrutement** (avec une Alliance de guildes), **Alliance**, **Configuration** (seulement pour qui peut modifier les infos de guilde) et **Options**. Un point vert sur un onglet veut dire que quelque chose à vous y est en cours.
 
 ### Groupes
 

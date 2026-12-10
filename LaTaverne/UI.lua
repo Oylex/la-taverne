@@ -7559,19 +7559,19 @@ local SECTIONS = {
       icon = { "Interface\\Icons\\Spell_Fire_Flare", "Interface\\Icons\\Spell_Holy_MindVision",
           "Interface\\Icons\\INV_Torch_Lit" },
       pages = { "relay" } },
+    -- Auto-invite: a horn, calling people in.
+    { key = "autoinvite", label = "Auto-invite",
+      icon = { "Interface\\Icons\\INV_Misc_Horn_01", "Interface\\Icons\\Ability_Warrior_BattleShout" },
+      pages = { "autoinvite", "autoinviteSettings" } },
+    -- Pinned to the bottom of the side bar, last one lowest: Recruiting, Alliance, Setup,
+    -- Options. Setup: players who can edit the Guild Info only; everything La Taverne writes
+    -- there (the alliance, who can use auto-invite).
     -- Recruiting (RecruitPage.lua): moving between the guilds of the alliance. A letter (an
     -- application), then a guild charter.
     { key = "recruiting", label = "Recruiting",
       icon = { "Interface\\Icons\\INV_Letter_15", "Interface\\Icons\\INV_Misc_Note_02",
           "Interface\\Icons\\INV_Misc_Note_01" },
-      pages = { "recruiting" } },
-    -- Auto-invite: a horn, calling people in.
-    { key = "autoinvite", label = "Auto-invite",
-      icon = { "Interface\\Icons\\INV_Misc_Horn_01", "Interface\\Icons\\Ability_Warrior_BattleShout" },
-      pages = { "autoinvite", "autoinviteSettings" } },
-    -- Pinned to the bottom of the side bar, last one lowest: Alliance, Setup, Options. Setup:
-    -- players who can edit the Guild Info only; everything La Taverne writes there (the alliance,
-    -- who can use auto-invite).
+      pages = { "recruiting" }, bottom = true },
     { key = "network", label = "Alliance", icon = "Interface\\Icons\\INV_Shirt_GuildTabard_01",
       pages = { "network" }, bottom = true },
     { key = "setup", label = "Setup",
