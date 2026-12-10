@@ -3479,7 +3479,8 @@ local function BuildCreateForm(parent)
     dropdown:SetPoint("TOPLEFT", COL, -78)
     -- Right of it: how many players online are near the dungeon's levels (its range, 5 levels
     -- either side), my guild's and the allied ones seen: few, look elsewhere too; many, a better
-    -- chance someone joins. Hover: what it counts.
+    -- chance someone joins. An activity: the players in its zone now, right of the zone. Hover:
+    -- what it counts.
     local NEAR_LEVELS = 5
     local MAX_LEVEL = 60
     local near = CreateFrame("Frame", nil, f)
@@ -3489,6 +3490,36 @@ local function BuildCreateForm(parent)
     near.text = NewLabel(near, "", "GameFontHighlightSmall")
     near.text:SetPoint("LEFT")
     dropdown.near = near
+    -- (not me, not in my group)
+    local function Candidate(name)
+        local short = name and Ambiguate(name, "none")
+        return short ~= nil and not ns.IsMe(name) and not (UnitInParty(short) or UnitInRaid(short))
+    end
+    -- Online players in this zone now: guildmates by the roster's zone, allied players by the
+    -- position they share (as on the Zone tab); a zone with levels: theirs 5 levels either side.
+    -- count, lo, hi (nil: any level); nil: no zone.
+    local function NearZone(zone)
+        if not zone then return nil end
+        local zoneName = ns.ZoneName(zone)
+        local min, max = ns.ZoneRange(zone)
+        local lo = min and math.max(1, min - NEAR_LEVELS)
+        local hi = max and math.min(MAX_LEVEL, max + NEAR_LEVELS)
+        local n, seen = 0, {}
+        local function Add(name, level)
+            local key = name and ns.NameKey(name)
+            level = tonumber(level)
+            if lo and not (level and level >= lo and level <= hi) then return end
+            if key and not seen[key] and Candidate(name) then
+                seen[key] = true
+                n = n + 1
+            end
+        end
+        for _, m in ipairs(ns.Guild:GetOnline()) do
+            if zoneName and m.zone == zoneName then Add(m.name, m.level) end
+        end
+        for _, e in ipairs(ns.AllyMap:InZone(zone)) do Add(e.name, e.l) end
+        return n, lo, hi
+    end
     -- Online players (not me, not in my group) from lo to hi: count, lo, hi; nil: no range.
     local function NearLevel(d)
         if not (d and d.min and d.max) then return nil end
@@ -3499,9 +3530,7 @@ local function BuildCreateForm(parent)
         for _, p in ipairs(ns.Players:GetOnline()) do
             local key = p.key or ns.NameKey(p.name)
             local level = tonumber(p.level)
-            local short = p.name and Ambiguate(p.name, "none")
-            if key and not seen[key] and level and level >= lo and level <= hi and not ns.IsMe(p.name)
-                and not (short and (UnitInParty(short) or UnitInRaid(short))) then
+            if key and not seen[key] and level and level >= lo and level <= hi and Candidate(p.name) then
                 seen[key] = true
                 n = n + 1
             end
@@ -3509,10 +3538,21 @@ local function BuildCreateForm(parent)
         return n, lo, hi
     end
     function dropdown:UpdateNear()
-        local d = f.dungeon and ns.DungeonByKey(f.dungeon)
-        local n, lo, hi = NearLevel(d)
+        local n, lo, hi
+        near:ClearAllPoints()
+        if f.activity then
+            local zone = f:ZoneChoice()
+            n, lo, hi = NearZone(zone)
+            self.nearZone = zone
+            self.nearKind = "zone"
+            near:SetPoint("LEFT", f.zoneInfo, "RIGHT", 10, 0)
+        else
+            local d = f.dungeon and ns.DungeonByKey(f.dungeon)
+            n, lo, hi = NearLevel(d)
+            self.nearKind = d and (d.raid and "raid" or d.bg and "bg") or nil
+            near:SetPoint("LEFT", dropdown, "RIGHT", 10, 0)
+        end
         self.nearCount, self.nearLo, self.nearHi = n, lo, hi
-        self.nearKind = d and (d.raid and "raid" or d.bg and "bg") or nil
         near.text:SetText(n and ((n == 0 and "|cff808080" or "|cff9fdf7f") .. format(n == 1 and L["%d potential candidate online"] or L["%d potential candidates online"], n) .. "|r") or "")
         -- (shown first, then measured: hidden, the text measured 0, the count's hover area was a
         -- pixel wide and "Available: ..." lay over the text)
@@ -3522,6 +3562,15 @@ local function BuildCreateForm(parent)
     near:SetScript("OnEnter", function(self)
         if not dropdown.nearCount then return end
         local kind = dropdown.nearKind
+        if kind == "zone" then
+            local lines = { format(L["In %s now: %d"], ns.ZoneLabel(dropdown.nearZone) or "?", dropdown.nearCount) }
+            if dropdown.nearLo then
+                lines[#lines + 1] = format(L["Levels %d to %d: the zone's, 5 levels either side."], dropdown.nearLo, dropdown.nearHi)
+            end
+            lines[#lines + 1] = L["Counts your guild online in this zone and the allied players who share their position."]
+            ShowTooltip(self, lines)
+            return
+        end
         ShowTooltip(self, {
             dropdown.nearLo == dropdown.nearHi and format(L["Online at level %d: %d"], dropdown.nearLo, dropdown.nearCount)
                 or format(L["Online at levels %d to %d: %d"], dropdown.nearLo, dropdown.nearHi, dropdown.nearCount),
@@ -4058,9 +4107,9 @@ local function BuildCreateForm(parent)
                 if n > 0 then parts[#parts + 1] = n .. " " .. ns.RoleLabel(role) end
             end
             availHint.text:SetText("|cff9fdf7f" .. format(L["Available: %s"], table.concat(parts, ", ")) .. "|r")
-            -- Beside the dungeon list (after its count of players online); an activity's title
-            -- fills that row: beside its zone.
-            local beside = activity and self.zoneInfo or (dropdown.near:IsShown() and dropdown.near or dropdown)
+            -- Beside the dungeon list, or an activity's zone (its title fills the first row),
+            -- after the count of players online.
+            local beside = dropdown.near:IsShown() and dropdown.near or (activity and self.zoneInfo or dropdown)
             availHint:ClearAllPoints()
             availHint:SetPoint("LEFT", beside, "RIGHT", 14, 0)
             local room = (self:GetRight() or 0) - (beside:GetRight() or 0) - 38

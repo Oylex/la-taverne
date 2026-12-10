@@ -182,6 +182,10 @@ if GetLocale() == "frFR" then
         "Un raid : le niveau maximum seulement. Compte votre guilde en ligne et les joueurs alliés vus en ligne avec La Taverne."
     L["A battleground: its levels exactly. Counts your guild online and the allied players seen online with La Taverne."] =
         "Un champ de bataille : ses niveaux exactement. Compte votre guilde en ligne et les joueurs alliés vus en ligne avec La Taverne."
+    L["Levels %d to %d: the zone's, 5 levels either side."] = "Niveaux %d à %d : ceux de la zone, 5 niveaux de plus ou de moins."
+    L["In %s now: %d"] = "À %s en ce moment : %d"
+    L["Counts your guild online in this zone and the allied players who share their position."] =
+        "Compte votre guilde en ligne dans cette zone et les joueurs alliés qui partagent leur position."
     L["Online at levels %d to %d: %d"] = "En ligne du niveau %d au niveau %d : %d"
     L["The dungeon's levels, 5 levels either side. Counts your guild online and the allied players seen online with La Taverne."] =
         "Les niveaux du donjon, 5 niveaux de plus ou de moins. Compte votre guilde en ligne et les joueurs alliés vus en ligne avec La Taverne."
