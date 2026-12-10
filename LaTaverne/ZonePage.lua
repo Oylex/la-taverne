@@ -153,7 +153,27 @@ local function BuildView(parent)
             return
         end
         local people = People(zone)
-        K.SetListData(self.list, people)
+        -- The same players in the same order (each row as high): redrawn in place. Set again
+        -- every 2 s, the rows were rebuilt and a Whisper click between press and release was lost.
+        local shown = self.shown
+        local same = shown and #shown == #people and self.list.ForEachFrame
+        if same then
+            for i, p in ipairs(people) do
+                local o = shown[i]
+                if o.key ~= p.key or o.mine ~= p.mine or RowHeight(o) ~= RowHeight(p) then same = false break end
+            end
+        end
+        if same then
+            for i, p in ipairs(people) do
+                local o = shown[i]
+                for field in pairs(o) do o[field] = nil end
+                for field, value in pairs(p) do o[field] = value end
+            end
+            self.list:ForEachFrame(function(row, data) InitRow(row, data) end)
+        else
+            self.shown = people
+            K.SetListData(self.list, people)
+        end
         self.list:Show()
         self.empty:SetText(L["Nobody else from your guild or the allied guilds is in this zone."])
         self.empty:SetShown(#people == 0)

@@ -669,7 +669,6 @@ function Recipes:Ask(id)
     if self:AskWait() > 0 then return false, "wait" end
     lastAskAt = now
     asking = { q = math.random(1, 1000000000), r = id, at = now, answers = {}, order = {} }
-    CacheStart("r", id)
     local me = ns.FullName("player")
     local chars = {}
     local cooldown = CooldownLeft(id)
@@ -689,6 +688,8 @@ function Recipes:Ask(id)
         sent = ns.Comm:SendAlly("RQ", { v = VERSION, q = asking.q, r = id, b = Build() }, "NORMAL", true,
             ns.Comm.RECIPE_PREFIX) or sent
     end
+    -- (the past answers start over only once the question went out: unsent, nobody can answer)
+    if sent then CacheStart("r", id) end
     Changed()
     return true, sent
 end
@@ -717,7 +718,6 @@ function Recipes:AskProfession(prof)
     if self:ProfAskWait() > 0 then return false, "wait" end
     lastProfAskAt = now
     profAsking = { q = math.random(1, 1000000000), p = prof, at = now, answers = {}, order = {} }
-    CacheStart("p", prof)
     local me = ns.FullName("player")
     local chars = {}
     for _, w in ipairs(self:WhoHas(prof)) do
@@ -733,6 +733,7 @@ function Recipes:AskProfession(prof)
     if ns.Alliance:IsActive() and ns.Comm:IsAllyReady() then
         sent = ns.Comm:SendAlly("PQ", question, "NORMAL", true, ns.Comm.RECIPE_PREFIX) or sent
     end
+    if sent then CacheStart("p", prof) end -- (as Ask)
     Changed()
     return true, sent
 end

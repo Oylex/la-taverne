@@ -279,11 +279,16 @@ function Tutorial:Forget() wanted = nil end
 function Tutorial:Reset()
     ns.db.tutorialSeen = nil
     if popup then popup:Hide() end
-    -- (not in demo mode, nor over What's new: it starts once that's closed)
-    if ns.demo or (ns.WhatsNew and ns.WhatsNew:Waiting()) then return end
+    -- (not in demo mode, nor without a guild: every step is a guild page)
+    if ns.demo or not ns.Guild:InGuild() then return end
+    -- (nor over What's new: it starts once that's closed, Resume)
+    if ns.WhatsNew and ns.WhatsNew:Waiting() then
+        wanted = true
+        return
+    end
     -- (after the window's page and the gamepad, like TryStart: A then lands on Next)
     C_Timer.After(0.3, function()
-        if not run and not ns.demo then Start(Unseen()) end
+        if not Blocked() then Start(Unseen()) end
     end)
 end
 

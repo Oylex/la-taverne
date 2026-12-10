@@ -386,7 +386,12 @@ local function HasLine(answer)
             own = c.name .. "  " .. (skill and ("|cffffffff" .. skill .. "|r") or L["has it"])
         end
     end
-    local parts = { own, OtherChars(others) }
+    -- (built one by one: { own, ... } with own nil, an answer from alts only, left a hole that
+    -- table.concat refused)
+    local parts = {}
+    if own then parts[#parts + 1] = own end
+    local rest = OtherChars(others)
+    if rest then parts[#parts + 1] = rest end
     return #parts > 0 and table.concat(parts, "  ·  ") or nil
 end
 
@@ -782,6 +787,11 @@ FillLive = function()
         p.chosenIcon:SetTexture(R.PROFESSION_ICONS[browse])
         p.chosenName:SetText(R:ProfessionName(browse) or "")
         p.chosenProf:SetText(L["Who has it in your guild and the allied guilds, and their skill"])
+        -- (two lines: the name at the top, as a recipe's with its other name; a recipe without
+        -- one left it centered, over this line)
+        p.chosenName:ClearAllPoints()
+        p.chosenName:SetPoint("TOPLEFT", p.chosenIcon, "TOPRIGHT", 8, -1)
+        p.chosenName:SetPoint("RIGHT", -2, 0)
         p.reagents:Hide()
         p.reagents.shownFor = nil
         p.makes:Hide()
