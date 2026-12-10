@@ -406,7 +406,9 @@ end
 -- this text, so links are rebuilt from their numbers only: the game's own link (its name and
 -- color) for an item it knows, otherwise a plain link with the name as typed. Clicking it shows
 -- the real thing either way.
-local LINK_TYPES = { item = true, spell = true, enchant = true, quest = true, achievement = true, talent = true }
+-- (mount: from the mount journal, |Hmount:spell:display|h; numbers only, opens the journal)
+local LINK_TYPES = { item = true, spell = true, enchant = true, quest = true, achievement = true, talent = true,
+    mount = true }
 local LINK_COLORS = { item = "ffffffff", quest = "ffffff00" }
 
 -- The color an item link came with, kept only when it's one of the game's item quality colors
