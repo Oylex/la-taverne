@@ -1461,6 +1461,41 @@ end
 
 -- Shared list rows ----------------------------------------------------------------------
 
+-- A planned group's backups and the players who signed up, still waiting for an answer: round
+-- badges like the role icons (a gold rim, the icon cut round), with their count.
+local BACKUP_ICON = "Interface\\Icons\\INV_Misc_PocketWatch_02"
+local WAITING_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
+local BADGE_SIZE = 20
+local DISC = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- (a white disc)
+
+local function NewCountBadge(row, icon, color)
+    local b = CreateFrame("Frame", nil, row)
+    b:SetHeight(BADGE_SIZE)
+    b.rim = b:CreateTexture(nil, "ARTWORK", nil, -2)
+    b.rim:SetPoint("LEFT")
+    b.rim:SetSize(BADGE_SIZE, BADGE_SIZE)
+    b.rim:SetTexture(DISC)
+    b.rim:SetVertexColor(0.75, 0.62, 0.3)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetPoint("CENTER", b.rim)
+    b.icon:SetSize(BADGE_SIZE - 3, BADGE_SIZE - 3)
+    b.icon:SetTexture(icon)
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local mask = b:CreateMaskTexture()
+    mask:SetTexture(DISC, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetAllPoints(b.icon)
+    b.icon:AddMaskTexture(mask)
+    b.count = NewLabel(b, "", "GameFontHighlight")
+    b.count:SetPoint("LEFT", b.rim, "RIGHT", 4, 0)
+    b.count:SetTextColor(color[1], color[2], color[3])
+    function b:SetCount(n)
+        self.count:SetText(n)
+        self:SetWidth(BADGE_SIZE + 4 + math.ceil(self.count:GetStringWidth() or 0))
+    end
+    b:Hide()
+    return b
+end
+
 -- Group row: dungeon, level range, age and state; a planned group's time under it; then the
 -- leader and the option icons; the note (cut short) on a line of its own under them. Role spots
 -- on the right, before the row's button (a planned group: its role mix, then its backups and the
@@ -1489,10 +1524,10 @@ local function BuildListingRow(row, rightMargin)
     row.note:SetPoint("TOPLEFT", row.leader, "BOTTOMLEFT", 0, -4)
     row.note:SetJustifyH("LEFT")
     row.note:SetWordWrap(false)
+    row.backups = NewCountBadge(row, BACKUP_ICON, { 1, 1, 1 })
+    row.waiting = NewCountBadge(row, WAITING_ICON, { 1, 0.25, 0.25 })
     -- A planned group's counts: what each icon is, in a tooltip.
     row.fillHit = CreateFrame("Frame", nil, row)
-    row.fillHit:SetPoint("TOPLEFT", row.fill, "TOPLEFT", 0, 4)
-    row.fillHit:SetPoint("BOTTOMRIGHT", row.fill, "BOTTOMRIGHT", 0, -4)
     row.fillHit:SetScript("OnEnter", function(self) if self.tooltip then ShowTooltip(self, self.tooltip) end end)
     row.fillHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
     -- The hover area covers the text itself (sized in FillListingRow), not the whole line up
@@ -1504,10 +1539,6 @@ local function BuildListingRow(row, rightMargin)
     row.leaderHit:SetScript("OnEnter", function(self) ShowTooltip(self, self.tooltip) end)
     row.leaderHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
-
--- A planned group's backups and the players who signed up, still waiting for an answer.
-local BACKUP_ICON = "|TInterface\\Icons\\INV_Misc_PocketWatch_02:16:16:0:0:64:64:5:59:5:59|t"
-local WAITING_ICON = "|TInterface\\RaidFrame\\ReadyCheck-Waiting:18:18:0:0:64:64:0:64:0:64:255:60:60|t"
 
 -- A group with more spots than a row can draw (MAX_SLOTS), or a planned group: one count per
 -- role instead, e.g. "[tank] 2/2  [healer] 1/4  [dps] 5/14   (8/20)". Taken counts the spots
@@ -1531,11 +1562,7 @@ local function CompactSpots(slots, counts)
             parts[#parts + 1] = ns.RoleIcon(role, 20) .. " " .. (h >= w and "|cff808080" or "|cffffffff") .. h .. "/" .. w .. "|r"
         end
     end
-    if counts then
-        if counts.backup > 0 then parts[#parts + 1] = BACKUP_ICON .. " |cffffffff" .. counts.backup .. "|r" end
-        if counts.waiting > 0 then parts[#parts + 1] = WAITING_ICON .. "|cffff4040" .. counts.waiting .. "|r" end
-        return table.concat(parts, "  ")
-    end
+    if counts then return table.concat(parts, "  ") end -- (the badges follow: FillListingRow)
     return table.concat(parts, "  ") .. "   " .. (taken >= #slots and "|cff808080" or "|cffffffff") .. "(" .. taken .. "/" .. #slots .. ")|r"
 end
 
@@ -1545,15 +1572,34 @@ local function FillListingRow(row, l)
     row.fill:ClearAllPoints()
     row.fillHit.tooltip = nil
     row.fillHit:EnableMouse(false)
+    row.fillHit:ClearAllPoints()
+    row.backups:Hide()
+    row.waiting:Hide()
     if #slots > MAX_SLOTS or l.scheduled then
         for _, slot in ipairs(row.slots) do slot:Hide() end
-        row.fill:SetPoint("RIGHT", row, "RIGHT", -(row.rightMargin + 4), 0)
-        row.fill:SetFontObject("GameFontHighlight")
         local counts = l.scheduled and ns.Schedule:Counts(l.scheduled, l.start)
+        -- Right to left: the waiting players, the backups, then the roles' counts.
+        local right = row.rightMargin + 4
+        local last
+        for _, item in ipairs({ { row.waiting, counts and counts.waiting or 0 }, { row.backups, counts and counts.backup or 0 } }) do
+            local badge, n = item[1], item[2]
+            if n > 0 then
+                badge:SetCount(n)
+                badge:ClearAllPoints()
+                badge:SetPoint("RIGHT", row, "RIGHT", -right, 0)
+                badge:Show()
+                right = right + badge:GetWidth() + 10
+                last = last or badge
+            end
+        end
+        row.fill:SetPoint("RIGHT", row, "RIGHT", -right, 0)
+        row.fill:SetFontObject("GameFontHighlight")
         row.fill:SetText(CompactSpots(slots, counts))
         if counts then
             row.fillHit.tooltip = { Planned.PlannedCounts(l.scheduled, l.start) }
             row.fillHit:EnableMouse(true)
+            row.fillHit:SetPoint("TOPLEFT", row.fill, "TOPLEFT", 0, 4)
+            row.fillHit:SetPoint("BOTTOMRIGHT", last or row.fill, "BOTTOMRIGHT", 0, -4)
         end
         first = row.fill
     else
