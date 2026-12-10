@@ -449,6 +449,7 @@ end
 -- link in chat (or in the search box while it has the focus: the recipes that make it).
 
 local REAGENT_ICON = 22
+local REAGENT_LINE = REAGENT_ICON + 6 -- a line of reagents (they wrap)
 
 local function LinkReagent(itemID)
     local Item = _G.Item
@@ -507,7 +508,7 @@ local function Layout()
     p.reagents:SetPoint("RIGHT", -4, 0)
     if p.reagents:IsShown() then
         p.reagents:SetPoint("TOPLEFT", p.right, "TOPLEFT", 4, y + 2)
-        y = y - 32
+        y = y - p.reagents:GetHeight() - 6
     end
     p.ask:ClearAllPoints()
     p.ask:SetPoint("TOPLEFT", p.right, "TOPLEFT", 4, y - 4)
@@ -542,7 +543,11 @@ local function ShowReagents()
     local reagents, whole = {}, true
     if selected then reagents, whole = ns.Recipes:Reagents(selected) end
     strip:SetShown(#reagents > 0)
-    local x = strip.label:GetStringWidth() + 8
+    -- (too many for one line, as 7 reagents: they go on under the first, after the label)
+    local start = strip.label:GetStringWidth() + 8
+    local width = (panel.right:GetWidth() or 0) - 8
+    if width < 100 then width = 400 end
+    local x, line = start, 0
     for i, r in ipairs(reagents) do
         local slot = ReagentSlot(strip, i)
         slot.itemID = r.itemID
@@ -551,12 +556,14 @@ local function ShowReagents()
         slot.count:SetText(have .. "/" .. r.need)
         slot.count:SetTextColor(HaveColor(have, r.need))
         slot:SetWidth(REAGENT_ICON + 3 + slot.count:GetStringWidth())
+        if x > start and x + slot:GetWidth() > width then x, line = start, line + 1 end
         slot:ClearAllPoints()
-        slot:SetPoint("LEFT", strip, "LEFT", x, 0)
+        slot:SetPoint("LEFT", strip, "TOPLEFT", x, -REAGENT_LINE * line - REAGENT_ICON / 2 - 2)
         slot:Show()
         x = x + slot:GetWidth() + 12
     end
     for i = #reagents + 1, #(strip.slots or {}) do strip.slots[i]:Hide() end
+    strip:SetHeight(REAGENT_LINE * (line + 1) - 2)
     strip.shownFor = selected
     Layout()
     -- (the recipe not given by the game yet: look again in a moment; at most 10 times for one
@@ -891,7 +898,7 @@ function ns.BuildProfessionsPanel()
     p.reagents:SetPoint("RIGHT", -4, 0)
     p.reagents:SetHeight(REAGENT_ICON + 4)
     p.reagents.label = K.NewLabel(p.reagents, L["Reagents:"], "GameFontDisableSmall")
-    p.reagents.label:SetPoint("LEFT", 0, 0)
+    p.reagents.label:SetPoint("LEFT", p.reagents, "TOPLEFT", 0, -REAGENT_ICON / 2 - 2)
     p.reagents:Hide()
 
     p.status = K.NewLabel(right, "", "GameFontHighlightSmall")
