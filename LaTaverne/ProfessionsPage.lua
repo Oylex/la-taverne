@@ -17,6 +17,9 @@ local L = ns.L
 local function Kit() return ns.UIKit end
 
 local SUGGEST_H = 24     -- a suggestion row
+local SUGGEST_ROWS = 15  -- rows of SUGGEST_H the list's box holds
+local PROF_H = 30        -- a profession's row: the 12 fill the box, no scroll bar
+local TWO_LINES_H = 36   -- a recipe with its name in the other language on a second line
 local ANSWER_H = 40      -- an answer row
 local SEARCHING_FOR = 15 -- seconds "Searching..." is shown after asking (answers still come after)
 local SUGGEST_MAX = 50
@@ -112,14 +115,18 @@ local function HookTooltip()
     end)
 end
 
-local function RecipeTooltip(owner, entry)
+-- spellFirst: the recipe's own tooltip (the list); else the item it makes, when it makes one.
+local function RecipeTooltip(owner, entry, spellFirst)
     HookTooltip()
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     local t = { owner = owner, entry = entry }
     tipFor = t
-    local ok, out = pcall(C_TradeSkillUI.GetRecipeOutputItemData, entry.id)
-    local itemID = ok and type(out) == "table" and out.itemID
-    local shown = itemID and itemID > 0 and pcall(GameTooltip.SetItemByID, GameTooltip, itemID)
+    local shown = spellFirst and pcall(GameTooltip.SetSpellByID, GameTooltip, entry.id)
+    if not shown then
+        local ok, out = pcall(C_TradeSkillUI.GetRecipeOutputItemData, entry.id)
+        local itemID = ok and type(out) == "table" and out.itemID
+        shown = itemID and itemID > 0 and pcall(GameTooltip.SetItemByID, GameTooltip, itemID)
+    end
     if not shown then shown = pcall(GameTooltip.SetSpellByID, GameTooltip, entry.id) end
     if not shown or GameTooltip:NumLines() == 0 then
         t.added = false
@@ -269,13 +276,16 @@ local function InitSuggestion(row, entry)
         row.init = true
         K.RowBackground(row)
         row.icon = row:CreateTexture(nil, "ARTWORK")
-        row.icon:SetSize(18, 18)
         row.icon:SetPoint("LEFT", 4, 0)
         row.name = K.NewLabel(row, "", "GameFontHighlightSmall")
-        row.name:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
-        row.name:SetPoint("RIGHT", -90, 0)
         row.name:SetJustifyH("LEFT")
         row.name:SetWordWrap(false)
+        -- The name in the other language, on a second line (Options).
+        row.other = K.NewLabel(row, "", "GameFontDisableSmall")
+        row.other:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -2)
+        row.other:SetPoint("RIGHT", -6, 0)
+        row.other:SetJustifyH("LEFT")
+        row.other:SetWordWrap(false)
         row.prof = K.NewLabel(row, "", "GameFontDisableSmall")
         row.prof:SetPoint("RIGHT", -6, 0)
         row.prof:SetWidth(84)
@@ -296,11 +306,20 @@ local function InitSuggestion(row, entry)
             Fill()
         end)
         row:SetScript("OnEnter", function(self)
-            if not self.entry.kind then RecipeTooltip(self, self.entry) end
+            if not self.entry.kind then RecipeTooltip(self, self.entry, true) end
         end)
         row:SetScript("OnLeave", HideRecipeTooltip)
     end
     row.entry = entry
+    local prof = entry.kind == "prof"
+    local other = not entry.kind and ns.Recipes:OtherName(entry.id)
+    row.icon:SetSize(prof and 24 or 18, prof and 24 or 18)
+    row.name:SetFontObject(prof and "GameFontHighlight" or "GameFontHighlightSmall")
+    row.name:ClearAllPoints()
+    row.name:SetPoint("LEFT", row.icon, "RIGHT", prof and 8 or 6, other and 7 or 0)
+    row.name:SetPoint("RIGHT", (entry.kind or browse) and -6 or -90, 0)
+    row.other:SetText(other or "")
+    row.other:SetShown(other and true or false)
     if entry.kind then
         -- A profession, or its "Who has it?" line: its icon and name.
         row.icon:SetTexture(entry.icon)
@@ -310,9 +329,7 @@ local function InitSuggestion(row, entry)
         return
     end
     row.icon:SetTexture(RecipeIcon(entry.id))
-    -- Its name in the other language after it, in gray (Options).
-    local other = ns.Recipes:OtherName(entry.id)
-    row.name:SetText(entry.name .. (other and ("  |cff808080" .. other .. "|r") or ""))
+    row.name:SetText(entry.name)
     row.prof:SetText(browse and "" or (ns.Recipes:ProfessionName(entry.prof) or ""))
     row.glow:SetShown(entry.id == selected)
 end
@@ -473,8 +490,51 @@ end
 
 -- The strip for the recipe picked: built again when the recipe changes, the counts when the bags
 -- change, an icon when its item comes from the server.
+-- Places what shows on the right, top to bottom (the item made and the reagents may be hidden).
+local function Layout()
+    local p = panel
+    local y = -48
+    p.makes:ClearAllPoints()
+    p.makes:SetPoint("RIGHT", -4, 0)
+    if p.makes:IsShown() then
+        p.makes:SetPoint("TOPLEFT", p.right, "TOPLEFT", 4, y)
+        y = y - 30
+    end
+    p.reagents:ClearAllPoints()
+    p.reagents:SetPoint("RIGHT", -4, 0)
+    if p.reagents:IsShown() then
+        p.reagents:SetPoint("TOPLEFT", p.right, "TOPLEFT", 4, y + 2)
+        y = y - 32
+    end
+    p.ask:ClearAllPoints()
+    p.ask:SetPoint("TOPLEFT", p.right, "TOPLEFT", 4, y - 4)
+    p.answers:ClearAllPoints()
+    p.answers:SetPoint("TOPLEFT", p.right, "TOPLEFT", 0, y - 40)
+    p.answers:SetPoint("BOTTOMRIGHT", -20, 0)
+end
+
+-- The item the recipe picked makes (none: an enchant), in the "Makes:" line.
+local function ShowMakes()
+    local m = panel.makes
+    local itemID
+    if selected then
+        local ok, out = pcall(C_TradeSkillUI.GetRecipeOutputItemData, selected)
+        itemID = ok and type(out) == "table" and out.itemID and out.itemID > 0 and out.itemID or nil
+    end
+    m.itemID = itemID
+    m:SetShown(itemID ~= nil)
+    if not itemID then return end
+    m.icon:SetTexture(ItemIcon(itemID))
+    local name = ItemName(itemID)
+    local quality = C_Item and C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(itemID)
+    local color = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
+    m.name:SetText(name or "...")
+    if color then m.name:SetTextColor(color.r, color.g, color.b) else m.name:SetTextColor(1, 1, 1) end
+end
+
 local function ShowReagents()
     if not panel then return end
+    ShowMakes()
     local strip = panel.reagents
     local reagents, whole = {}, true
     if selected then reagents, whole = ns.Recipes:Reagents(selected) end
@@ -495,6 +555,7 @@ local function ShowReagents()
     end
     for i = #reagents + 1, #(strip.slots or {}) do strip.slots[i]:Hide() end
     strip.shownFor = selected
+    Layout()
     -- (the recipe not given by the game yet: look again in a moment; at most 10 times for one
     -- recipe)
     if strip.triesFor ~= selected then strip.triesFor, strip.tries = selected, 0 end
@@ -587,6 +648,9 @@ FillLive = function()
         p.chosenProf:SetText(L["Who has it in your guild and the allied guilds, and their skill"])
         p.reagents:Hide()
         p.reagents.shownFor = nil
+        p.makes:Hide()
+        p.ask:Show()
+        Layout()
         local q = R:GetProfQuestion()
         local asked = q and q.p == browse
         p.ask:SetEnabled(R:IsReady() and R:ProfAskWait() <= 0)
@@ -618,6 +682,7 @@ FillLive = function()
     end
     p.chosen:SetShown(entry ~= nil)
     p.pick:SetShown(entry == nil)
+    p.ask:SetShown(entry ~= nil)
     p.pick:SetText(browse and L["Pick a recipe on the left."] or L["Pick a profession, or type to search every recipe."])
     if entry then
         p.chosenIcon:SetTexture(RecipeIcon(entry.id))
@@ -718,9 +783,14 @@ function ns.BuildProfessionsPanel()
     end)
     p.search:HookScript("OnEditFocusGained", HookLinks)
 
-    p.suggestions = K.NewScrollList(p, SUGGEST_H, InitSuggestion)
+    -- (rows: a profession's taller, a recipe's with its other name on two lines)
+    p.suggestions = K.NewScrollList(p, function(e)
+        if e.kind == "prof" then return PROF_H end
+        if e.id and ns.Recipes:OtherName(e.id) then return TWO_LINES_H end
+        return SUGGEST_H
+    end, InitSuggestion)
     p.suggestions:SetPoint("TOPLEFT", 8, -100)
-    p.suggestions:SetSize(304, SUGGEST_H * 15)
+    p.suggestions:SetSize(304, SUGGEST_H * SUGGEST_ROWS)
     p.hint = K.NewLabel(p, "", "GameFontDisable")
     p.hint:SetPoint("TOPLEFT", p.suggestions, "TOPLEFT", 6, -6)
     p.hint:SetWidth(290)
@@ -733,11 +803,14 @@ function ns.BuildProfessionsPanel()
 
     p.pick = K.NewLabel(right, L["Pick a recipe on the left."], "GameFontDisable")
     p.pick:SetPoint("TOPLEFT", 4, -12)
+    p.pick:SetPoint("RIGHT", -4, 0)
+    p.pick:SetJustifyH("LEFT")
 
+    -- Top to bottom (Layout): the recipe (its name the whole width), the item it makes, its
+    -- reagents, Search with what it found beside it, the answers.
     p.chosen = CreateFrame("Frame", nil, right)
     p.chosen:SetPoint("TOPLEFT", 0, 0)
-    -- Stops short of the Search button: over it, it took the button's mouse (its tooltip, its clicks).
-    p.chosen:SetPoint("RIGHT", -148, 0)
+    p.chosen:SetPoint("RIGHT", -4, 0)
     p.chosen:SetHeight(44)
     -- The recipe's tooltip: over its icon only.
     local iconFrame = CreateFrame("Frame", nil, p.chosen)
@@ -758,10 +831,41 @@ function ns.BuildProfessionsPanel()
     p.chosenName:SetWordWrap(false)
     p.chosenProf = K.NewLabel(p.chosen, "", "GameFontHighlightSmall")
     p.chosenProf:SetPoint("BOTTOMLEFT", p.chosenIcon, "BOTTOMRIGHT", 8, 2)
+    p.chosenProf:SetPoint("RIGHT", -2, 0)
+    p.chosenProf:SetJustifyH("LEFT")
+    p.chosenProf:SetWordWrap(false)
+
+    -- The item it makes (none for an enchant): its icon and name in its quality's color. Hover:
+    -- its tooltip; shift-click: its link in chat.
+    p.makes = CreateFrame("Button", nil, right)
+    p.makes:SetHeight(REAGENT_ICON)
+    p.makes:SetPoint("RIGHT", -4, 0)
+    p.makes.label = K.NewLabel(p.makes, L["Makes:"], "GameFontDisableSmall")
+    p.makes.label:SetPoint("LEFT", 0, 0)
+    p.makes.icon = p.makes:CreateTexture(nil, "ARTWORK")
+    p.makes.icon:SetSize(REAGENT_ICON, REAGENT_ICON)
+    p.makes.icon:SetPoint("LEFT", p.makes.label, "RIGHT", 8, 0)
+    p.makes.name = K.NewLabel(p.makes, "", "GameFontHighlight")
+    p.makes.name:SetPoint("LEFT", p.makes.icon, "RIGHT", 6, 0)
+    p.makes.name:SetPoint("RIGHT", 0, 0)
+    p.makes.name:SetJustifyH("LEFT")
+    p.makes.name:SetWordWrap(false)
+    p.makes:RegisterForClicks("LeftButtonUp")
+    p.makes:SetScript("OnEnter", function(self)
+        if not self.itemID then return end
+        GameTooltip:SetOwner(self.icon, "ANCHOR_RIGHT")
+        if not pcall(GameTooltip.SetItemByID, GameTooltip, self.itemID) then
+            GameTooltip:SetText(ItemName(self.itemID) or "...")
+        end
+        GameTooltip:Show()
+    end)
+    p.makes:SetScript("OnLeave", GameTooltip_Hide)
+    p.makes:SetScript("OnClick", function(self)
+        if IsShiftKeyDown() and self.itemID then LinkReagent(self.itemID) end
+    end)
+    p.makes:Hide()
 
     p.ask = K.NewButton(right, L["Search"], 140, 24)
-    p.ask:SetPoint("TOPRIGHT", -4, -10)
-    p.ask:SetFrameLevel(p.chosen:GetFrameLevel() + 2)
     K.WithTooltip(p.ask, { L["Search"],
         L["Searches your guild and the allied guilds in the background: nothing is written in chat. Those whose characters know the recipe answer within a few seconds."],
         L["One search every 5 seconds."] })
@@ -780,7 +884,6 @@ function ns.BuildProfessionsPanel()
 
     -- Its reagents, under it (below the Search button: never over it).
     p.reagents = CreateFrame("Frame", nil, right)
-    p.reagents:SetPoint("TOPLEFT", 4, -48)
     p.reagents:SetPoint("RIGHT", -4, 0)
     p.reagents:SetHeight(REAGENT_ICON + 4)
     p.reagents.label = K.NewLabel(p.reagents, L["Reagents:"], "GameFontDisableSmall")
@@ -788,13 +891,13 @@ function ns.BuildProfessionsPanel()
     p.reagents:Hide()
 
     p.status = K.NewLabel(right, "", "GameFontHighlightSmall")
-    p.status:SetPoint("TOPLEFT", 4, -80)
+    p.status:SetPoint("LEFT", p.ask, "RIGHT", 10, 0)
     p.status:SetPoint("RIGHT", -4, 0)
     p.status:SetJustifyH("LEFT")
 
     p.answers = K.NewScrollList(right, ANSWER_H, InitAnswer)
-    p.answers:SetPoint("TOPLEFT", 0, -100)
     p.answers:SetPoint("BOTTOMRIGHT", -20, 0)
+    p.right = right
 
     -- Bottom: options.
     p.share = K.NewCheckbox(p, L["Share my recipes"], function(self)

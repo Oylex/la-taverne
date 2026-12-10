@@ -1564,6 +1564,7 @@ if GetLocale() == "frFR" then
     L["Results in every profession"] = "Résultats dans tous les métiers"
     L["Filter %s"] = "Filtrer %s"
     L["Who has it?"] = "Qui a ce métier ?"
+    L["Makes:"] = "Fabrique :"
     L["has it"] = "l'a"
     L["Who has it in your guild and the allied guilds, and their skill"] = "Qui l'a dans votre guilde et les guildes alliées, et son niveau"
     L["Search for who has it: your guild and the allied guilds answer."] = "Cherchez qui l'a : votre guilde et les guildes alliées répondent."
