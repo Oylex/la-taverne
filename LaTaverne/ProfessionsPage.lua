@@ -85,8 +85,6 @@ end
 
 local function AddRecipeLines(tooltip, entry)
     local R = ns.Recipes
-    local prof = R:ProfessionName(entry.prof)
-    if prof then tooltip:AddLine(prof, 0.6, 0.6, 0.6) end
     if R:Knows(entry.id) then tooltip:AddLine(L["You know this recipe."], 0.13, 1, 0.13) end
     -- (no reagents: the game's recipe tooltip lists them, and the page shows them with counts)
 end
