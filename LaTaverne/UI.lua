@@ -1604,8 +1604,12 @@ local function FillListingRow(row, l)
         for _, line in ipairs(Planned.PlannedLines(l)) do tip[#tip + 1] = line end
     end
     row.leaderHit.tooltip = tip
-    -- As wide as the text (cut at the line's width).
-    local textWidth = row.leader:GetStringWidth() or 0
+    -- Down to the note's line when there's one (cut short there: the whole note is in the tooltip),
+    -- as wide as the wider text (cut at the line's width).
+    row.leaderHit:ClearAllPoints()
+    row.leaderHit:SetPoint("TOPLEFT", row.leader, "TOPLEFT")
+    row.leaderHit:SetPoint("BOTTOMLEFT", hasNote and row.note or row.leader, "BOTTOMLEFT")
+    local textWidth = math.max(row.leader:GetStringWidth() or 0, hasNote and row.note:GetStringWidth() or 0)
     local lineWidth = row.leader:GetWidth() or 0
     row.leaderHit:SetWidth(math.max(20, (lineWidth > 0 and math.min(textWidth, lineWidth)) or textWidth))
 end
