@@ -51,6 +51,19 @@ local DURATIONS = { 180, 300, 600, 900, 1800 }
 local LONGEST = 1800
 Calls.DURATIONS = DURATIONS
 
+-- An optional note with the call (the form's box takes NOTE_LETTERS letters).
+local NOTE_LETTERS = 60
+Calls.NOTE_LETTERS = NOTE_LETTERS
+
+-- A note as it may be kept and shown: one line, trimmed, no "|" codes (shown as text); nil when
+-- empty, not text or too long (more bytes than NOTE_LETTERS letters can take).
+local function CleanNote(note)
+    if type(note) ~= "string" or #note > NOTE_LETTERS * 4 then return nil end
+    note = strtrim((note:gsub("%c", " ")))
+    if note == "" then return nil end
+    return (note:gsub("|", "||"))
+end
+
 local function IconText(k)
     return "|T" .. k.icon .. ":0|t"
 end
@@ -86,7 +99,7 @@ local function Send(c)
     local last = byKey[c.kind].last
     local shortLeft = math.min(left, last)
     local payload = { k = c.kind, z = c.zone, id = c.id, left = shortLeft, age = math.max(0, math.min(age, last - shortLeft)),
-        L = left, A = age }
+        L = left, A = age, n = c.note }
     if m then payload.p = format("%d %d %d", m, math.floor(x * 10000 + 0.5), math.floor(y * 10000 + 0.5)) end
     -- (a copy for each: the guild channel, and the alliance channel when there is one)
     ns.Comm:Send("CALL", payload, "NORMAL")
@@ -100,9 +113,9 @@ local function Changed()
     for _, fn in ipairs(listeners) do fn() end
 end
 
--- Start a call (a KINDS key) for that long (seconds, one of DURATIONS; nil: the kind's own).
--- Returns ok, or false and why.
-function Calls:Start(kindKey, seconds)
+-- Start a call (a KINDS key) for that long (seconds, one of DURATIONS; nil: the kind's own),
+-- with an optional note. Returns ok, or false and why.
+function Calls:Start(kindKey, seconds, note)
     local k = byKey[kindKey]
     if not k then return false end
     local last = k.last
@@ -116,7 +129,9 @@ function Calls:Start(kindKey, seconds)
     local now = GetServerTime()
     local s = Store()
     s.callId = ((s.callId or 0) % 100000) + 1
-    s.call = { kind = k.key, zone = zone, id = s.callId, start = now, ends = now + last }
+    -- (kept as typed; cleaned where it's shown)
+    note = type(note) == "string" and strtrim(note) ~= "" and strtrim(note) or nil
+    s.call = { kind = k.key, zone = zone, id = s.callId, start = now, ends = now + last, note = note }
     s.lastStart = now
     endAgain = nil -- (the new call replaces the old one on the others' maps)
     Send(s.call)
@@ -207,7 +222,7 @@ local function Notice(e)
     local k = byKey[e.kind]
     local who = e.name .. (e.tag and (" [" .. e.tag .. "]") or "")
     ns.Print(format(L["Zone call in %s: %s %s by %s"], ns.ZoneLabel(e.zone) or "?", IconText(k), k.text, who)
-        .. " " .. CallLink(e.key))
+        .. (e.note and (": \"" .. e.note .. "\"") or "") .. " " .. CallLink(e.key))
     ns.Sound("group")
     return true
 end
@@ -232,7 +247,7 @@ local function OnCall(sender, p, isSelf, scope)
         key = key, name = sender, scope = scope,
         guild = scope == "ally" and type(p.g) == "string" and p.g:gsub("|", "||") or nil,
         tag = scope == "ally" and (ns.Alliance:GetTag(p.g) or "?") or nil,
-        kind = k.key, zone = p.z, id = p.id, m = m, x = x, y = y,
+        kind = k.key, zone = p.z, id = p.id, m = m, x = x, y = y, note = CleanNote(p.n),
         start = now - age, ends = now + left, heard = now,
     }
     live[key] = e
@@ -301,6 +316,7 @@ local function Shown()
         local m, x, y = ns.AllyMap.Here()
         local now, server = GetTime(), GetServerTime()
         out[#out + 1] = { key = "me", name = ns.FullName("player"), mine = true, kind = c.kind, zone = c.zone,
+            note = CleanNote(c.note),
             m = m, x = x, y = y, start = now - (server - c.start), ends = now + (c.ends - server) }
     end
     return out
@@ -332,6 +348,7 @@ local function ShowTooltip(pin)
     GameTooltip:SetOwner(pin, "ANCHOR_RIGHT")
     GameTooltip:AddLine(e.mine and L["Your zone call"] or e.name, ClassColor(class))
     GameTooltip:AddLine(IconText(k) .. " " .. k.text, k.color[1], k.color[2], k.color[3])
+    if e.note then GameTooltip:AddLine("\"" .. e.note .. "\"", 1, 1, 1, true) end
     if e.scope == "ally" then
         GameTooltip:AddLine((e.tag and ("[" .. e.tag .. "] ") or "") .. (e.guild or ""), 0.56, 0.72, 0.91)
     end
@@ -524,6 +541,14 @@ function Calls:InZone(zone)
     end
     return out
 end
+
+-- My call as a list row's (ZonePage.lua): { kind, note, start (GetTime), mine }; nil without one.
+function Calls:MineEntry()
+    local c = self:Mine()
+    if not c then return nil end
+    return { kind = c.kind, note = CleanNote(c.note), start = GetTime() - (GetServerTime() - c.start), mine = true }
+end
+Calls.CleanNote = CleanNote
 
 -- "5 min ago" for a call (its start: GetTime).
 function Calls.AgoText(e)

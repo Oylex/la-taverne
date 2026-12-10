@@ -14,12 +14,12 @@ local L = ns.L
 local ZonePage = {}
 ns.ZonePage = ZonePage
 
-local ROW_H = 26
 local panel
 
 local function Kit() return ns.UIKit end
 
--- Everyone in that zone but me: { name, key, class, level, tag, call }. Calls first, then by name.
+-- Everyone in that zone: { name, key, class, level, tag, call, mine }. My call first (as the
+-- others see it; me without one: not listed), then the others' calls, then the rest by name.
 local function People(zone)
     local byKey, list = {}, {}
     local function Add(name, class, level, tag)
@@ -46,10 +46,19 @@ local function People(zone)
         local p = Add(c.name, nil, nil, c.tag)
         if p then p.call = c end
     end
-    for _, p in ipairs(list) do p.sort = (p.call and "0" or "1") .. p.name:lower() end
+    local mine = ns.Calls:MineEntry()
+    if mine then
+        local _, class = UnitClass("player")
+        list[#list + 1] = { name = ns.FullName("player") or UnitName("player"), class = class,
+            level = UnitLevel("player"), call = mine, mine = true }
+    end
+    for _, p in ipairs(list) do p.sort = (p.mine and "0" or p.call and "1" or "2") .. p.name:lower() end
     table.sort(list, function(a, b) return a.sort < b.sort end)
     return list
 end
+
+-- A row with a call has a second line (the call, how long ago, its note).
+local function RowHeight(p) return p and p.call and 38 or 26 end
 
 local function InitRow(row, p)
     local K = Kit()
@@ -57,33 +66,41 @@ local function InitRow(row, p)
         row.init = true
         K.RowBackground(row)
         row.icon = row:CreateTexture(nil, "ARTWORK")
-        row.icon:SetSize(16, 16)
+        row.icon:SetSize(18, 18)
         row.icon:SetPoint("LEFT", 6, 0)
         row.name = K.NewLabel(row, "")
-        row.name:SetPoint("LEFT", 28, 0)
-        row.whisper = K.NewButton(row, L["Whisper"], 86)
-        row.whisper:SetPoint("RIGHT", -4, 0)
-        row.whisper:SetScript("OnClick", function(self)
+        row.button = K.NewButton(row, L["Whisper"], 86)
+        row.button:SetPoint("RIGHT", -4, 0)
+        row.button:SetScript("OnClick", function(self)
             local who = self:GetParent().person
-            if who then ns.Recruit.Whisper(who.name) end
+            if not who then return end
+            -- (mine: its form, to change or cancel it)
+            if who.mine then ns.UI:ShowZone(true) else ns.Recruit.Whisper(who.name) end
         end)
         row.call = K.NewLabel(row, "", "GameFontHighlightSmall")
-        row.call:SetPoint("RIGHT", row.whisper, "LEFT", -10, 0)
-        row.call:SetJustifyH("RIGHT")
+        row.call:SetPoint("TOPLEFT", 30, -21)
+        row.call:SetPoint("RIGHT", row.button, "LEFT", -10, 0)
+        row.call:SetJustifyH("LEFT")
+        row.call:SetWordWrap(false)
     end
     row.person = p
     local k = p.call and ns.Calls.Kind(p.call.kind)
     row.icon:SetShown(k ~= nil)
     if k then row.icon:SetTexture(k.icon) end
-    row.name:SetText(K.ClassColored(p.name, p.class)
+    row.name:ClearAllPoints()
+    if k then row.name:SetPoint("TOPLEFT", 30, -5) else row.name:SetPoint("LEFT", 30, 0) end
+    row.name:SetText((p.mine and ("|cff808080" .. L["You"] .. ":|r ") or "") .. K.ClassColored(p.name, p.class)
         .. (p.level and ("  |cff808080" .. p.level .. "|r") or "")
         .. (p.tag and ("  |cff8fb8e8[" .. p.tag .. "]|r") or ""))
     if k then
         row.call:SetText(format("|cff%02x%02x%02x%s|r  |cff808080%s|r", k.color[1] * 255, k.color[2] * 255,
-            k.color[3] * 255, k.text, ns.Calls.AgoText(p.call)))
+            k.color[3] * 255, k.text, ns.Calls.AgoText(p.call))
+            .. (p.call.note and ("  \"" .. p.call.note .. "\"") or ""))
+        row.call:Show()
     else
-        row.call:SetText("")
+        row.call:Hide()
     end
+    row.button:SetText(p.mine and L["Change"] or L["Whisper"])
 end
 
 -- The list ------------------------------------------------------------------------------------
@@ -110,7 +127,7 @@ local function BuildView(parent)
     v.empty:SetPoint("TOP", 0, -90)
     v.empty:SetWidth(420)
     v.empty:SetJustifyH("CENTER")
-    v.list = K.NewScrollList(v, ROW_H, InitRow)
+    v.list = K.NewScrollList(v, RowHeight, InitRow)
     v.list:SetPoint("TOPLEFT", 0, -40)
     v.list:SetPoint("BOTTOMRIGHT", -20, 0)
 
@@ -194,8 +211,20 @@ local function BuildForm(parent)
         previous = b
     end
 
+    -- Note (optional): a few words more ("the elite near the camp").
+    K.NewLabel(f, L["Note"]):SetPoint("TOPLEFT", 8, TOP - 90)
+    f.note = K.NewInput(f, 380, C.NOTE_LETTERS)
+    f.note:SetPoint("TOPLEFT", LEFT + 4, TOP - 84)
+    K.SetPlaceholder(f.note, L["Note (optional), e.g. the elite near the camp"])
+    f.note:HookScript("OnTextChanged", function(self, user)
+        if user then
+            draft.note = self:GetText()
+            f:Refresh()
+        end
+    end)
+
     -- Who sees it.
-    local whoY = TOP - 92
+    local whoY = TOP - 126
     K.NewLabel(f, L["Who sees it"]):SetPoint("TOPLEFT", 8, whoY)
     local who = K.NewLabel(f, L["Players in this zone: a line in their chat."] .. "\n"
         .. L["Your guild and the allied guilds: an icon on your dot on their map, and a click on it whispers you."],
@@ -249,7 +278,7 @@ local function BuildForm(parent)
     f.message:SetJustifyH("LEFT")
 
     f.confirm:SetScript("OnClick", function()
-        local ok, why = C:Start(draft.kind, draft.duration)
+        local ok, why = C:Start(draft.kind, draft.duration, draft.note)
         if ok then
             parent:ShowForm(false) -- (called: back to the list, the call on top of the page)
         elseif why then
@@ -264,7 +293,8 @@ local function BuildForm(parent)
     -- The form starts from my call each time it opens (none: nothing picked).
     function f:Load()
         local c = C:Mine()
-        draft = { kind = c and c.kind, duration = c and (c.ends - c.start), picked = c ~= nil }
+        draft = { kind = c and c.kind, duration = c and (c.ends - c.start), picked = c ~= nil, note = c and c.note or "" }
+        self.note:SetText(draft.note)
         self.message:SetText("")
     end
     f:SetScript("OnShow", function(self) self:Load() end)
@@ -289,8 +319,10 @@ local function BuildForm(parent)
         -- The chat line, as players in this zone get it.
         local k = draft.kind and C.Kind(draft.kind)
         if k and zone then
+            local note = C.CleanNote(draft.note)
             self.preview.text:SetText(format(L["Zone call in %s: %s %s by %s"], ns.ZoneLabel(zone) or "?", C.IconText(k), k.text,
-                ns.FullName("player") or UnitName("player")) .. " |cff71d5ff[" .. L["Map"] .. "]|r")
+                ns.FullName("player") or UnitName("player")) .. (note and (": \"" .. note .. "\"") or "")
+                .. " |cff71d5ff[" .. L["Map"] .. "]|r")
         else
             self.preview.text:SetText("|cff808080" .. L["Pick a call: a new one replaces yours."] .. "|r")
         end
@@ -300,7 +332,8 @@ local function BuildForm(parent)
             whyNot = why
         elseif not draft.kind then
             whyNot = L["Pick a call first."]
-        elseif c and c.kind == draft.kind and c.ends - c.start == draft.duration then
+        elseif c and c.kind == draft.kind and c.ends - c.start == draft.duration
+            and (C.CleanNote(c.note) or "") == (C.CleanNote(draft.note) or "") then
             whyNot = L["That's your call already."]
         end
         self.confirm.why = whyNot
