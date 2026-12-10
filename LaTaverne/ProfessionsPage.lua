@@ -637,7 +637,22 @@ Fill = function()
     else
         list = R:Search(text, SUGGEST_MAX)
     end
-    K.SetListData(p.suggestions, list)
+    -- The same list as shown: its rows redrawn in place (the recipe picked lit). Set again, the
+    -- rows were rebuilt, and a click whose press and release fell either side of it was lost:
+    -- right after a login the recipe data calls Fill often, and no profession would open.
+    local same = p.shownList and #p.shownList == #list and p.suggestions.ForEachFrame
+    if same then
+        for i, e in ipairs(list) do
+            local o = p.shownList[i]
+            if o ~= e and (o.kind ~= e.kind or o.prof ~= e.prof or o.id ~= e.id) then same = false break end
+        end
+    end
+    if same then
+        p.suggestions:ForEachFrame(function(row, data) InitSuggestion(row, data) end)
+    else
+        p.shownList = list
+        K.SetListData(p.suggestions, list)
+    end
     -- Back at the top when what's listed changed (another profession, back to the list...).
     local shownKey = tostring(browse) .. (empty and "" or "#") .. (p.linked and "linked" or "")
     if p.listKey ~= shownKey then
@@ -1022,6 +1037,7 @@ function ns.BuildProfessionsPanel()
     p:SetScript("OnHide", function()
         ns.Recipes:Forget()
         browse = nil
+        p.shownList = nil -- (set again on return: the row heights follow Options)
     end)
     return p
 end
