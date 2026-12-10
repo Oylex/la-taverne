@@ -71,9 +71,9 @@ local function QuickMenu(owner)
             root:CreateButton(L["Availability"], function() OpenPage("players") end)
         end
         Divider(root)
-        -- A zone call (Calls.lua): its window; in green while mine is on.
+        -- The Zone tab (ZonePage.lua): who's here, the zone calls; in green while my call is on.
         if ns.Calls then
-            root:CreateButton(ns.Calls:Mine() and On(L["Zone call"]) or L["Zone call..."], function() ns.Calls:OpenForm() end)
+            root:CreateButton(ns.Calls:Mine() and On(L["Zone"]) or L["Zone"], function() ns.Calls:OpenPage() end)
             Divider(root)
         end
         -- Professions: its page (its settings are there).

@@ -5582,14 +5582,6 @@ local function BuildPlayersPanel()
     p.change = NewButton(p, "|cff20ff20" .. L["My availability"] .. "|r", 160)
     p.change:SetPoint("TOPRIGHT", -2, -4)
     p.change:SetScript("OnClick", function() OpenAvailability() end)
-    -- Zone call (Calls.lua), left of them: help where I stand, like being available. Green while
-    -- my call is on (its menu cancels it).
-    p.call = NewButton(p, L["Zone call..."], 140)
-    p.call:SetScript("OnClick", function() ns.Calls:OpenForm() end)
-    p.call:SetScript("OnEnter", function(self)
-        ShowTooltip(self, { L["Zone call"], L["Ask for help where you are: your guild and the allied guilds see it on their map."] })
-    end)
-    p.call:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     -- While available: a "My availability" section (status line, note). In a group: the status
     -- line alone. Otherwise nothing: the page starts with the lists.
@@ -5657,9 +5649,6 @@ local function BuildPlayersPanel()
         self.avail:SetShown(not active)
         self.avail:SetEnabled(not ns.InParty() and not ns.Groups:GetMine())
         self.change:SetShown(active)
-        self.call:ClearAllPoints()
-        self.call:SetPoint("RIGHT", active and self.change or self.avail, "LEFT", -6, 0)
-        self.call:SetText(ns.Calls:Mine() and ("|cff20ff20" .. L["Zone call"] .. "|r") or L["Zone call..."])
         local s = P.Settings()
         local forText = "|cff9fdf7f" .. DungeonsShort(s.dungeons, s.any, ZoneNames(s.dungeons, s.any, s.zones)) .. "|r"
         if active then
@@ -7377,6 +7366,10 @@ local SECTIONS = {
     { key = "availability", label = "Availability",
       icon = { "Interface\\Icons\\INV_Misc_PocketWatch_01", "Interface\\Icons\\INV_Misc_Note_01" },
       pages = { "players" } },
+    -- Zone (ZonePage.lua): who's in my zone, the zone calls, my call. Battle Shout: someone
+    -- shouting (the map's call button too).
+    { key = "zone", label = "Zone", icon = "Interface\\Icons\\Ability_Warrior_BattleShout",
+      pages = { "zone" } },
     { key = "network", label = "Alliance", icon = "Interface\\Icons\\INV_Shirt_GuildTabard_01",
       pages = { "network" } },
     -- The guild relay (RelayPage.lua): a small tab beside Alliance's, in Advanced mode (Options).
@@ -7475,6 +7468,7 @@ local function SectionActive(section)
     if section.key == "groups" then return (ns.Groups:GetMine() or ns.Groups:GetJoined()) and true or false end
     if section.key == "availability" then return ns.Players:IsActive() and true or false end
     if section.key == "autoinvite" then return ns.Invites:IsActive() and true or false end
+    if section.key == "zone" then return ns.Calls:Mine() ~= nil end
     if section.key == "relay" then return (ns.Relay:IsHolding("chat") or ns.Relay:IsHolding("map")) and true or false end
     if section.key == "recruiting" then return (ns.Recruit:IsRecruiting() or ns.Recruit:IsJoinSent()) and true or false end
     return false
@@ -7521,6 +7515,10 @@ local function SectionStatus(section)
                 R.GuildLabel(sent[1])), 1, 1, 1 }
         end
         lines[#lines + 1] = { format(L["Recruiting now: %d"], #sent > 0 and R:CountRecruitersForMe() or #R:GetRecruiters()), 0.8, 0.8, 0.8 }
+    elseif section.key == "zone" then
+        if ns.Calls:Mine() then lines[#lines + 1] = { L["Your zone call is on"], 1, 1, 1 } end
+        local zone = ns.MyZone()
+        if zone then lines[#lines + 1] = { format(L["Calls in your zone: %d"], #ns.Calls:InZone(zone)), 0.8, 0.8, 0.8 } end
     elseif section.key == "autoinvite" and ns.Invites:IsActive() then
         lines[#lines + 1] = { format(L["Auto-invite: %d in the queue"], #ns.Invites:GetQueue()), 1, 1, 1 }
     elseif section.key == "relay" then
@@ -7753,6 +7751,7 @@ local function CreateMainFrame()
         network = BuildNetworkPanel,
         relay = ns.BuildRelayPanel,
         professions = ns.BuildProfessionsPanel,
+        zone = ns.BuildZonePanel,
         recruiting = ns.BuildRecruitPanel,
         officers = BuildOfficerPanel,
         options = BuildOptionsPanel,
@@ -7987,6 +7986,24 @@ function UI:ResetPosition()
     frame:ClearAllPoints()
     frame:SetPoint("CENTER", -20, 0)
     if frame.SetUserPlaced then frame:SetUserPlaced(false) end
+end
+
+-- The Zone tab (Calls.lua): its list, or my call's form (form). Over the world map when it's
+-- open (its button and lynx tab open this), until closed, like UI:OpenOverSettings.
+function UI:ShowZone(form)
+    if not frame then CreateMainFrame() end
+    if WorldMapFrame and WorldMapFrame:IsShown() then
+        frame.normalStrata = frame.normalStrata or frame:GetFrameStrata()
+        frame:SetFrameStrata("HIGH")
+    end
+    frame:Show()
+    frame:Raise()
+    self:ShowPage("zone")
+    if currentPage == "zone" and panels.zone then panels.zone:ShowForm(form) end
+end
+
+function UI:IsZoneFormShown()
+    return ns.ZonePage and ns.ZonePage.FormShown() or false
 end
 
 function UI:ShowAutoInvite()

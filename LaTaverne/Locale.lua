@@ -231,6 +231,20 @@ if GetLocale() == "frFR" then
     L["Ask for help where you are: your guild and the allied guilds see it on their map."] =
         "Demandez de l'aide là où vous êtes : votre guilde et les guildes alliées le voient sur leur carte."
     L["Shortcut for a zone call"] = "Raccourci pour un appel de zone"
+
+    -- Zone tab (ZonePage.lua)
+    L["Zone: %s"] = "Zone : %s"
+    L["My call"] = "Mon appel"
+    L["Zone calls are for outside: not in a dungeon, raid or battleground."] =
+        "Les appels de zone sont pour l'extérieur : pas dans un donjon, un raid ou un champ de bataille."
+    L["Nobody else from your guild or the allied guilds is in this zone."] =
+        "Personne d'autre de votre guilde ou des guildes alliées n'est dans cette zone."
+    L["Your guild and the allied guilds in this zone, calls first. Allied players show when they share their position on the map."] =
+        "Votre guilde et les guildes alliées dans cette zone, les appels en premier. Les joueurs alliés s'affichent quand ils partagent leur position sur la carte."
+    L["Zone call: ask for help where you are. Players in this zone get a chat line, and your guild and the allied guilds see it on their map."] =
+        "Appel de zone : demandez de l'aide là où vous êtes. Les joueurs de cette zone ont une ligne dans le chat, et votre guilde et les guildes alliées le voient sur leur carte."
+    L["Your zone call is on"] = "Votre appel de zone est actif"
+    L["Calls in your zone: %d"] = "Appels dans votre zone : %d"
     L["Next"] = "Suivant"
     L["Skip"] = "Passer"
     L["Reset the tutorial"] = "Réinitialiser le tutoriel"

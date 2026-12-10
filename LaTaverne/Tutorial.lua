@@ -43,13 +43,13 @@ local STEPS = {
           end
           return UI:SideTab("availability"), "left"
       end },
-    -- Beside I'm available..., on the same page: right after it.
-    { id = "zonecall", section = "availability", title = L["Zone call"],
+    -- The Zone tab's main button.
+    { id = "zonecall", section = "zone", title = L["Zone call"],
       text = L["Ask for help where you are: hard quest, under attack, campfire, quest partner."],
       target = function(UI)
-          local view = UI:Panel("players") and UI:Panel("players").view
+          local view = UI:Panel("zone") and UI:Panel("zone").view
           if view and view.call and view.call:IsVisible() then return view.call, "below" end
-          return UI:SideTab("availability"), "left"
+          return UI:SideTab("zone"), "left"
       end },
     { id = "professions", section = "professions", title = L["Professions"],
       text = L["Search for a recipe to see if someone in the guild alliance can make it."],
@@ -171,6 +171,7 @@ local function ShowStep()
     Seen()[step.id] = true
     if step.section then UI:ShowSection(step.section) end
     local target, side = step.target(UI)
+    if target and not target:IsVisible() then target = nil end -- (a hidden tab: no guild...)
     f.icon:SetShown(step.icon ~= nil)
     if step.icon then f.icon:SetTexture(step.icon) end
     f.title:ClearAllPoints()
