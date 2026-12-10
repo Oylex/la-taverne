@@ -171,7 +171,8 @@ function Planned.PlannedLines(l)
     return lines
 end
 
-local function DungeonTitle(l)
+-- noWhen: a planned group's time left out (the list's rows show it on a line of its own).
+local function DungeonTitle(l, noWhen)
     local size = ns.Groups:GetSize(l)
     local sizeText = size ~= 5 and (" |cffffd100(" .. size .. ")|r") or ""
     local range = ns.DungeonRange(ns.DungeonByKey(l.dungeon))
@@ -179,9 +180,10 @@ local function DungeonTitle(l)
         if ns.Groups:IsActivity(l) then
             local zone = ns.Groups:ZoneName(l)
             return ns.ActivityIcon(l.dungeon) .. " " .. ns.Groups:Title(l) .. sizeText
-                .. (zone and ("  |cffbfbfbf" .. zone .. "|r") or "") .. "  " .. Planned.PlannedWhen(l)
+                .. (zone and ("  |cffbfbfbf" .. zone .. "|r") or "") .. (noWhen and "" or ("  " .. Planned.PlannedWhen(l)))
         end
-        return ns.Groups:Title(l) .. sizeText .. (range ~= "" and (" " .. range) or "") .. "  " .. Planned.PlannedWhen(l)
+        return ns.Groups:Title(l) .. sizeText .. (range ~= "" and (" " .. range) or "")
+            .. (noWhen and "" or ("  " .. Planned.PlannedWhen(l)))
     end
     local state = StateTag(l)
     if ns.Groups:IsActivity(l) then
@@ -1459,9 +1461,11 @@ end
 
 -- Shared list rows ----------------------------------------------------------------------
 
--- Group row, two lines: dungeon, level range, age and state; then the leader, the note (cut
--- short) and the option icons. Role spots on the right, before the row's button. The tooltip
--- on the second line has the full note and the options.
+-- Group row: dungeon, level range, age and state; a planned group's time under it; then the
+-- leader and the option icons; the note (cut short) on a line of its own under them. Role spots
+-- on the right, before the row's button (a planned group: its role mix, then its backups and the
+-- players still waiting for an answer). The tooltip on the leader's line has the full note and
+-- the options.
 local FILL_WIDTH = 34 -- "1/5" after the spots
 local function BuildListingRow(row, rightMargin)
     RowBackground(row)
@@ -1474,10 +1478,23 @@ local function BuildListingRow(row, rightMargin)
     row.title:SetJustifyH("LEFT")
     row.title:SetWordWrap(false)
     row.titleHit = NewDungeonHover(row, row.title)
+    row.when = NewLabel(row, nil, "GameFontHighlightSmall")
+    row.when:SetPoint("TOPLEFT", row.title, "BOTTOMLEFT", 0, -4)
+    row.when:SetJustifyH("LEFT")
+    row.when:SetWordWrap(false)
     row.leader = NewLabel(row, nil, "GameFontHighlightSmall")
-    row.leader:SetPoint("TOPLEFT", row.title, "BOTTOMLEFT", 0, -6)
     row.leader:SetJustifyH("LEFT")
     row.leader:SetWordWrap(false)
+    row.note = NewLabel(row, nil, "GameFontHighlightSmall")
+    row.note:SetPoint("TOPLEFT", row.leader, "BOTTOMLEFT", 0, -4)
+    row.note:SetJustifyH("LEFT")
+    row.note:SetWordWrap(false)
+    -- A planned group's counts: what each icon is, in a tooltip.
+    row.fillHit = CreateFrame("Frame", nil, row)
+    row.fillHit:SetPoint("TOPLEFT", row.fill, "TOPLEFT", 0, 4)
+    row.fillHit:SetPoint("BOTTOMRIGHT", row.fill, "BOTTOMRIGHT", 0, -4)
+    row.fillHit:SetScript("OnEnter", function(self) if self.tooltip then ShowTooltip(self, self.tooltip) end end)
+    row.fillHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
     -- The hover area covers the text itself (sized in FillListingRow), not the whole line up
     -- to the role spots: the tooltip then opens right next to the text.
     row.leaderHit = CreateFrame("Frame", nil, row)
@@ -1488,9 +1505,15 @@ local function BuildListingRow(row, rightMargin)
     row.leaderHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
--- A group with more spots than a row can draw (MAX_SLOTS): one count per role instead, e.g.
--- "[tank] 2/2  [healer] 1/4  [dps] 5/14   8/20". Taken counts the spots filled, as the spots do.
-local function CompactSpots(slots)
+-- A planned group's backups and the players who signed up, still waiting for an answer.
+local BACKUP_ICON = "|TInterface\\Icons\\INV_Misc_PocketWatch_02:16:16:0:0:64:64:5:59:5:59|t"
+local WAITING_ICON = "|TInterface\\RaidFrame\\ReadyCheck-Waiting:18:18:0:0:64:64:0:64:0:64:255:60:60|t"
+
+-- A group with more spots than a row can draw (MAX_SLOTS), or a planned group: one count per
+-- role instead, e.g. "[tank] 2/2  [healer] 1/4  [dps] 5/14   (8/20)". Taken counts the spots
+-- filled, as the spots do. counts (a planned group's, Schedule:Counts): its backups and waiting
+-- players after the roles, in place of the total.
+local function CompactSpots(slots, counts)
     local want, have, taken = {}, {}, 0
     for _, s in ipairs(slots) do
         local role = s.role or "DAMAGER"
@@ -1508,6 +1531,11 @@ local function CompactSpots(slots)
             parts[#parts + 1] = ns.RoleIcon(role, 20) .. " " .. (h >= w and "|cff808080" or "|cffffffff") .. h .. "/" .. w .. "|r"
         end
     end
+    if counts then
+        if counts.backup > 0 then parts[#parts + 1] = BACKUP_ICON .. " |cffffffff" .. counts.backup .. "|r" end
+        if counts.waiting > 0 then parts[#parts + 1] = WAITING_ICON .. "|cffff4040" .. counts.waiting .. "|r" end
+        return table.concat(parts, "  ")
+    end
     return table.concat(parts, "  ") .. "   " .. (taken >= #slots and "|cff808080" or "|cffffffff") .. "(" .. taken .. "/" .. #slots .. ")|r"
 end
 
@@ -1515,11 +1543,18 @@ local function FillListingRow(row, l)
     local slots = BuildSlots(l)
     local first
     row.fill:ClearAllPoints()
-    if #slots > MAX_SLOTS then
+    row.fillHit.tooltip = nil
+    row.fillHit:EnableMouse(false)
+    if #slots > MAX_SLOTS or l.scheduled then
         for _, slot in ipairs(row.slots) do slot:Hide() end
         row.fill:SetPoint("RIGHT", row, "RIGHT", -(row.rightMargin + 4), 0)
         row.fill:SetFontObject("GameFontHighlight")
-        row.fill:SetText(CompactSpots(slots))
+        local counts = l.scheduled and ns.Schedule:Counts(l.scheduled, l.start)
+        row.fill:SetText(CompactSpots(slots, counts))
+        if counts then
+            row.fillHit.tooltip = { Planned.PlannedCounts(l.scheduled, l.start) }
+            row.fillHit:EnableMouse(true)
+        end
         first = row.fill
     else
         local count, taken = RenderSlots(row.slots, l)
@@ -1534,19 +1569,29 @@ local function FillListingRow(row, l)
         row.fill:SetText(count > 0 and ((taken >= count and "|cff808080" or "|cffffffff") .. taken .. "/" .. count .. "|r") or "")
     end
     row.title:SetPoint("RIGHT", first, "LEFT", -12, 0)
+    row.when:SetPoint("RIGHT", first, "LEFT", -12, 0)
     row.leader:SetPoint("RIGHT", first, "LEFT", -12, 0)
+    row.note:SetPoint("RIGHT", first, "LEFT", -12, 0)
 
-    row.title:SetText(DungeonTitle(l))
+    row.title:SetText(DungeonTitle(l, true))
+    -- A planned group's time on its own line; the leader under it (or under the title).
+    row.when:SetShown(l.scheduled ~= nil)
+    row.when:SetText(l.scheduled and Planned.PlannedWhen(l) or "")
+    row.leader:ClearAllPoints()
+    row.leader:SetPoint("TOPLEFT", l.scheduled and row.when or row.title, "BOTTOMLEFT", 0, l.scheduled and -4 or -6)
+    row.leader:SetPoint("RIGHT", first, "LEFT", -12, 0)
     row.titleHit.dungeon = l.dungeon
     row.titleHit.listing = l
     row.titleHit:Fit()
     -- An allied leader nobody from their guild could confirm yet, or disputed: said in the
     -- tooltip only (read now: it changes while the listing stays).
     local vouch = l.tag and ns.Vouch and ns.Vouch:GetState(l.leader)
-    local note = (l.note and l.note ~= "") and ("  |cffb0b0b0\194\171 " .. l.note:gsub("\n", " ") .. " \194\187|r") or ""
+    local hasNote = l.note and l.note ~= ""
+    row.note:SetShown(hasNote and true or false)
+    row.note:SetText(hasNote and ("|cffb0b0b0\194\171 " .. l.note:gsub("\n", " ") .. " \194\187|r") or "")
     local icons = FlagIcons(l)
     row.leader:SetText(NameText(l.leader, LeaderClass(l), l.tag) .. " " .. CROWN
-        .. (icons ~= "" and ("  " .. icons) or "") .. note)
+        .. (icons ~= "" and ("  " .. icons) or ""))
     local tip = { NameText(l.leader, LeaderClass(l), l.tag) .. " " .. CROWN }
     local leaderMember = l.members[ns.NameKey(l.leader)]
     local leaderLevel = LevelLine(leaderMember and leaderMember.level)
@@ -1559,13 +1604,20 @@ local function FillListingRow(row, l)
         for _, line in ipairs(Planned.PlannedLines(l)) do tip[#tip + 1] = line end
     end
     row.leaderHit.tooltip = tip
-    -- As wide as the text (cut at the line's width when the note is shortened).
+    -- As wide as the text (cut at the line's width).
     local textWidth = row.leader:GetStringWidth() or 0
     local lineWidth = row.leader:GetWidth() or 0
     row.leaderHit:SetWidth(math.max(20, (lineWidth > 0 and math.min(textWidth, lineWidth)) or textWidth))
 end
 
 local LISTING_ROW_HEIGHT = 58
+local LISTING_LINE = 16 -- a planned group's time, a note: a line each
+
+-- A group row's height: its time and its note add a line each.
+local function ListingRowHeight(l)
+    return LISTING_ROW_HEIGHT + (l.scheduled and LISTING_LINE or 0)
+        + ((l.note and l.note ~= "") and LISTING_LINE or 0)
+end
 
 -- Member row: name, status, role (dropdown when editable). Invited and accepted players are in
 -- the member list too (they take a spot): pendingStatus "invited" / "accepted", with the
@@ -2202,7 +2254,7 @@ local function InitBrowseRow(row, data)
 end
 
 local function BrowseRowHeight(data)
-    return data.separator and SEPARATOR_HEIGHT or LISTING_ROW_HEIGHT
+    return data.separator and SEPARATOR_HEIGHT or ListingRowHeight(data.listing)
 end
 
 -- A row of buttons that work as one switch: the chosen one stays lit. choices: { text, value };
