@@ -144,7 +144,8 @@ local function BuildView(parent)
         local inside = IsInInstance and IsInInstance()
         if inside or not zone then
             self.list:Hide()
-            self.empty:SetText(L["Zone calls are for outside: not in a dungeon, raid or battleground."])
+            self.empty:SetText(inside and L["Zone calls are for outside: not in a dungeon, raid or battleground."]
+                or L["You can only call from outside, in a zone."])
             self.empty:Show()
             return
         end
@@ -245,9 +246,8 @@ local function BuildForm(parent)
         end)
         b:SetScript("OnLeave", function() GameTooltip:Hide() end)
         b:SetScript("OnClick", function()
-            draft = { kind = k.key, duration = k.last, note = "" }
-            f.note:SetText("")
-            Send()
+            -- (filled in the form once sent; refused, the form keeps what was typed)
+            Send({ kind = k.key, duration = k.last, note = "" })
         end)
         f.quick[i] = b
     end
@@ -350,10 +350,14 @@ local function BuildForm(parent)
     f.message:SetPoint("RIGHT", f.replaces, "LEFT", -10, 0)
     f.message:SetJustifyH("LEFT")
 
-    -- Sends the draft: back to the list once it's on, or why not (the wait between two calls).
-    Send = function()
-        local ok, why = C:Start(draft.kind, draft.duration, draft.note)
+    -- Sends the draft (or a quick call): back to the list once it's on, or why not (the wait
+    -- between two calls).
+    Send = function(call)
+        call = call or draft
+        local ok, why = C:Start(call.kind, call.duration, call.note)
         if ok then
+            draft = call
+            f.note:SetText(call.note)
             parent:ShowForm(false) -- (the call on top of the list)
         elseif why then
             f:Refresh()

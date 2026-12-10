@@ -6923,7 +6923,7 @@ local function BuildOptionsPanel()
     end
     local rowY = Row(L["Shortcut to open La Taverne"])
     local bind = NewBindBox(rowY, BINDING, L["Shortcut to open La Taverne"])
-    -- The zone call menu straight away (Calls.lua), without the window.
+    -- The Zone tab's call form straight away (Calls.lua).
     rowY = Row(L["Shortcut for a zone call"])
     local callBind = NewBindBox(rowY, "LATAVERNE_CALL", L["Shortcut for a zone call"])
 
@@ -7766,11 +7766,7 @@ local function CreateMainFrame()
         for _, page in ipairs(section.pages) do panels[page] = PAGE_BUILDERS[page]() end
     end
 
-    frame:SetScript("OnShow", function()
-        UI:Refresh()
-        -- The first-time tutorial's steps not seen yet (Tutorial.lua).
-        if ns.Tutorial then ns.Tutorial:TryStart() end
-    end)
+    frame:SetScript("OnShow", function() UI:Refresh() end)
     -- Raised above the game's Settings (UI:OpenOverSettings) only until closed.
     frame:SetScript("OnHide", function()
         if frame.normalStrata then
@@ -7856,8 +7852,11 @@ function UI:CurrentPanel()
     return panels[currentPage]
 end
 
--- For the first-time tutorial (Tutorial.lua): the window, a page, a section's side tab.
+-- For the first-time tutorial (Tutorial.lua): the window, a page, the page shown, a section's
+-- side tab.
 function UI:MainFrame() return frame end
+
+function UI:CurrentPage() return currentPage end
 
 function UI:Panel(page) return panels[page] end
 
@@ -8018,6 +8017,10 @@ function UI:Toggle()
         frame:Hide()
     else
         ShowWindow()
+        -- The first-time tutorial's steps not seen yet (Tutorial.lua): only when the window is
+        -- opened plainly (key, minimap button, /taverne), never over a page opened for something
+        -- (a call, a [View] link, auto-invite).
+        if ns.Tutorial then ns.Tutorial:TryStart() end
     end
 end
 

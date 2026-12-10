@@ -99,7 +99,7 @@ local function Send(c)
     local last = byKey[c.kind].last
     local shortLeft = math.min(left, last)
     local payload = { k = c.kind, z = c.zone, id = c.id, left = shortLeft, age = math.max(0, math.min(age, last - shortLeft)),
-        L = left, A = age, n = c.note }
+        L = left, A = age, note = c.note } -- (not "n" or "g": Comm's own, for the alliance channel)
     if m then payload.p = format("%d %d %d", m, math.floor(x * 10000 + 0.5), math.floor(y * 10000 + 0.5)) end
     -- (a copy for each: the guild channel, and the alliance channel when there is one)
     ns.Comm:Send("CALL", payload, "NORMAL")
@@ -247,7 +247,7 @@ local function OnCall(sender, p, isSelf, scope)
         key = key, name = sender, scope = scope,
         guild = scope == "ally" and type(p.g) == "string" and p.g:gsub("|", "||") or nil,
         tag = scope == "ally" and (ns.Alliance:GetTag(p.g) or "?") or nil,
-        kind = k.key, zone = p.z, id = p.id, m = m, x = x, y = y, note = CleanNote(p.n),
+        kind = k.key, zone = p.z, id = p.id, m = m, x = x, y = y, note = CleanNote(p.note),
         start = now - age, ends = now + left, heard = now,
     }
     live[key] = e

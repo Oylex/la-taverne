@@ -124,8 +124,12 @@ local function Build(parent)
     f.skip:SetScript("OnClick", function() Tutorial:Skip() end)
     -- Hidden with the window too: it must not come back with it (still "shown" otherwise).
     f:SetScript("OnHide", function(self)
+        -- (back on the page the window showed before the tour, if it's still open)
+        local from = run and run.from
         run = nil
         if self:IsShown() then self:Hide() end
+        local main = ns.UI:MainFrame()
+        if from and main and main:IsShown() then ns.UI:ShowPage(from) end
     end)
     f:Hide()
     return f
@@ -206,7 +210,7 @@ local function Start(list)
     local main = ns.UI:MainFrame()
     if not (main and main:IsShown()) then return end
     popup = popup or Build(main)
-    run = { list = list, at = 1 }
+    run = { list = list, at = 1, from = ns.UI:CurrentPage() }
     ShowStep()
 end
 
@@ -244,6 +248,8 @@ end
 function Tutorial:Reset()
     ns.db.tutorialSeen = nil
     if popup then popup:Hide() end
+    -- (not in demo mode, nor over What's new: it starts once that's closed)
+    if ns.demo or (ns.WhatsNew and ns.WhatsNew:Waiting()) then return end
     Start(Unseen())
 end
 
