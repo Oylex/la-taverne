@@ -238,8 +238,7 @@ if GetLocale() == "frFR" then
     L["Available for several things"] = "Disponible pour plusieurs choses"
     L["Dungeons, raids, battlegrounds and activities at once: leaders find you and invite you."] =
         "Donjons, raids, champs de bataille et activités en même temps : les chefs vous trouvent et vous invitent."
-    L["Search for a recipe to see if someone in the guild alliance can make it."] =
-        "Cherchez une recette pour voir si quelqu'un de l'alliance de guildes peut la fabriquer."
+    L["Pick a profession to see who has it, or search a recipe to find who can make it."] = "Choisissez un métier pour voir qui l'a, ou cherchez une recette pour trouver qui peut la fabriquer."
     L["Ask for help where you are: hard quest, under attack, campfire, quest partner."] =
         "Demandez de l'aide là où vous êtes : quête difficile, attaque, feu de camp, partenaire de quête."
     L["Ask for help where you are: your guild and the allied guilds see it on their map."] =
@@ -1565,6 +1564,12 @@ if GetLocale() == "frFR" then
     L["Filter %s"] = "Filtrer %s"
     L["Who has it?"] = "Qui a ce métier ?"
     L["Makes:"] = "Fabrique :"
+    L["Zone tab"] = "Onglet Zone"
+    L["Who's in your zone and their calls for help, in a tab of their own: call for help where you are in two clicks."] = "Qui est dans votre zone et ses appels à l'aide, dans un onglet à part : appelez à l'aide là où vous êtes en deux clics."
+    L["Browse each profession's recipes, see who has it and their skill, and find recipes by their English name too."] = "Parcourez les recettes de chaque métier, voyez qui l'a et son niveau, et trouvez les recettes aussi par leur nom anglais."
+    L["Group list"] = "Liste des groupes"
+    L["Planned groups show their role mix, backups and players still waiting; the create form counts the players online at the dungeon's level."] = "Les groupes planifiés montrent leurs rôles, leurs réserves et les joueurs en attente ; le formulaire de création compte les joueurs en ligne au niveau du donjon."
+    L["Its tab is now hidden: turn it on in Options if you use it."] = "Son onglet est maintenant caché : activez-le dans les Options si vous l'utilisez."
     L["(bank: %d)"] = "(banque : %d)"
     L["In your bank: %d"] = "Dans votre banque : %d"
     L["online"] = "en ligne"

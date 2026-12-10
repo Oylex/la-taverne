@@ -15,6 +15,16 @@ local L = ns.L
 -- Newest first. version: the release it comes with ("1.7.0"). A test build of that release
 -- ("1.7.0-beta1") shows it too. Each item: icon, title, text (one short line or two).
 local RELEASES = {
+    { version = "1.8.0", items = {
+        { icon = "Interface\\Icons\\INV_Misc_Map_01", title = L["Zone tab"],
+          text = L["Who's in your zone and their calls for help, in a tab of their own: call for help where you are in two clicks."] },
+        { icon = "Interface\\Icons\\Trade_BlackSmithing", title = L["Professions"],
+          text = L["Browse each profession's recipes, see who has it and their skill, and find recipes by their English name too."] },
+        { icon = "Interface\\Icons\\Spell_Holy_BorrowedTime", title = L["Group list"],
+          text = L["Planned groups show their role mix, backups and players still waiting; the create form counts the players online at the dungeon's level."] },
+        { icon = "Interface\\Icons\\INV_Letter_15", title = L["Auto-invite"],
+          text = L["Its tab is now hidden: turn it on in Options if you use it."] },
+    } },
     { version = "1.7.0", items = {
         { icon = "Interface\\Icons\\Spell_Holy_BorrowedTime", title = L["Planned groups"],
           text = L["Plan a group for later, once or every week. Players sign up, you choose who comes, and everyone is reminded when it starts."] },

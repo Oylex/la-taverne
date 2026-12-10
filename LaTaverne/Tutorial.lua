@@ -52,7 +52,7 @@ local STEPS = {
           return UI:SideTab("zone"), "left"
       end },
     { id = "professions", section = "professions", title = L["Professions"],
-      text = L["Search for a recipe to see if someone in the guild alliance can make it."],
+      text = L["Pick a profession to see who has it, or search a recipe to find who can make it."],
       target = function(UI)
           local p = UI:Panel("professions")
           if p and p.search and p.search:IsVisible() then return p.search, "below" end
