@@ -468,7 +468,17 @@ function Recipes:WhoHas(prof)
     local who = {}
     local me = ns.FullName("player")
     local mine = self:MySkills()[prof]
-    if mine then who[#who + 1] = { name = me, rank = mine[1], max = mine[2] } end
+    if mine then
+        who[#who + 1] = { name = me, rank = mine[1], max = mine[2] }
+    else
+        -- (its skill not given by the game: a recipe of it known, as for my alts)
+        for _, entry in ipairs(entries) do
+            if entry.prof == prof and IsPlayerSpell(entry.id) then
+                who[#who + 1] = { name = me }
+                break
+            end
+        end
+    end
     local sandbox = ns.Guild:IsSandbox() and true or nil
     for name, char in pairs(Store().chars or {}) do
         if name ~= me and type(char) == "table" and char.test == sandbox and char.guild
@@ -593,7 +603,8 @@ end
 local function CacheAnswer(kind, key, answer)
     local c = Cache()[kind]
     local entry = c[key]
-    if not entry then
+    -- (saved: anything else there is replaced, not read)
+    if type(entry) ~= "table" or type(entry.list) ~= "table" then
         entry = { t = Now(), list = {} }
         c[key] = entry
         -- (too many: the one searched longest ago goes)

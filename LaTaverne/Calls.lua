@@ -113,13 +113,13 @@ local function Changed()
     for _, fn in ipairs(listeners) do fn() end
 end
 
--- Start a call (a KINDS key) for that long (seconds, one of DURATIONS; nil: the kind's own),
--- with an optional note. Returns ok, or false and why.
 -- Seconds left before a new call may start (0: now). Saved: a reload doesn't skip the wait.
 function Calls:WaitLeft()
     return math.max(0, math.ceil(WAIT - (GetServerTime() - (Store().lastStart or 0))))
 end
 
+-- Start a call (a KINDS key) for that long (seconds, one of DURATIONS; nil: the kind's own),
+-- with an optional note. Returns ok, or false and why.
 function Calls:Start(kindKey, seconds, note)
     local k = byKey[kindKey]
     if not k then return false end
@@ -540,8 +540,9 @@ end
 function Calls:InZone(zone)
     local out = {}
     if not zone then return out end
+    local now = GetTime()
     for _, e in pairs(live) do
-        if e.zone == zone then out[#out + 1] = e end
+        if e.zone == zone and now < e.ends then out[#out + 1] = e end -- (ended: Prune drops it soon)
     end
     return out
 end

@@ -810,14 +810,20 @@ FillLive = function()
         local past
         answers, past = WithPast(answers, "p", browse, true)
         SetAnswers(answers)
-        local others = 0
-        for _, a in ipairs(answers) do if not a.mine and not a.cached then others = others + 1 end end
+        -- (the past answers left out: "nobody" when this search found nobody)
+        local others, heardNow = 0, 0
+        for _, a in ipairs(answers) do
+            if not a.cached then
+                heardNow = heardNow + 1
+                if not a.mine then others = others + 1 end
+            end
+        end
         local ago = asked and GetTime() - q.at
         if not asked then
             p.status:SetText(PastStatus(past, L["Search for who has it: your guild and the allied guilds answer."]))
         elseif ago < SEARCHING_FOR then
             p.status:SetText(format(L["Searching... (%d answers)"], others))
-        elseif #answers == 0 then
+        elseif heardNow == 0 then
             p.status:SetText(L["Nobody online has it, or nobody who can answer."])
         else
             p.status:SetText(format(L["%d answers, asked %s ago"], others,
@@ -863,12 +869,18 @@ FillLive = function()
     elseif not mineAsked then
         p.status:SetText(PastStatus(past, L["Search for who can make it: your guild and the allied guilds answer."]))
     else
-        local others = 0
-        for _, a in ipairs(answers) do if not a.mine and not a.cached then others = others + 1 end end
+        -- (the past answers left out: "nobody" when this search found nobody)
+        local others, heardNow = 0, 0
+        for _, a in ipairs(answers) do
+            if not a.cached then
+                heardNow = heardNow + 1
+                if not a.mine then others = others + 1 end
+            end
+        end
         local ago = now - q.at
         if ago < SEARCHING_FOR then
             p.status:SetText(format(L["Searching... (%d answers)"], others))
-        elseif #answers == 0 then
+        elseif heardNow == 0 then
             p.status:SetText(L["Nobody online knows it, or nobody who can answer."])
         else
             p.status:SetText(format(L["%d answers, asked %s ago"], others,
