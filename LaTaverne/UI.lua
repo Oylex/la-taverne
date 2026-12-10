@@ -3511,8 +3511,10 @@ local function BuildCreateForm(parent)
         local n, lo, hi = NearLevel(d)
         self.nearCount, self.nearLo, self.nearHi = n, lo, hi
         near.text:SetText(n and ((n == 0 and "|cff808080" or "|cff9fdf7f") .. format(n == 1 and L["%d potential candidate online"] or L["%d potential candidates online"], n) .. "|r") or "")
-        near:SetWidth(math.max(1, near.text:GetStringWidth()))
+        -- (shown first, then measured: hidden, the text measured 0, the count's hover area was a
+        -- pixel wide and "Available: ..." lay over the text)
         near:SetShown(n ~= nil)
+        near:SetWidth(math.max(20, near.text:GetStringWidth() or 0))
     end
     near:SetScript("OnEnter", function(self)
         if not dropdown.nearCount then return end
