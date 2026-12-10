@@ -3494,6 +3494,7 @@ local function BuildCreateForm(parent)
         if not (d and d.min and d.max) then return nil end
         local lo, hi = math.max(1, d.min - NEAR_LEVELS), math.min(MAX_LEVEL, d.max + NEAR_LEVELS)
         if d.raid then lo, hi = MAX_LEVEL, MAX_LEVEL end -- (a raid: the highest level only)
+        if d.bg then lo, hi = d.min, d.max end -- (a battleground: its levels exactly, the game's own limits)
         local n, seen = 0, {}
         for _, p in ipairs(ns.Players:GetOnline()) do
             local key = p.key or ns.NameKey(p.name)
@@ -3511,6 +3512,7 @@ local function BuildCreateForm(parent)
         local d = f.dungeon and ns.DungeonByKey(f.dungeon)
         local n, lo, hi = NearLevel(d)
         self.nearCount, self.nearLo, self.nearHi = n, lo, hi
+        self.nearKind = d and (d.raid and "raid" or d.bg and "bg") or nil
         near.text:SetText(n and ((n == 0 and "|cff808080" or "|cff9fdf7f") .. format(n == 1 and L["%d potential candidate online"] or L["%d potential candidates online"], n) .. "|r") or "")
         -- (shown first, then measured: hidden, the text measured 0, the count's hover area was a
         -- pixel wide and "Available: ..." lay over the text)
@@ -3519,11 +3521,12 @@ local function BuildCreateForm(parent)
     end
     near:SetScript("OnEnter", function(self)
         if not dropdown.nearCount then return end
-        local raid = dropdown.nearLo == dropdown.nearHi
+        local kind = dropdown.nearKind
         ShowTooltip(self, {
-            raid and format(L["Online at level %d: %d"], dropdown.nearLo, dropdown.nearCount)
+            dropdown.nearLo == dropdown.nearHi and format(L["Online at level %d: %d"], dropdown.nearLo, dropdown.nearCount)
                 or format(L["Online at levels %d to %d: %d"], dropdown.nearLo, dropdown.nearHi, dropdown.nearCount),
-            raid and L["A raid: the highest level only. Counts your guild online and the allied players seen online with La Taverne."]
+            kind == "raid" and L["A raid: the highest level only. Counts your guild online and the allied players seen online with La Taverne."]
+                or kind == "bg" and L["A battleground: its levels exactly. Counts your guild online and the allied players seen online with La Taverne."]
                 or L["The dungeon's levels, 5 levels either side. Counts your guild online and the allied players seen online with La Taverne."] })
     end)
     near:SetScript("OnLeave", function() GameTooltip:Hide() end)
