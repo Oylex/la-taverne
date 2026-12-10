@@ -17,7 +17,6 @@ local L = ns.L
 local function Kit() return ns.UIKit end
 
 local SUGGEST_H = 24     -- a suggestion row
-local SUGGEST_ROWS = 15  -- rows of SUGGEST_H the list's box holds
 local PROF_H = 30        -- a profession's row: the 12 fill the box, no scroll bar
 local TWO_LINES_H = 36   -- a recipe with its name in the other language on a second line
 local ANSWER_H = 40      -- an answer row
@@ -981,8 +980,10 @@ function ns.BuildProfessionsPanel()
         if e.id and ns.Recipes:OtherName(e.id) then return TWO_LINES_H end
         return SUGGEST_H
     end, InitSuggestion)
+    -- (down to the same bottom as the right side, above the checkboxes)
     p.suggestions:SetPoint("TOPLEFT", 8, -100)
-    p.suggestions:SetSize(304, SUGGEST_H * SUGGEST_ROWS)
+    p.suggestions:SetPoint("BOTTOM", 0, 40)
+    p.suggestions:SetWidth(304)
     p.hint = K.NewLabel(p, "", "GameFontDisable")
     p.hint:SetPoint("TOPLEFT", p.suggestions, "TOPLEFT", 6, -6)
     p.hint:SetWidth(290)
