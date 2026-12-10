@@ -7142,6 +7142,16 @@ local function BuildOptionsPanel()
         cb.key = lang.key
         langChecks[#langChecks + 1] = cb
     end
+    -- The Auto-invite tab: off unless turned on (few players use it). (On p: fewer locals here.)
+    rowY = Row()
+    p.autoInviteTab = NewCheckbox(c, L["Show the Auto-invite tab"], function(self)
+        ns.db.autoInviteTab = self:GetChecked() and true or nil
+        UI:Refresh()
+    end)
+    p.autoInviteTab:SetPoint("TOPLEFT", 12, rowY + 2)
+    WithTooltip(p.autoInviteTab, { L["Show the Auto-invite tab"],
+        L["Gives a party invite to the guild members who type a keyword (+1, inv...) in guild chat. From a tab of its own, and the minimap button's menu."],
+        L["While it runs, its tab stays to stop it."] })
     -- Advanced mode: the guild relay's tab beside Alliance (its figures; most players don't need
     -- them). (On p: fewer locals here.)
     rowY = Row()
@@ -7473,6 +7483,7 @@ local function BuildOptionsPanel()
         end
         for _, cb in ipairs(langChecks) do cb:SetChecked((ns.db.dungeonLanguages or {})[cb.key] == true) end
         p.advanced:SetChecked(ns.db.advanced == true)
+        p.autoInviteTab:SetChecked(ns.db.autoInviteTab == true)
 
         local active = ns.Alliance:IsActive()
         chatOff:SetShown(not active)
@@ -7596,7 +7607,7 @@ local function PageAllowed(page)
     if not ns.Guild:InGuild() and not GUILDLESS_PAGES[page] then return false end
     if page == "officers" then return ns.Guild:IsOfficer() and true or false end
     if page == "debug" then return ns.Guild:ShowsSandbox() and true or false end
-    if page == "autoinvite" or page == "autoinviteSettings" then return ns.Invites:IsAllowed() end
+    if page == "autoinvite" or page == "autoinviteSettings" then return ns.Invites:IsShown() end
     -- Advanced mode with an alliance (the relay is for the allied guilds), or opened by
     -- /taverne relay (until another page is shown).
     if page == "relay" and ns.demo then return false end -- (a diagnostic page: not in demo mode)

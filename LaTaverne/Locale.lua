@@ -668,6 +668,10 @@ if GetLocale() == "frFR" then
 
     -- Auto-invite tab
     L["Auto-invite"] = "Invitation automatique"
+    L["Show the Auto-invite tab"] = "Afficher l'onglet Invitation automatique"
+    L["Gives a party invite to the guild members who type a keyword (+1, inv...) in guild chat. From a tab of its own, and the minimap button's menu."] =
+        "Invite en groupe les membres de la guilde qui tapent un mot-clé (+1, inv...) dans le chat de guilde. Depuis son propre onglet, et le menu du bouton de la minicarte."
+    L["While it runs, its tab stays to stop it."] = "Pendant qu'elle tourne, son onglet reste là pour l'arrêter."
     L["Only the group leader (or a raid assistant) can invite."] = "Seul le chef de groupe (ou un assistant de raid) peut inviter."
     L["Turning the party into a raid..."] = "Le groupe devient un raid..."
     L["The raid is full."] = "Le raid est complet."

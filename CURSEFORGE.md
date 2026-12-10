@@ -35,7 +35,7 @@ Everything works inside your own guild right away. Linking allied guilds is done
 
 1. Install La Taverne and log in. Everyone who wants to use it needs the addon.
 2. Open it with the minimap button (right-click for a quick menu), the game's add-on menu, `/taverne`, or a key binding (Options > Key Bindings > AddOns).
-3. The tabs on the side: **Groups**, **Availability**, **Alliance**, **Professions**, **Recruiting** (with a Guild Alliance), **Auto-invite**, then **Setup** (only for players who can edit the Guild Info) and **Options**. A green dot on a tab means something of yours is running there.
+3. The tabs on the side: **Groups**, **Availability**, **Zone**, **Professions**, **Alliance**, **Recruiting** (with a Guild Alliance), **Auto-invite** (turned on in Options), then **Setup** (only for players who can edit the Guild Info) and **Options**. A green dot on a tab means something of yours is running there.
 
 ### Groups
 
@@ -115,6 +115,7 @@ For moving a character, often an alt, from one guild of the alliance to another.
 
 ### Auto-invite
 
+- Its tab is hidden until you tick **Show the Auto-invite tab** in **Options**.
 - Turn it on, and guild members who type a keyword alone in guild chat (`+1`, `inv`...) get a party invite, right away or when you click. Allied guilds and whispers can be listened to as well. The party becomes a raid when it fills up.
 - **Keyword sets:** several leaders can invite at once, each with their own words (`+1` for one group, `+2` for another). The queue page shows who else is inviting and warns when someone uses your words.
 - Officers choose who may use it: everyone, only some ranks, or nobody.
@@ -195,7 +196,7 @@ Tout marche tout de suite dans votre guilde. Le lien avec les guildes alliées s
 
 1. Installez La Taverne et connectez-vous. Chaque joueur qui veut l'utiliser a besoin de l'addon.
 2. Ouvrez-la avec le bouton de la minicarte (clic droit pour un menu rapide), le menu des addons du jeu, `/taverne`, ou un raccourci clavier (Options > Raccourcis > AddOns).
-3. Les onglets sur le côté : **Groupes**, **Disponibilités**, **Alliance**, **Métiers**, **Recrutement** (avec une Alliance de guildes), **Invitation automatique**, puis **Configuration** (seulement pour qui peut modifier les infos de guilde) et **Options**. Un point vert sur un onglet veut dire que quelque chose à vous y est en cours.
+3. Les onglets sur le côté : **Groupes**, **Disponibilités**, **Zone**, **Métiers**, **Alliance**, **Recrutement** (avec une Alliance de guildes), **Invitation automatique** (à activer dans les Options), puis **Configuration** (seulement pour qui peut modifier les infos de guilde) et **Options**. Un point vert sur un onglet veut dire que quelque chose à vous y est en cours.
 
 ### Groupes
 
@@ -275,6 +276,7 @@ Pour passer un personnage, souvent un alt, d'une guilde de l'alliance à une aut
 
 ### Invitation automatique
 
+- Son onglet est caché tant que vous ne cochez pas **Afficher l'onglet Invitation automatique** dans les **Options**.
 - Activez-la, et les membres de la guilde qui tapent un mot-clé seul dans le chat de guilde (`+1`, `inv`...) reçoivent une invitation de groupe, tout de suite ou quand vous cliquez. Les guildes alliées et les chuchotements peuvent aussi être écoutés. Le groupe devient un raid quand il est plein.
 - **Jeux de mots-clés :** plusieurs chefs peuvent inviter en même temps, chacun avec ses mots (`+1` pour un groupe, `+2` pour un autre). La page de la file montre qui d'autre invite et prévient quand quelqu'un utilise vos mots.
 - Les officiers choisissent qui peut l'utiliser : tout le monde, certains rangs seulement, ou personne.

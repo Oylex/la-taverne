@@ -98,8 +98,8 @@ local function QuickMenu(owner)
             Divider(root)
         end
         -- Auto-invite: start it, or (running) its page, where the Stop button is. Not at all
-        -- when the officers turned it off for my rank.
-        if not ns.Invites:IsAllowed() then
+        -- when the officers turned it off for my rank, or its tab is off in Options.
+        if not ns.Invites:IsShown() then
             -- nothing
         elseif ns.Invites:IsActive() then
             root:CreateButton(On(L["Auto-invite"]), function() ns.UI:ShowAutoInvite() end)
