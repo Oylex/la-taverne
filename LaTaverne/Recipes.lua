@@ -556,6 +556,7 @@ function Recipes:GetQuestion() return asking end
 -- doesn't answer again is dropped (gone offline, no longer has it, stopped sharing). Kept
 -- CACHE_KEEP at most. My own answer isn't kept: it's made again from my characters.
 local CACHE_KEEP = 7 * 86400
+local CACHE_MAX = 400 -- recipes and professions kept, at most (the oldest go first)
 
 local function Cache()
     local s = Store()
@@ -586,13 +587,27 @@ end
 
 -- An answer heard: kept (in place of an older one from the same player). No cooldowns: they're
 -- times of this session.
+-- The answers to someone else's question are heard too (they go to the whole guild or alliance
+-- channel): kept the same way, but they never drop anyone (not all of them reach me: a guild's
+-- answers to its own member stay in that guild).
 local function CacheAnswer(kind, key, answer)
     local c = Cache()[kind]
     local entry = c[key]
     if not entry then
         entry = { t = Now(), list = {} }
         c[key] = entry
+        -- (too many: the one searched longest ago goes)
+        local n, oldest, oldKind, oldKey = 0, nil, nil, nil
+        for _, k in ipairs({ "r", "p" }) do
+            for key2, e in pairs(Cache()[k]) do
+                n = n + 1
+                local t = type(e) == "table" and tonumber(e.t) or 0
+                if not oldest or t < oldest then oldest, oldKind, oldKey = t, k, key2 end
+            end
+        end
+        if n > CACHE_MAX and oldKind then Cache()[oldKind][oldKey] = nil end
     end
+    entry.t = math.max(tonumber(entry.t) or 0, Now())
     local chars = {}
     for _, ch in ipairs(answer.chars) do
         chars[#chars + 1] = { name = ch.name, alt = ch.alt or nil, rank = ch.rank, max = ch.max }
@@ -765,9 +780,10 @@ local function OnQuestion(scope, sender, p, isSelf)
 end
 
 local function OnAnswer(scope, sender, p, isSelf)
-    if isSelf or not asking then return end
-    if not ns.IsMe(p.to) or tonumber(p.q) ~= asking.q or tonumber(p.r) ~= asking.r then return end
-    if type(p.k) ~= "table" then return end
+    if isSelf or type(p.k) ~= "table" then return end
+    local mine = asking and ns.IsMe(p.to) and tonumber(p.q) == asking.q and tonumber(p.r) == asking.r
+    local r = tonumber(p.r)
+    if not mine and not (ready and r and byID[r]) then return end
     local now = GetTime()
     local chars = {}
     for i, c in ipairs(p.k) do
@@ -780,6 +796,11 @@ local function OnAnswer(scope, sender, p, isSelf)
         end
     end
     if #chars == 0 then return end
+    if not mine then
+        -- (someone else's question: kept for later, nothing shown now)
+        CacheAnswer("r", r, { from = sender, chars = chars, help = p.h and true or false })
+        return
+    end
     -- (No guild: the one who answered may answer for an alt in another guild, and the asker only
     -- needs who to whisper. The alliance messages' g stays, Comm.lua checks the sender with it.)
     AddAnswer(ns.NameKey(sender), { from = sender, chars = chars, help = p.h and true or false, after = now - asking.at })
@@ -822,9 +843,10 @@ local function OnProfQuestion(scope, sender, p, isSelf)
 end
 
 local function OnProfAnswer(scope, sender, p, isSelf)
-    if isSelf or not profAsking then return end
-    if not ns.IsMe(p.to) or tonumber(p.q) ~= profAsking.q or tonumber(p.p) ~= profAsking.p then return end
-    if type(p.k) ~= "table" then return end
+    if isSelf or type(p.k) ~= "table" then return end
+    local mine = profAsking and ns.IsMe(p.to) and tonumber(p.q) == profAsking.q and tonumber(p.p) == profAsking.p
+    local prof = tonumber(p.p)
+    if not mine and not (prof and Recipes.PROFESSIONS[prof]) then return end
     local chars = {}
     for i, c in ipairs(p.k) do
         if i > MAX_CHARS then break end
@@ -837,6 +859,10 @@ local function OnProfAnswer(scope, sender, p, isSelf)
         end
     end
     if #chars == 0 then return end
+    if not mine then
+        CacheAnswer("p", prof, { from = sender, chars = chars, help = p.h and true or false })
+        return
+    end
     local key = ns.NameKey(sender)
     if not profAsking.answers[key] then profAsking.order[#profAsking.order + 1] = key end
     profAsking.answers[key] = { from = sender, chars = chars, help = p.h and true or false, after = GetTime() - profAsking.at }

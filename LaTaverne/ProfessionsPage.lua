@@ -878,7 +878,7 @@ function ns.BuildProfessionsPanel()
     panel = p
     K.NewPageTitle(p, L["Professions"], { L["Professions"],
         L["Find who can make a recipe in your guild and the allied guilds."],
-        L["Pick a recipe, then Search: every La Taverne whose character, or one of its alts, knows it answers by itself, in the background. Nothing is written in chat. The last answers for each recipe are kept a week, dimmed, until you search again."],
+        L["Pick a recipe, then Search: every La Taverne whose character, or one of its alts, knows it answers by itself, in the background. Nothing is written in chat. The last answers for each recipe, to anyone's search, are kept a week, dimmed, until you search again."],
         L["Your recipes are shared the same way: untick Share my recipes to stop answering."] })
 
     -- Left: where I am ("< Professions" and the profession picked), the box, the list.
