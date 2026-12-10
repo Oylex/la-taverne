@@ -6854,6 +6854,11 @@ local function BuildOptionsPanel()
 
     -- Keyboard shortcuts: click, then press a key. Dark like the game's key binding buttons.
     -- binding: its name in Bindings.xml.
+    -- (a key set in one box leaves the other binding: both boxes show it at once)
+    local bindBoxes = {}
+    local function UpdateBindBoxes()
+        for _, box in ipairs(bindBoxes) do box:Update() end
+    end
     local function NewBindBox(rowY, binding, title)
         local bind = CreateFrame("Button", nil, c, "BackdropTemplate")
         bind:SetSize(180, 24)
@@ -6907,6 +6912,7 @@ local function BuildOptionsPanel()
             SetBinding(combo, binding)
             SaveKeyBindings()
             StopWaiting()
+            UpdateBindBoxes()
         end)
         bind:SetScript("OnHide", StopWaiting)
         -- Giving a frame an OnKeyDown script turns its keyboard on: without this, the box took every
@@ -6919,6 +6925,7 @@ local function BuildOptionsPanel()
         function bind:Update()
             if not self.waiting then self:SetText(BindingText(binding)) end
         end
+        bindBoxes[#bindBoxes + 1] = bind
         return bind
     end
     local rowY = Row(L["Shortcut to open La Taverne"])
@@ -7774,7 +7781,10 @@ local function CreateMainFrame()
             frame.normalStrata = nil
         end
     end)
-    frame:HookScript("OnHide", function() UI.focusGroup = nil end)
+    frame:HookScript("OnHide", function()
+        UI.focusGroup = nil
+        if ns.Tutorial then ns.Tutorial:Forget() end
+    end)
     frame:Hide()
     -- With the gamepad UI on: the pad's buttons while the window is open (Gamepad.lua).
     if ns.Gamepad then ns.Gamepad.Attach(frame) end
@@ -7845,6 +7855,8 @@ function UI:ShowPage(page)
         panel:SetShown(key == page)
     end
     self:Refresh()
+    -- (the player moving away during the first-time tutorial ends it, Tutorial.lua)
+    if ns.Tutorial then ns.Tutorial:PageShown() end
 end
 
 -- The page shown (Gamepad.lua: what the d-pad goes through).
@@ -7999,6 +8011,11 @@ function UI:ShowZone(form)
     frame:Raise()
     self:ShowPage("zone")
     if currentPage == "zone" and panels.zone then panels.zone:ShowForm(form) end
+end
+
+-- The Zone tab's list is the page shown (the map button and the menus close it then).
+function UI:IsZoneListShown()
+    return frame ~= nil and frame:IsShown() and currentPage == "zone" and not self:IsZoneFormShown()
 end
 
 function UI:IsZoneFormShown()

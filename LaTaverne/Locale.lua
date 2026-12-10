@@ -255,7 +255,7 @@ if GetLocale() == "frFR" then
     L["Sent at once"] = "Envoi immédiat"
     L["Sends: %s · %d min"] = "Envoie : %s · %d min"
     L["or a call of your own"] = "ou un appel personnalisé"
-    L["Need to reach everyone? Post an activity »"] = "Besoin de joindre tout le monde ? Publier une activité »"
+    L["To reach everyone, post an activity (Groups tab)."] = "Pour joindre tout le monde, publiez une activité (onglet Groupes)."
     L["Replaces your call on now (%d min left)"] = "Remplace votre appel en cours (%d min restantes)"
     L["Ask for help where you are. A new call replaces yours."] = "Demandez de l'aide là où vous êtes. Un nouvel appel remplace le vôtre."
     L["Your guild and the allied guilds: an icon on the map (click it to whisper)."] =

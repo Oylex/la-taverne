@@ -38,8 +38,11 @@ local function People(zone)
         return p
     end
     local zoneName = ns.ZoneName(zone)
-    for _, m in ipairs(ns.Guild:GetOnline()) do
-        if zoneName and m.zone == zoneName then Add(m.name, m.class, m.level) end
+    -- (demo mode, Demo.lua: only made-up players, never real guildmates in screenshots)
+    if not ns.demo then
+        for _, m in ipairs(ns.Guild:GetOnline()) do
+            if zoneName and m.zone == zoneName then Add(m.name, m.class, m.level) end
+        end
     end
     for _, e in ipairs(ns.AllyMap:InZone(zone)) do Add(e.name, e.c, e.l, e.tag) end
     for _, c in ipairs(ns.Calls:InZone(zone)) do
@@ -161,8 +164,8 @@ end
 -- My call's form -------------------------------------------------------------------------------
 
 -- Top to bottom: quick calls (one click sends), then a call of my own (call, length, note) with
--- what the others will see; at the bottom, Make the call (the page's only red button) and a
--- link to post an activity instead.
+-- what the others will see; at the bottom, Make the call, and Cancel my call while mine is on
+-- (like the availability form's two buttons).
 
 -- A quick call's button: dark with the call's icon, not the red of the button that sends the form.
 local function NewQuickButton(f, k)
@@ -188,21 +191,6 @@ local function NewQuickButton(f, k)
     return b
 end
 
--- A line of gold text that acts as a link (white under the mouse; grey when it can't be used).
-local function NewLink(f, text)
-    local b = CreateFrame("Button", nil, f)
-    b.text = Kit().NewLabel(b, text, "GameFontNormal")
-    b.text:SetPoint("LEFT")
-    b:SetSize(b.text:GetStringWidth() + 4, 20)
-    b:SetScript("OnEnter", function(self) if self:IsEnabled() then self.text:SetTextColor(1, 1, 1) end end)
-    b:SetScript("OnLeave", function(self) if self:IsEnabled() then self.text:SetTextColor(1, 0.82, 0) end end)
-    function b:SetUsable(on)
-        self:SetEnabled(on and true or false)
-        if on then self.text:SetTextColor(1, 0.82, 0) else self.text:SetTextColor(0.5, 0.5, 0.5) end
-    end
-    return b
-end
-
 local DEFAULT_DURATION = 600
 
 local function BuildForm(parent)
@@ -218,7 +206,8 @@ local function BuildForm(parent)
     K.NewPageTitle(f, L["Zone call"], { L["Zone call"],
         L["Ask for help where you are. A new call replaces yours."],
         L["Players in this zone: a line in their chat."],
-        L["Your guild and the allied guilds: an icon on the map (click it to whisper)."] })
+        L["Your guild and the allied guilds: an icon on the map (click it to whisper)."],
+        L["To reach everyone, post an activity (Groups tab)."] })
     -- Where I am and my call, under the title.
     f.status = K.NewLabel(f, "", "GameFontHighlight")
     f.status:SetPoint("TOPLEFT", 8, -38)
@@ -324,14 +313,8 @@ local function BuildForm(parent)
     preview.text:SetWordWrap(false)
     f.preview = preview
 
-    -- Bottom: post an activity (a link) on the left; Make the call on the right, cancelling mine
-    -- left of it, and above it what a new call does to mine; errors over the link.
-    f.activity = NewLink(f, L["Need to reach everyone? Post an activity »"])
-    f.activity:SetPoint("BOTTOMLEFT", 6, 10)
-    f.activity:SetScript("OnClick", function()
-        ns.UI.presetDungeon = "QUEST"
-        ns.UI:ShowPage("mygroup")
-    end)
+    -- Bottom: Make the call on the right, Cancel my call left of it while mine is on, and above
+    -- them what a new call does to mine; errors on the left.
     f.confirm = K.NewButton(f, L["Make the call"], 180, 26)
     f.confirm:SetPoint("BOTTOMRIGHT", -2, 6)
     f.confirm:SetMotionScriptsWhileDisabled(true) -- (greyed out: why, in its tooltip)
@@ -339,15 +322,14 @@ local function BuildForm(parent)
         if self.why then K.ShowTooltip(self, { self:GetText(), "|cffff4040" .. self.why .. "|r" }) end
     end)
     f.confirm:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    f.cancel = NewLink(f, L["Cancel my call"])
-    f.cancel:SetPoint("RIGHT", f.confirm, "LEFT", -14, 0)
-    f.cancel:SetUsable(true)
+    f.cancel = K.NewButton(f, L["Cancel my call"], 160, 26)
+    f.cancel:SetPoint("RIGHT", f.confirm, "LEFT", -8, 0)
     f.replaces = K.NewLabel(f, "", "GameFontHighlightSmall")
     f.replaces:SetPoint("BOTTOMRIGHT", f.confirm, "TOPRIGHT", 0, 6)
     f.replaces:SetTextColor(1, 0.6, 0.1)
     f.message = K.NewLabel(f, "", "GameFontHighlightSmall")
-    f.message:SetPoint("BOTTOMLEFT", f.activity, "TOPLEFT", 2, 6)
-    f.message:SetPoint("RIGHT", f.replaces, "LEFT", -10, 0)
+    f.message:SetPoint("LEFT", f, "BOTTOMLEFT", 8, 19)
+    f.message:SetPoint("RIGHT", f.cancel, "LEFT", -10, 0)
     f.message:SetJustifyH("LEFT")
 
     -- Sends the draft (or a quick call): back to the list once it's on, or why not (the wait
@@ -360,8 +342,10 @@ local function BuildForm(parent)
             f.note:SetText(call.note)
             parent:ShowForm(false) -- (the call on top of the list)
         elseif why then
-            f:Refresh()
+            -- (the wait between two calls: counted down by Refresh, gone once over)
+            f.waiting = C:WaitLeft() > 0
             f.message:SetText("|cffff4040" .. why .. "|r")
+            f:Refresh()
         end
     end
     f.confirm:SetScript("OnClick", function() Send() end)
@@ -376,6 +360,7 @@ local function BuildForm(parent)
         draft = { kind = c and c.kind, duration = c and (c.ends - c.start) or DEFAULT_DURATION, note = c and c.note or "" }
         self.note:SetText(draft.note)
         self.message:SetText("")
+        self.waiting = nil
     end
     f:SetScript("OnShow", function(self) self:Load() end)
 
@@ -422,7 +407,11 @@ local function BuildForm(parent)
         self.cancel:SetShown(c ~= nil)
         self.replaces:SetText(c and format(L["Replaces your call on now (%d min left)"],
             math.max(1, math.ceil((c.ends - GetServerTime()) / 60))) or "")
-        self.activity:SetUsable(not ns.Groups:GetMine() and not ns.Groups:GetJoined())
+        if self.waiting then
+            local wait = C:WaitLeft()
+            self.message:SetText(wait > 0 and ("|cffff4040" .. format(L["Wait %d s before a new call."], wait) .. "|r") or "")
+            self.waiting = wait > 0 or nil
+        end
     end
     return f
 end

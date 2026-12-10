@@ -86,9 +86,10 @@ local function Build()
     f.open = K.NewButton(f, L["Open La Taverne"], 150)
     f.open:SetPoint("RIGHT", f.ok, "LEFT", -6, 0)
     f.open:SetScript("OnClick", function()
-        -- (the window first: closing this then starts the tutorial on it, Tutorial.lua)
-        ns.UI:Open()
         f:Hide()
+        ns.UI:Open()
+        -- (a plain opening: the first-time tutorial's turn, Tutorial.lua)
+        if ns.Tutorial then ns.Tutorial:TryStart() end
     end)
     -- Above the buttons: the same setting as in Options.
     f.optIn = K.NewCheckbox(f, L["Show what's new after an update"], function(self)
@@ -98,8 +99,8 @@ local function Build()
     f.optIn.Text:SetFontObject("GameFontHighlightSmall")
     f.optIn.Text:SetText(L["Show what's new after an update"]) -- (its click area follows the text)
     f.optIn:SetPoint("BOTTOMLEFT", 14, 40)
-    -- Closed: the first-time tutorial's turn, if the window is open (Tutorial.lua).
-    f:SetScript("OnHide", function() if ns.Tutorial then ns.Tutorial:TryStart() end end)
+    -- Closed: the first-time tutorial, if the window was opened plainly meanwhile (Tutorial.lua).
+    f:SetScript("OnHide", function() if ns.Tutorial then ns.Tutorial:Resume() end end)
     return f
 end
 

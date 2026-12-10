@@ -115,6 +115,11 @@ end
 
 -- Start a call (a KINDS key) for that long (seconds, one of DURATIONS; nil: the kind's own),
 -- with an optional note. Returns ok, or false and why.
+-- Seconds left before a new call may start (0: now). Saved: a reload doesn't skip the wait.
+function Calls:WaitLeft()
+    return math.max(0, math.ceil(WAIT - (GetServerTime() - (Store().lastStart or 0))))
+end
+
 function Calls:Start(kindKey, seconds, note)
     local k = byKey[kindKey]
     if not k then return false end
@@ -123,9 +128,8 @@ function Calls:Start(kindKey, seconds, note)
     if not ns.Guild:InGuild() then return false, L["Zone calls need a guild."] end
     local zone = ns.MyZone()
     if not zone or not ns.AllyMap.Here() then return false, L["You can only call from outside, in a zone."] end
-    -- (saved: a reload doesn't skip the wait)
-    local wait = WAIT - (GetServerTime() - (Store().lastStart or 0))
-    if wait > 0 then return false, format(L["Wait %d s before a new call."], math.ceil(wait)) end
+    local wait = self:WaitLeft()
+    if wait > 0 then return false, format(L["Wait %d s before a new call."], wait) end
     local now = GetServerTime()
     local s = Store()
     s.callId = ((s.callId or 0) % 100000) + 1
@@ -630,7 +634,10 @@ local function MakeMapButton()
     b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight", "ADD")
     b:SetScript("OnMouseDown", function(self) self.icon:SetVertexColor(0.75, 0.75, 0.75) end)
     b:SetScript("OnMouseUp", function(self) self.icon:SetVertexColor(1, 1, 1) end)
-    b:SetScript("OnClick", function() Calls:OpenPage() end)
+    -- (a second click closes the list it opened)
+    b:SetScript("OnClick", function()
+        if ns.UI:IsZoneListShown() then ns.UI:Toggle() else Calls:OpenPage() end
+    end)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine(L["Zone call"])

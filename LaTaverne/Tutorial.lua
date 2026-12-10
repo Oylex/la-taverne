@@ -173,7 +173,10 @@ local function ShowStep()
     local UI, f = ns.UI, popup
     local step = run.list[run.at]
     Seen()[step.id] = true
+    -- (the tour's own move: PageShown below lets it through)
+    run.moving = true
     if step.section then UI:ShowSection(step.section) end
+    run.moving = nil
     local target, side = step.target(UI)
     if target and not target:IsVisible() then target = nil end -- (a hidden tab: no guild...)
     f.icon:SetShown(step.icon ~= nil)
@@ -233,16 +236,44 @@ end
 
 function Tutorial:IsRunning() return run ~= nil end
 
--- The window opened, or What's new closed: the steps not seen yet, if nothing is in the way.
+-- The player went to another page during the tour: it stops there (the step stays unseen,
+-- for the next time), without coming back.
+function Tutorial:PageShown()
+    if not run or run.moving then return end
+    run.from = nil
+    if run.list[run.at] then (ns.db.tutorialSeen or {})[run.list[run.at].id] = nil end
+    popup:Hide()
+end
+
+-- Opened plainly while What's new was in the way: the tour once that's closed (Resume).
+local wanted
+
+-- (not in demo mode, nor without a guild: every step is a guild page)
+local function Blocked()
+    return run or ns.demo or not ns.Guild:InGuild()
+end
+
+-- The window opened plainly (UI:Toggle, What's new's Open La Taverne): the steps not seen yet,
+-- if nothing is in the way.
 function Tutorial:TryStart()
-    if run or ns.demo or #Unseen() == 0 then return end
-    if ns.WhatsNew and ns.WhatsNew:Waiting() then return end -- (it calls back once closed)
-    -- (the window's page laid out first)
+    if Blocked() or #Unseen() == 0 then return end
+    if ns.WhatsNew and ns.WhatsNew:Waiting() then wanted = true return end
+    wanted = nil
+    -- (the window's page laid out first, and the gamepad started on it)
     C_Timer.After(0.3, function()
-        if run or ns.demo or (ns.WhatsNew and ns.WhatsNew:Waiting()) then return end
+        if Blocked() or (ns.WhatsNew and ns.WhatsNew:Waiting()) then return end
         Start(Unseen())
     end)
 end
+
+-- What's new closed: the tour if the window was opened plainly meanwhile and is still open.
+function Tutorial:Resume()
+    local main = ns.UI:MainFrame()
+    if wanted and main and main:IsShown() then self:TryStart() end
+end
+
+-- The window closed: an opening from before no longer counts.
+function Tutorial:Forget() wanted = nil end
 
 -- Options: forget every step seen and start again from the first one (the window is open).
 function Tutorial:Reset()
@@ -250,7 +281,10 @@ function Tutorial:Reset()
     if popup then popup:Hide() end
     -- (not in demo mode, nor over What's new: it starts once that's closed)
     if ns.demo or (ns.WhatsNew and ns.WhatsNew:Waiting()) then return end
-    Start(Unseen())
+    -- (after the window's page and the gamepad, like TryStart: A then lands on Next)
+    C_Timer.After(0.3, function()
+        if not run and not ns.demo then Start(Unseen()) end
+    end)
 end
 
 -- /taverne tutorial: the same, opening the window first.
