@@ -1568,6 +1568,7 @@ if GetLocale() == "frFR" then
     L["This player ticked \"Available to help\": ask away."] = "Ce joueur a coché « Disponible pour aider » : n'hésitez pas à demander."
     L["has it"] = "l'a"
     L["On another character"] = "Sur un autre personnage"
+    L["This player knows it on another of their characters: they'd have to log on it to make it."] = "Ce joueur la connaît sur un autre de ses personnages : il faudrait s'y connecter pour la fabriquer."
     L["On another character: %s"] = "Sur un autre personnage : %s"
     L["On other characters: %s"] = "Sur d'autres personnages : %s"
     L["Who has it in your guild and the allied guilds, and their skill"] = "Qui l'a dans votre guilde et les guildes alliées, et son niveau"

@@ -414,6 +414,20 @@ local function InitAnswer(row, answer)
                 L["This player ticked \"Available to help\": ask away."] })
         end)
         row.badge:SetScript("OnLeave", GameTooltip_Hide)
+        -- Known on another of their characters only (a recipe): an icon after the name.
+        row.other = CreateFrame("Frame", nil, row)
+        row.other:SetSize(16, 16)
+        row.other:SetPoint("LEFT", row.name, "RIGHT", 6, 0)
+        row.other.icon = row.other:CreateTexture(nil, "ARTWORK")
+        row.other.icon:SetAllPoints()
+        row.other.icon:SetTexture("Interface\\Icons\\INV_Misc_GroupNeedMore")
+        row.other.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        row.other:EnableMouse(true)
+        row.other:SetScript("OnEnter", function(self)
+            K.ShowTooltip(self, { L["On another character"],
+                L["This player knows it on another of their characters: they'd have to log on it to make it."] })
+        end)
+        row.other:SetScript("OnLeave", GameTooltip_Hide)
         row.info = K.NewLabel(row, "", "GameFontHighlightSmall")
         row.info:SetPoint("TOPLEFT", 6, -22)
         row.info:SetPoint("RIGHT", -96, 0)
@@ -429,23 +443,25 @@ local function InitAnswer(row, answer)
         end)
     end
     row.answer = answer
+    -- First line: the name (and the other-character icon); second: where they are, then their
+    -- skills (a profession) or the recipe's cooldown.
     local zone = not answer.mine and ZoneOf(answer.from)
-    row.name:SetText((answer.mine and ("|cff808080" .. L["You"] .. ":|r ") or "") .. "|cffffd100" .. answer.from .. "|r"
-        .. (zone and ("  |cff808080" .. zone:gsub("|", "||") .. "|r") or ""))
+    local otherOnly = not answer.isProf and KnowsLine(answer) ~= nil
+    row.name:SetText((answer.mine and ("|cff808080" .. L["You"] .. ":|r ") or "") .. "|cffffd100" .. answer.from .. "|r")
+    row.other:SetShown(otherOnly)
     row.badge:SetShown(answer.help and true or false)
     -- (both lines stop before the flag)
     row.info:SetPoint("RIGHT", answer.help and -126 or -96, 0)
-    -- A long name and zone: cut short ("...") before the flag and Whisper.
+    -- A long name: cut short ("...") before the flag and Whisper.
     row.name:SetWidth(0)
-    local room = (row:GetWidth() or 0) - 6 - 96 - (answer.help and 30 or 0)
+    local room = (row:GetWidth() or 0) - 6 - 96 - (answer.help and 30 or 0) - (otherOnly and 24 or 0)
     if room > 60 and row.name:GetStringWidth() > room then
         row.name:SetWidth(room)
         row.name:SetWordWrap(false)
     end
     local bits = {}
-    local line
-    if answer.isProf then line = HasLine(answer) else line = KnowsLine(answer) end
-    if line then bits[1] = line end
+    if zone then bits[1] = "|cff808080" .. zone:gsub("|", "||") .. "|r" end
+    if answer.isProf then bits[#bits + 1] = HasLine(answer) end
     for _, c in ipairs(answer.chars) do
         local left = c.readyAt and c.readyAt - GetTime()
         if left and left > 0 then
