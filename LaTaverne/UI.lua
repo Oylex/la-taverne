@@ -3493,6 +3493,7 @@ local function BuildCreateForm(parent)
     local function NearLevel(d)
         if not (d and d.min and d.max) then return nil end
         local lo, hi = math.max(1, d.min - NEAR_LEVELS), math.min(MAX_LEVEL, d.max + NEAR_LEVELS)
+        if d.raid then lo, hi = MAX_LEVEL, MAX_LEVEL end -- (a raid: the highest level only)
         local n, seen = 0, {}
         for _, p in ipairs(ns.Players:GetOnline()) do
             local key = p.key or ns.NameKey(p.name)
@@ -3518,8 +3519,12 @@ local function BuildCreateForm(parent)
     end
     near:SetScript("OnEnter", function(self)
         if not dropdown.nearCount then return end
-        ShowTooltip(self, { format(L["Online at levels %d to %d: %d"], dropdown.nearLo, dropdown.nearHi, dropdown.nearCount),
-            L["The dungeon's levels, 5 levels either side. Counts your guild online and the allied players seen online with La Taverne."] })
+        local raid = dropdown.nearLo == dropdown.nearHi
+        ShowTooltip(self, {
+            raid and format(L["Online at level %d: %d"], dropdown.nearLo, dropdown.nearCount)
+                or format(L["Online at levels %d to %d: %d"], dropdown.nearLo, dropdown.nearHi, dropdown.nearCount),
+            raid and L["A raid: the highest level only. Counts your guild online and the allied players seen online with La Taverne."]
+                or L["The dungeon's levels, 5 levels either side. Counts your guild online and the allied players seen online with La Taverne."] })
     end)
     near:SetScript("OnLeave", function() GameTooltip:Hide() end)
     -- Beside it: the available players who'd fit (a missing role, a dungeon they want or at
