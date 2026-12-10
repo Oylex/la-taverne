@@ -3477,14 +3477,18 @@ local function BuildCreateForm(parent)
         onPick = function(key) f.dungeon = key; f.error = nil; f:Refresh() end,
     })
     dropdown:SetPoint("TOPLEFT", COL, -78)
-    -- In it, on the right: how many players online are near the dungeon's levels (its range, 5
-    -- levels either side), my guild's and the allied ones seen: few, look elsewhere too; many,
-    -- a better chance someone joins. Hover: what it counts.
+    -- Right of it: how many players online are near the dungeon's levels (its range, 5 levels
+    -- either side), my guild's and the allied ones seen: few, look elsewhere too; many, a better
+    -- chance someone joins. Hover: what it counts.
     local NEAR_LEVELS = 5
     local MAX_LEVEL = 60
-    dropdown.near = NewLabel(dropdown, "", "GameFontHighlightSmall")
-    dropdown.near:SetPoint("RIGHT", dropdown.arrow, "LEFT", -4, 0)
-    dropdown.text:SetPoint("RIGHT", dropdown.near, "LEFT", -6, 0)
+    local near = CreateFrame("Frame", nil, f)
+    near:SetHeight(22)
+    near:SetPoint("LEFT", dropdown, "RIGHT", 10, 0)
+    near:EnableMouse(true)
+    near.text = NewLabel(near, "", "GameFontHighlightSmall")
+    near.text:SetPoint("LEFT")
+    dropdown.near = near
     -- Online players (not me, not in my group) from lo to hi: count, lo, hi; nil: no range.
     local function NearLevel(d)
         if not (d and d.min and d.max) then return nil end
@@ -3506,25 +3510,21 @@ local function BuildCreateForm(parent)
         local d = f.dungeon and ns.DungeonByKey(f.dungeon)
         local n, lo, hi = NearLevel(d)
         self.nearCount, self.nearLo, self.nearHi = n, lo, hi
-        self.near:SetText(n and ((n == 0 and "|cff808080" or "|cff9fdf7f") .. format(L["%d online"], n) .. "|r") or "")
+        near.text:SetText(n and ((n == 0 and "|cff808080" or "|cff9fdf7f") .. format(L["%d online"], n) .. "|r") or "")
+        near:SetWidth(math.max(1, near.text:GetStringWidth()))
+        near:SetShown(n ~= nil)
     end
-    dropdown:HookScript("OnEnter", function(self)
-        if not self.nearCount then return end
-        if not GameTooltip:IsOwned(self) then
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:ClearLines()
-        else
-            GameTooltip:AddLine(" ")
-        end
-        GameTooltip:AddLine(format(L["Online at levels %d to %d: %d"], self.nearLo, self.nearHi, self.nearCount), 1, 0.82, 0)
-        GameTooltip:AddLine(L["Your guild and the allied players seen online, 5 levels around the dungeon's. Few: look elsewhere too; many: a better chance someone joins."], 1, 1, 1, true)
-        GameTooltip:Show()
+    near:SetScript("OnEnter", function(self)
+        if not dropdown.nearCount then return end
+        ShowTooltip(self, { format(L["Online at levels %d to %d: %d"], dropdown.nearLo, dropdown.nearHi, dropdown.nearCount),
+            L["Your guild and the allied players seen online, 5 levels around the dungeon's. Few: look elsewhere too; many: a better chance someone joins."] })
     end)
+    near:SetScript("OnLeave", function() GameTooltip:Hide() end)
     -- Beside it: the available players who'd fit (a missing role, a dungeon they want or at
     -- their level). Hover: who; click: add one to the players invited when the group is posted.
     local availHint = CreateFrame("Button", nil, f)
     availHint:SetHeight(22)
-    availHint:SetPoint("LEFT", dropdown, "RIGHT", 14, 0)
+    availHint:SetPoint("LEFT", near, "RIGHT", 14, 0) -- (after the count)
     availHint.text = NewLabel(availHint, nil, "GameFontHighlightSmall")
     availHint.text:SetPoint("LEFT", 0, 0)
     availHint.text:SetWordWrap(false)
@@ -4048,8 +4048,9 @@ local function BuildCreateForm(parent)
                 if n > 0 then parts[#parts + 1] = n .. " " .. ns.RoleLabel(role) end
             end
             availHint.text:SetText("|cff9fdf7f" .. format(L["Available: %s"], table.concat(parts, ", ")) .. "|r")
-            -- Beside the dungeon list; an activity's title fills that row: beside its zone.
-            local beside = activity and self.zoneInfo or dropdown
+            -- Beside the dungeon list (after its count of players online); an activity's title
+            -- fills that row: beside its zone.
+            local beside = activity and self.zoneInfo or (dropdown.near:IsShown() and dropdown.near or dropdown)
             availHint:ClearAllPoints()
             availHint:SetPoint("LEFT", beside, "RIGHT", 14, 0)
             local room = (self:GetRight() or 0) - (beside:GetRight() or 0) - 38
