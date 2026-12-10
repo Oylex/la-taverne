@@ -1557,7 +1557,7 @@ if GetLocale() == "frFR" then
     -- Professions (ProfessionsPage.lua, Recipes.lua)
     L["Professions"] = "Métiers"
     L["Find who can make a recipe in your guild and the allied guilds."] = "Trouvez qui peut fabriquer une recette dans votre guilde et les guildes alliées."
-    L["Pick a recipe, then Search: every La Taverne whose character, or one of its alts, knows it answers by itself, in the background. Nothing is written in chat, and nothing is kept once you leave the page."] = "Choisissez une recette, puis Rechercher : chaque La Taverne dont le personnage, ou l'un de ses alts, la connaît répond d'elle-même, en arrière-plan. Rien n'est écrit dans le chat, et rien n'est gardé une fois la page quittée."
+    L["Pick a recipe, then Search: every La Taverne whose character, or one of its alts, knows it answers by itself, in the background. Nothing is written in chat. The last answers for each recipe are kept a week, dimmed, until you search again."] = "Choisissez une recette, puis Rechercher : chaque La Taverne dont le personnage, ou l'un de ses alts, la connaît répond d'elle-même, en arrière-plan. Rien n'est écrit dans le chat. Les dernières réponses de chaque recette sont gardées une semaine, en grisé, jusqu'à la prochaine recherche."
     L["Your recipes are shared the same way: untick Share my recipes to stop answering."] = "Vos recettes sont partagées de la même façon : décochez Partager mes recettes pour ne plus répondre."
     L["Search every recipe, or shift-click an item"] = "Rechercher toutes les recettes, ou Maj-clic sur un objet"
     L["Choose a profession"] = "Choisissez un métier"
@@ -1568,6 +1568,8 @@ if GetLocale() == "frFR" then
     L["This player ticked \"Available to help\": ask away."] = "Ce joueur a coché « Disponible pour aider » : n'hésitez pas à demander."
     L["has it"] = "l'a"
     L["On another character"] = "Sur un autre personnage"
+    L["answered %s ago"] = "a répondu il y a %s"
+    L["Last search %s ago: Search to update."] = "Dernière recherche il y a %s : Rechercher pour mettre à jour."
     L["This player knows it on another of their characters: they'd have to log on it to make it."] = "Ce joueur la connaît sur un autre de ses personnages : il faudrait s'y connecter pour la fabriquer."
     L["On another character: %s"] = "Sur un autre personnage : %s"
     L["On other characters: %s"] = "Sur d'autres personnages : %s"

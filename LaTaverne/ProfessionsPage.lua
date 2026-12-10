@@ -147,6 +147,13 @@ local function Duration(seconds)
     return format(L["%d min"], math.max(1, math.ceil(seconds / 60)))
 end
 
+-- How long ago (server seconds): "5 min", "3 h", "2 d".
+local function Ago(seconds)
+    if seconds >= 86400 then return format(L["%d d"], math.floor(seconds / 86400)) end
+    if seconds >= 3600 then return format(L["%d h"], math.floor(seconds / 3600)) end
+    return format(L["%d min"], math.max(1, math.floor(seconds / 60)))
+end
+
 -- The item a recipe makes, as a chat link, given to done(link) once the item is loaded (its name
 -- comes from the server the first time). An enchant makes no item: the recipe's own link, or its
 -- name in brackets.
@@ -424,8 +431,13 @@ local function InitAnswer(row, answer)
         row.other.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         row.other:EnableMouse(true)
         row.other:SetScript("OnEnter", function(self)
-            K.ShowTooltip(self, { L["On another character"],
-                L["This player knows it on another of their characters: they'd have to log on it to make it."] })
+            local lines = { L["On another character"],
+                L["This player knows it on another of their characters: they'd have to log on it to make it."] }
+            local a = self:GetParent().answer
+            for _, c in ipairs(a and a.chars or {}) do
+                if c.alt then lines[#lines + 1] = "|cffffffff" .. c.name .. "|r" end
+            end
+            K.ShowTooltip(self, lines)
         end)
         row.other:SetScript("OnLeave", GameTooltip_Hide)
         row.info = K.NewLabel(row, "", "GameFontHighlightSmall")
@@ -445,9 +457,16 @@ local function InitAnswer(row, answer)
     row.answer = answer
     -- First line: the name (and the other-character icon); second: where they are, then their
     -- skills (a profession) or the recipe's cooldown.
-    local zone = not answer.mine and ZoneOf(answer.from)
+    -- A past answer (the last search's, kept): dimmed, when it came instead of where they are,
+    -- no Whisper (search again first: they may be offline, or no longer know it).
+    local cached = answer.cached
+    local zone = not answer.mine and not cached and ZoneOf(answer.from)
     local otherOnly = not answer.isProf and KnowsLine(answer) ~= nil
-    row.name:SetText((answer.mine and ("|cff808080" .. L["You"] .. ":|r ") or "") .. "|cffffd100" .. answer.from .. "|r")
+    row.name:SetText((answer.mine and ("|cff808080" .. L["You"] .. ":|r ") or "")
+        .. (cached and "|cff9a8a50" or "|cffffd100") .. answer.from .. "|r")
+    row.info:SetAlpha(cached and 0.6 or 1)
+    row.badge:SetAlpha(cached and 0.6 or 1)
+    row.other:SetAlpha(cached and 0.6 or 1)
     row.other:SetShown(otherOnly)
     row.badge:SetShown(answer.help and true or false)
     -- (both lines stop before the flag)
@@ -461,6 +480,9 @@ local function InitAnswer(row, answer)
     end
     local bits = {}
     if zone then bits[1] = "|cff808080" .. zone:gsub("|", "||") .. "|r" end
+    if cached and tonumber(answer.t) then
+        bits[1] = "|cff808080" .. format(L["answered %s ago"], Ago(GetServerTime() - answer.t)) .. "|r"
+    end
     if answer.isProf then bits[#bits + 1] = HasLine(answer) end
     for _, c in ipairs(answer.chars) do
         local left = c.readyAt and c.readyAt - GetTime()
@@ -470,7 +492,48 @@ local function InitAnswer(row, answer)
         end
     end
     row.info:SetText(table.concat(bits, "  ·  "))
-    row.whisper:SetShown(not answer.mine)
+    row.whisper:SetShown(not answer.mine and not cached)
+end
+
+-- The answers shown: the live ones, then the past ones not among them (the last search's: all
+-- of them when there's no search now). Set again only when they changed, else redrawn in
+-- place: set every second, a Whisper click falling between press and release was lost.
+local function WithPast(live, kind, key, isProf)
+    local entry = ns.Recipes:Cached(kind, key)
+    if not entry then return live, nil end
+    local heard = {}
+    for _, a in ipairs(live) do heard[ns.NameKey(a.from)] = true end
+    for _, a in ipairs(entry.list) do
+        if not heard[ns.NameKey(a.from)] then
+            a.isProf = isProf or nil
+            live[#live + 1] = a
+        end
+    end
+    return live, entry
+end
+
+local function SetAnswers(list)
+    local p = panel
+    local same = p.shownAnswers and #p.shownAnswers == #list and p.answers.ForEachFrame
+    if same then
+        for i, a in ipairs(list) do
+            if p.shownAnswers[i] ~= a then same = false break end
+        end
+    end
+    if same then
+        p.answers:ForEachFrame(function(row, data) InitAnswer(row, data) end)
+    else
+        p.shownAnswers = list
+        Kit().SetListData(p.answers, list)
+    end
+end
+
+-- "Last search 2 h ago: Search to update." (no search now, past answers shown).
+local function PastStatus(entry, fallback)
+    if entry and #entry.list > 0 then
+        return format(L["Last search %s ago: Search to update."], Ago(GetServerTime() - entry.t))
+    end
+    return fallback
 end
 
 -- The answers in order: mine first, then the ones available to help, then as they came.
@@ -705,7 +768,7 @@ end
 -- What changes by itself: the recipe picked, the question, its answers, the options.
 FillLive = function()
     if not panel or not panel:IsShown() then return end
-    local K, R = Kit(), ns.Recipes
+    local R = ns.Recipes
     local p = panel
 
     -- The recipe picked.
@@ -732,12 +795,14 @@ FillLive = function()
                 answers[#answers + 1] = a
             end
         end
-        K.SetListData(p.answers, answers)
+        local past
+        answers, past = WithPast(answers, "p", browse, true)
+        SetAnswers(answers)
         local others = 0
-        for _, a in ipairs(answers) do if not a.mine then others = others + 1 end end
+        for _, a in ipairs(answers) do if not a.mine and not a.cached then others = others + 1 end end
         local ago = asked and GetTime() - q.at
         if not asked then
-            p.status:SetText(L["Search for who has it: your guild and the allied guilds answer."])
+            p.status:SetText(PastStatus(past, L["Search for who has it: your guild and the allied guilds answer."]))
         elseif ago < SEARCHING_FOR then
             p.status:SetText(format(L["Searching... (%d answers)"], others))
         elseif #answers == 0 then
@@ -778,15 +843,16 @@ FillLive = function()
     local now = GetTime()
     local wait = R:AskWait()
     p.ask:SetEnabled(entry ~= nil and R:IsReady() and wait <= 0)
-    local answers = mineAsked and SortedAnswers(q) or {}
-    K.SetListData(p.answers, answers)
+    local answers, past = mineAsked and SortedAnswers(q) or {}, nil
+    if entry then answers, past = WithPast(answers, "r", entry.id) end
+    SetAnswers(answers)
     if not entry then
         p.status:SetText("")
     elseif not mineAsked then
-        p.status:SetText(L["Search for who can make it: your guild and the allied guilds answer."])
+        p.status:SetText(PastStatus(past, L["Search for who can make it: your guild and the allied guilds answer."]))
     else
         local others = 0
-        for _, a in ipairs(answers) do if not a.mine then others = others + 1 end end
+        for _, a in ipairs(answers) do if not a.mine and not a.cached then others = others + 1 end end
         local ago = now - q.at
         if ago < SEARCHING_FOR then
             p.status:SetText(format(L["Searching... (%d answers)"], others))
@@ -812,7 +878,7 @@ function ns.BuildProfessionsPanel()
     panel = p
     K.NewPageTitle(p, L["Professions"], { L["Professions"],
         L["Find who can make a recipe in your guild and the allied guilds."],
-        L["Pick a recipe, then Search: every La Taverne whose character, or one of its alts, knows it answers by itself, in the background. Nothing is written in chat, and nothing is kept once you leave the page."],
+        L["Pick a recipe, then Search: every La Taverne whose character, or one of its alts, knows it answers by itself, in the background. Nothing is written in chat. The last answers for each recipe are kept a week, dimmed, until you search again."],
         L["Your recipes are shared the same way: untick Share my recipes to stop answering."] })
 
     -- Left: where I am ("< Professions" and the profession picked), the box, the list.
@@ -1054,6 +1120,7 @@ function ns.BuildProfessionsPanel()
         ns.Recipes:Forget()
         browse = nil
         p.shownList = nil -- (set again on return: the row heights follow Options)
+        p.shownAnswers = nil
     end)
     return p
 end

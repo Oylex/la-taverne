@@ -89,6 +89,7 @@ The guilds talk over a hidden channel.
 
 - Pick a profession to see its recipes (the box filters them), or type in the box to search every recipe; shift-clicking an item into the box finds the recipes that make it. Accents don't matter.
 - **Who has it?** at the top of a profession: who has it in your guild and the allied guilds, alts included, with their skill when their La Taverne knows it.
+- The last answers for each recipe and profession stay for a week, dimmed: you see them when you pick it again, until your next search.
 - Pick a recipe. Hover a recipe for the game's own tooltip of what it makes (stats, level, binding), the profession, and whether you know it.
 - **Search:** every La Taverne in your guild and the allied guilds whose character, or one of its alts, knows the recipe answers within a few seconds, with the cooldown if it has one, and their zone when they share it on the map (or the guild roster shows it). Nothing is written in chat.
 - Under the recipe picked, its reagents: an icon for each, with how many your bags hold over how many it needs (green when you have enough). Hover one for the item, shift-click it to link it in chat. The recipe tooltips list them too. Read from your own game: nothing is sent.
@@ -252,6 +253,7 @@ Les guildes communiquent par un canal caché.
 
 - Choisissez un métier pour voir ses recettes (la case les filtre), ou tapez dans la case pour chercher dans toutes les recettes ; un Maj-clic sur un objet dans la case trouve les recettes qui le fabriquent. Les accents ne comptent pas.
 - **Qui a ce métier ?** en haut d'un métier : qui l'a dans votre guilde et les guildes alliées, personnages secondaires compris, avec son niveau quand son La Taverne le connaît.
+- Les dernières réponses de chaque recette et métier restent une semaine, en grisé : vous les revoyez en y revenant, jusqu'à votre prochaine recherche.
 - Choisissez une recette. Survolez une recette pour l'infobulle du jeu de ce qu'elle fabrique (caractéristiques, niveau, lié), le métier, et si vous la connaissez.
 - **Rechercher :** chaque La Taverne de votre guilde et des guildes alliées dont le personnage, ou un de ses alts, connaît la recette répond en quelques secondes, avec le temps de recharge s'il y en a un, et sa zone s'il la partage sur la carte (ou si la liste de guilde l'indique). Rien n'est écrit dans le chat.
 - Sous la recette choisie, ses composants : une icône pour chacun, avec combien vos sacs en contiennent sur combien il en faut (en vert quand vous en avez assez). Survolez-en un pour l'objet, Maj-clic pour le lier dans le chat. Les infobulles des recettes les listent aussi. Lu dans votre propre jeu : rien n'est envoyé.

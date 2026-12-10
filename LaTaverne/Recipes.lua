@@ -549,6 +549,97 @@ end
 -- help, after = seconds after asking, mine = true for my own characters }.
 function Recipes:GetQuestion() return asking end
 
+-- Past answers ------------------------------------------------------------------------------
+-- Each recipe and profession keeps the answers of its last search (saved: across logins), so
+-- picking it again shows them at once, dimmed, until the next search. A new search starts it
+-- over, keeping only the guildmates who are offline then (they couldn't answer); anyone else who
+-- doesn't answer again is dropped (gone offline, no longer has it, stopped sharing). Kept
+-- CACHE_KEEP at most. My own answer isn't kept: it's made again from my characters.
+local CACHE_KEEP = 7 * 86400
+
+local function Cache()
+    local s = Store()
+    if type(s.answered) ~= "table" then s.answered = {} end
+    s.answered.r = type(s.answered.r) == "table" and s.answered.r or {}
+    s.answered.p = type(s.answered.p) == "table" and s.answered.p or {}
+    return s.answered
+end
+
+local function OfflineGuildmate(name)
+    local m = ns.Guild and ns.Guild.GetMember and ns.Guild:GetMember(name)
+    return m ~= nil and not m.online
+end
+
+-- A new search of kind ("r": a recipe, "p": a profession) and key: its entry started over.
+local function CacheStart(kind, key)
+    local c = Cache()[kind]
+    local old = c[key]
+    local entry = { t = Now(), list = {} }
+    for _, a in ipairs(type(old) == "table" and type(old.list) == "table" and old.list or {}) do
+        if type(a) == "table" and type(a.from) == "string" and tonumber(a.t) and Now() - a.t < CACHE_KEEP
+            and OfflineGuildmate(a.from) then
+            entry.list[#entry.list + 1] = a
+        end
+    end
+    c[key] = entry
+end
+
+-- An answer heard: kept (in place of an older one from the same player). No cooldowns: they're
+-- times of this session.
+local function CacheAnswer(kind, key, answer)
+    local c = Cache()[kind]
+    local entry = c[key]
+    if not entry then
+        entry = { t = Now(), list = {} }
+        c[key] = entry
+    end
+    local chars = {}
+    for _, ch in ipairs(answer.chars) do
+        chars[#chars + 1] = { name = ch.name, alt = ch.alt or nil, rank = ch.rank, max = ch.max }
+    end
+    local from = ns.NameKey(answer.from)
+    for i, a in ipairs(entry.list) do
+        if ns.NameKey(a.from) == from then
+            table.remove(entry.list, i)
+            break
+        end
+    end
+    entry.list[#entry.list + 1] = { from = answer.from, chars = chars, help = answer.help or nil, t = Now(),
+        cached = true }
+end
+
+-- The last search's answers kept for a recipe ("r", its ID) or a profession ("p", its skill
+-- line): { t = when searched, list = { { from, chars, help, t = when answered, cached } } }, or nil.
+function Recipes:Cached(kind, key)
+    local entry = Cache()[kind][key]
+    if type(entry) ~= "table" or not tonumber(entry.t) or type(entry.list) ~= "table" then return nil end
+    return entry
+end
+
+local function PruneCache()
+    local now = Now()
+    for _, kind in ipairs({ "r", "p" }) do
+        local c = Cache()[kind]
+        for key, entry in pairs(c) do
+            local keep = {}
+            if type(entry) == "table" and type(entry.list) == "table" then
+                for _, a in ipairs(entry.list) do
+                    if type(a) == "table" and tonumber(a.t) and now - a.t < CACHE_KEEP
+                        and type(a.from) == "string" and type(a.chars) == "table" then
+                        a.cached = true
+                        keep[#keep + 1] = a
+                    end
+                end
+            end
+            if #keep == 0 or not tonumber(entry.t) or now - entry.t >= CACHE_KEEP then
+                c[key] = nil
+            else
+                entry.list = keep
+            end
+        end
+    end
+end
+
 local function AddAnswer(key, answer)
     if not asking.answers[key] then asking.order[#asking.order + 1] = key end
     asking.answers[key] = answer
@@ -563,6 +654,7 @@ function Recipes:Ask(id)
     if self:AskWait() > 0 then return false, "wait" end
     lastAskAt = now
     asking = { q = math.random(1, 1000000000), r = id, at = now, answers = {}, order = {} }
+    CacheStart("r", id)
     local me = ns.FullName("player")
     local chars = {}
     local cooldown = CooldownLeft(id)
@@ -610,6 +702,7 @@ function Recipes:AskProfession(prof)
     if self:ProfAskWait() > 0 then return false, "wait" end
     lastProfAskAt = now
     profAsking = { q = math.random(1, 1000000000), p = prof, at = now, answers = {}, order = {} }
+    CacheStart("p", prof)
     local me = ns.FullName("player")
     local chars = {}
     for _, w in ipairs(self:WhoHas(prof)) do
@@ -690,6 +783,7 @@ local function OnAnswer(scope, sender, p, isSelf)
     -- (No guild: the one who answered may answer for an alt in another guild, and the asker only
     -- needs who to whisper. The alliance messages' g stays, Comm.lua checks the sender with it.)
     AddAnswer(ns.NameKey(sender), { from = sender, chars = chars, help = p.h and true or false, after = now - asking.at })
+    CacheAnswer("r", asking.r, asking.answers[ns.NameKey(sender)])
     Changed()
 end
 
@@ -746,6 +840,7 @@ local function OnProfAnswer(scope, sender, p, isSelf)
     local key = ns.NameKey(sender)
     if not profAsking.answers[key] then profAsking.order[#profAsking.order + 1] = key end
     profAsking.answers[key] = { from = sender, chars = chars, help = p.h and true or false, after = GetTime() - profAsking.at }
+    CacheAnswer("p", profAsking.p, profAsking.answers[key])
     Changed()
 end
 
@@ -761,6 +856,7 @@ ns.Comm:OnAlly("RA", function(sender, p, isSelf) OnAnswer("ally", sender, p, isS
 -- Login ---------------------------------------------------------------------------
 
 function Recipes:OnLogin()
+    PruneCache()
     if not (C_TradeSkillUI and C_TradeSkillUI.GetProfessionInfoByRecipeID and C_Spell and C_Spell.GetSpellName) then
         return
     end
