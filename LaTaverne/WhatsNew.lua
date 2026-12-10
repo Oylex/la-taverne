@@ -17,13 +17,13 @@ local L = ns.L
 local RELEASES = {
     { version = "1.8.0", items = {
         { icon = "Interface\\Icons\\INV_Misc_Map_01", title = L["Zone tab"],
-          text = L["Who's in your zone and their calls for help, in a tab of their own: call for help where you are in two clicks."] },
+          text = L["Zone calls now have a tab of their own, not just the map button: who's in your zone, their calls for help, and yours in two clicks."] },
         { icon = "Interface\\Icons\\Trade_BlackSmithing", title = L["Professions"],
-          text = L["Browse each profession's recipes, see who has it and their skill, and find recipes by their English name too."] },
+          text = L["Browse each profession's recipes instead of only searching, and search them in English or French (Options)."] },
         { icon = "Interface\\Icons\\Spell_Holy_BorrowedTime", title = L["Group list"],
           text = L["Planned groups show their role mix, backups and players still waiting; the create form counts the players online at the dungeon's level."] },
-        { icon = "Interface\\Icons\\INV_Letter_15", title = L["Auto-invite"],
-          text = L["Its tab is now hidden: turn it on in Options if you use it."] },
+        { icon = "Interface\\Icons\\INV_Letter_15", title = L["Side tabs"],
+          text = L["Recruiting and Alliance moved to the bottom. The Auto-invite tab is now hidden: turn it on in Options if you use it."] },
     } },
     { version = "1.7.0", items = {
         { icon = "Interface\\Icons\\Spell_Holy_BorrowedTime", title = L["Planned groups"],

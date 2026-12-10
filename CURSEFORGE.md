@@ -140,7 +140,7 @@ Linking guilds is done once by an officer of each guild:
 
 ### Options
 
-Window size, the chat window for La Taverne's lines, the minimap button and its glow, which new groups and activities to be told about, leaders' group announcements, sounds, **Quiet in dungeons, raids and combat** (no alerts and no sounds there), names in the other language (English / French): dungeons in tooltips, recipes in Professions (found by that name too), the map, the lynx at the top of the window, the lynx and tag on allied chat lines, helping relay for your guild, and the short "what's new" window after a big update (**What's new** shows it again). **Error report** is at the bottom.
+Window size, the chat window for La Taverne's lines, the minimap button and its glow, which new groups and activities to be told about, leaders' group announcements, sounds, **Quiet in dungeons, raids and combat** (no alerts and no sounds there), names in the other language (English / French; English is on by default on a French client): dungeons in tooltips, recipes in Professions (found by that name too), the map, the lynx at the top of the window, the lynx and tag on allied chat lines, helping relay for your guild, and the short "what's new" window after a big update (**What's new** shows it again). **Error report** is at the bottom.
 
 ### Works with
 
@@ -304,7 +304,7 @@ Le lien entre les guildes se fait une fois, par un officier de chaque guilde :
 
 ### Options
 
-Taille de la fenêtre, fenêtre de chat pour les lignes de La Taverne, bouton de la minicarte et son halo, les nouveaux groupes et activités à signaler, les annonces de groupe des chefs, les sons, **Silencieux en donjon, en raid et en combat** (ni alerte ni son), les noms dans l'autre langue (anglais / français) : les donjons dans les infobulles, les recettes dans Métiers (trouvées aussi par ce nom), la carte, le lynx en haut de la fenêtre, le lynx et le tag sur les lignes des alliés, l'aide au relais de votre guilde, et la petite fenêtre des nouveautés après une grosse mise à jour (**Quoi de neuf** la montre à nouveau). Le **Rapport d'erreurs** est en bas.
+Taille de la fenêtre, fenêtre de chat pour les lignes de La Taverne, bouton de la minicarte et son halo, les nouveaux groupes et activités à signaler, les annonces de groupe des chefs, les sons, **Silencieux en donjon, en raid et en combat** (ni alerte ni son), les noms dans l'autre langue (anglais / français ; l'anglais est activé d'office sur un client français) : les donjons dans les infobulles, les recettes dans Métiers (trouvées aussi par ce nom), la carte, le lynx en haut de la fenêtre, le lynx et le tag sur les lignes des alliés, l'aide au relais de votre guilde, et la petite fenêtre des nouveautés après une grosse mise à jour (**Quoi de neuf** la montre à nouveau). Le **Rapport d'erreurs** est en bas.
 
 ### Compatible avec
 
