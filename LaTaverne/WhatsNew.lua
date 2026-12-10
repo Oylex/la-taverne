@@ -15,6 +15,16 @@ local L = ns.L
 -- Newest first. version: the release it comes with ("1.7.0"). A test build of that release
 -- ("1.7.0-beta1") shows it too. Each item: icon, title, text (one short line or two).
 local RELEASES = {
+    { version = "1.8.0", items = {
+        { icon = "Interface\\Icons\\INV_Misc_Map_01", title = L["Zone tab"],
+          text = L["Who's in your zone and their calls for help, in a tab of their own: call for help where you are in two clicks."] },
+        { icon = "Interface\\Icons\\Trade_BlackSmithing", title = L["Professions"],
+          text = L["Browse each profession's recipes, see who has it and their skill, and find recipes by their English name too."] },
+        { icon = "Interface\\Icons\\Spell_Holy_BorrowedTime", title = L["Group list"],
+          text = L["Planned groups show their role mix, backups and players still waiting; the create form counts the players online at the dungeon's level."] },
+        { icon = "Interface\\Icons\\INV_Letter_15", title = L["Auto-invite"],
+          text = L["Its tab is now hidden: turn it on in Options if you use it."] },
+    } },
     { version = "1.7.0", items = {
         { icon = "Interface\\Icons\\Spell_Holy_BorrowedTime", title = L["Planned groups"],
           text = L["Plan a group for later, once or every week. Players sign up, you choose who comes, and everyone is reminded when it starts."] },
@@ -49,6 +59,7 @@ end
 local function Newest(list) return list[1] and list[1].version end
 
 local frame
+local pending -- shown after login in a moment (Tutorial.lua waits for it)
 
 local function Build()
     local K = ns.UIKit
@@ -87,6 +98,8 @@ local function Build()
     f.open:SetScript("OnClick", function()
         f:Hide()
         ns.UI:Open()
+        -- (a plain opening: the first-time tutorial's turn, Tutorial.lua)
+        if ns.Tutorial then ns.Tutorial:TryStart() end
     end)
     -- Above the buttons: the same setting as in Options.
     f.optIn = K.NewCheckbox(f, L["Show what's new after an update"], function(self)
@@ -96,6 +109,8 @@ local function Build()
     f.optIn.Text:SetFontObject("GameFontHighlightSmall")
     f.optIn.Text:SetText(L["Show what's new after an update"]) -- (its click area follows the text)
     f.optIn:SetPoint("BOTTOMLEFT", 14, 40)
+    -- Closed: the first-time tutorial, if the window was opened plainly meanwhile (Tutorial.lua).
+    f:SetScript("OnHide", function() if ns.Tutorial then ns.Tutorial:Resume() end end)
     return f
 end
 
@@ -162,6 +177,16 @@ end
 
 function WhatsNew:HasAny() return RELEASES[1] ~= nil end
 
+-- About to show after login, or open: the first-time tutorial waits (What's new first).
+function WhatsNew:Waiting()
+    return pending or (frame ~= nil and frame:IsShown())
+end
+
+local function ShowNow(list)
+    pending = nil
+    Show(list)
+end
+
 function WhatsNew:OnLogin()
     local seen = ns.db.whatsNewSeen
     if ns.freshInstall then
@@ -175,18 +200,22 @@ function WhatsNew:OnLogin()
     -- too, so turning it back on doesn't bring old news.
     ns.db.whatsNewSeen = Newest(list)
     if ns.db.whatsNew == false then return end
+    pending = true
     C_Timer.After(SHOW_AFTER, function()
-        if ns.demo then return end
+        if ns.demo then
+            pending = nil
+            return
+        end
         if InCombatLockdown() then
             local waiting = true
             ns.On("PLAYER_REGEN_ENABLED", function()
                 if not waiting then return end
                 waiting = false
-                Show(list)
+                ShowNow(list)
             end)
             return
         end
-        Show(list)
+        ShowNow(list)
     end)
 end
 

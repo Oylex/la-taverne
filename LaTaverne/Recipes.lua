@@ -43,7 +43,23 @@ Recipes.PROFESSIONS = {
     [356] = true, -- Fishing
 }
 
-local entries = {}   -- the catalog in memory: { id, prof, name, lower }, sorted by name
+-- Each profession's icon (the game's own), for the Professions page's list.
+Recipes.PROFESSION_ICONS = {
+    [171] = "Interface\\Icons\\Trade_Alchemy",
+    [164] = "Interface\\Icons\\Trade_BlackSmithing",
+    [333] = "Interface\\Icons\\Trade_Engraving",
+    [202] = "Interface\\Icons\\Trade_Engineering",
+    [165] = "Interface\\Icons\\Trade_LeatherWorking",
+    [197] = "Interface\\Icons\\Trade_Tailoring",
+    [185] = "Interface\\Icons\\INV_Misc_Food_15",
+    [129] = "Interface\\Icons\\Spell_Holy_SealOfSacrifice",
+    [186] = "Interface\\Icons\\Trade_Mining",
+    [182] = "Interface\\Icons\\Spell_Nature_NatureTouchGrow",
+    [393] = "Interface\\Icons\\INV_Misc_Pelt_Wolf_01",
+    [356] = "Interface\\Icons\\Trade_Fishing",
+}
+
+local entries = {}   -- the catalog in memory: { id, prof, name, fold }, sorted by name
 local byID = {}      -- [recipe ID] = its entry
 local profNames = {} -- [profession] = its name in the client's language
 local ready = false
@@ -115,7 +131,7 @@ local function Load(catalog)
         for _, id in ipairs(Decode(text)) do
             local name = C_Spell.GetSpellName(id)
             if name and name ~= "" then
-                local entry = { id = id, prof = prof, name = name, lower = name:lower() }
+                local entry = { id = id, prof = prof, name = name, fold = ns.FoldText(name) }
                 entries[#entries + 1] = entry
                 byID[id] = entry
                 if not profNames[prof] then
@@ -126,7 +142,7 @@ local function Load(catalog)
         end
     end
     table.sort(entries, function(a, b)
-        if a.lower ~= b.lower then return a.lower < b.lower end
+        if a.fold ~= b.fold then return a.fold < b.fold end
         return a.id < b.id
     end)
     ready = true
@@ -222,20 +238,51 @@ function Recipes:Get(id) return byID[id] end
 
 function Recipes:ProfessionName(prof) return profNames[prof] end
 
--- Recipes whose name has the text in it, those starting with it first. At most limit (20).
-function Recipes:Search(text, limit)
+-- A recipe's name in the other language (Data/RecipeNames.lua), when Options shows
+-- names in that language (the same setting as the dungeons'): its name, and folded. Nil otherwise.
+local CLIENT_FRENCH = GetLocale() == "frFR"
+local OTHER_LOCALE, OTHER_KEY = CLIENT_FRENCH and "enUS" or "frFR", CLIENT_FRENCH and "en" or "fr"
+local otherFold = {} -- [recipe ID] = its other name, folded (once)
+-- (only the other language's list is kept: the client's own names come from the game, and an
+-- enGB or deDE client's GetLocale() isn't a key here, so the lists not used go by name)
+if ns.RecipeNames then
+    for locale in pairs(ns.RecipeNames) do
+        if locale ~= OTHER_LOCALE then ns.RecipeNames[locale] = nil end
+    end
+end
+function Recipes:OtherName(id)
+    if not (ns.db and ns.db.dungeonLanguages and ns.db.dungeonLanguages[OTHER_KEY]) then return nil end
+    local list = ns.RecipeNames and ns.RecipeNames[OTHER_LOCALE]
+    local name = list and list[id]
+    if not name then return nil end
+    local entry = byID[id]
+    if entry and name == entry.name then return nil end -- (the same in both: nothing to add)
+    otherFold[id] = otherFold[id] or ns.FoldText(name)
+    return name, otherFold[id]
+end
+
+-- Recipes whose name has the text in it (accents ignored, the other language's name too when
+-- shown), those starting with it first. prof: only that profession's; an empty text then lists
+-- them all. At most limit (20).
+function Recipes:Search(text, limit, prof)
     limit = limit or 20
     local found = {}
-    text = strtrim(text or ""):lower()
-    if text == "" or not ready then return found end
+    text = ns.FoldText(strtrim(text or ""))
+    if (text == "" and not prof) or not ready then return found end
     local later = {}
     for _, entry in ipairs(entries) do
-        local at = entry.lower:find(text, 1, true)
-        if at == 1 then
-            found[#found + 1] = entry
-            if #found >= limit then return found end
-        elseif at then
-            later[#later + 1] = entry
+        if not prof or entry.prof == prof then
+            local at = text == "" and 1 or entry.fold:find(text, 1, true)
+            if not at then
+                local _, fold = self:OtherName(entry.id)
+                at = fold and fold:find(text, 1, true)
+            end
+            if at == 1 then
+                found[#found + 1] = entry
+                if #found >= limit then return found end
+            elseif at then
+                later[#later + 1] = entry
+            end
         end
     end
     for _, entry in ipairs(later) do
@@ -243,6 +290,18 @@ function Recipes:Search(text, limit)
         found[#found + 1] = entry
     end
     return found
+end
+
+-- The professions the catalog has recipes for, by name: { { prof, name, icon }, ... }.
+function Recipes:ProfessionList()
+    local _, per = self:Counts()
+    local list = {}
+    for prof in pairs(per) do
+        list[#list + 1] = { prof = prof, name = profNames[prof] or tostring(prof),
+            icon = self.PROFESSION_ICONS[prof] or "Interface\\Icons\\INV_Misc_QuestionMark" }
+    end
+    table.sort(list, function(a, b) return ns.FoldText(a.name) < ns.FoldText(b.name) end)
+    return list
 end
 
 -- Every recipe of the catalog, sorted by name (don't change the list).
@@ -313,6 +372,18 @@ function Recipes:HaveOf(r)
     return n
 end
 
+-- How many more my bank holds (as far as the game knows it: once the bank was opened).
+function Recipes:InBankOf(r)
+    local get = (C_Item and C_Item.GetItemCount) or _G.GetItemCount
+    if not get then return 0 end
+    local n = 0
+    for _, itemID in ipairs(r.items or { r.itemID }) do
+        local ok, all = pcall(get, itemID, true)
+        n = n + math.max(0, (ok and tonumber(all) or 0) - self:CountInBags(itemID))
+    end
+    return n
+end
+
 -- Do my bags hold every reagent of this recipe? False when its reagents aren't known.
 function Recipes:HasReagents(id)
     local list, whole = self:Reagents(id)
@@ -328,6 +399,56 @@ end
 -- Does the character I'm playing know this recipe? Read live, no profession window needed.
 function Recipes:Knows(id)
     return IsPlayerSpell(id) and true or false
+end
+
+-- Known by me or one of my alts (the guild's or the alliance's, as WhoKnows): for the list's
+-- marks. My alts' recipes read once every few seconds, not for every row.
+local altsKnow, altsKnowAt
+function Recipes:KnownByMine(id)
+    if self:Knows(id) then return true end
+    if not altsKnowAt or GetTime() - altsKnowAt > 5 then
+        altsKnow, altsKnowAt = {}, GetTime()
+        local me = ns.FullName("player")
+        local sandbox = ns.Guild:IsSandbox() and true or nil
+        for name, char in pairs(Store().chars or {}) do
+            if name ~= me and type(char) == "table" and char.test == sandbox and char.guild
+                and (ns.Guild:IsMyGuild(char.guild) or ns.Alliance:IsAllied(char.guild)) then
+                for _, known in ipairs(Decode(char.ids)) do altsKnow[known] = true end
+            end
+        end
+    end
+    return altsKnow[id] or false
+end
+
+-- This character's skill in each profession: { [prof] = { rank, max } }. Read from the game
+-- (C_SkillInfo, no window open): the classic skill line, else Forever's own one under it.
+function Recipes:MySkills()
+    local out = {}
+    local info = C_SkillInfo
+    if not (info and info.GetNumSkillLines and info.GetSkillLineInfo) then return out end
+    pcall(function()
+        for i = 1, info.GetNumSkillLines() or 0 do
+            local line = info.GetSkillLineInfo(i)
+            if type(line) == "table" and not line.isHeader then
+                local prof = self.PROFESSIONS[line.skillID] and line.skillID
+                    or (self.PROFESSIONS[line.parentSkillLineID] and line.parentSkillLineID)
+                if prof and (line.rank or 0) > 0 then
+                    local old = out[prof]
+                    if not old or line.rank > old[1] then out[prof] = { line.rank, line.maxRank or 0 } end
+                end
+            end
+        end
+    end)
+    -- (a collapsed header hides its lines: the professions asked by ID too)
+    if info.GetSkillLineInfoByID then
+        for prof in pairs(self.PROFESSIONS) do
+            if not out[prof] then
+                local ok, line = pcall(info.GetSkillLineInfoByID, prof)
+                if ok and type(line) == "table" and (line.rank or 0) > 0 then out[prof] = { line.rank, line.maxRank or 0 } end
+            end
+        end
+    end
+    return out
 end
 
 -- Save the recipes this character knows, for answering for it from my other characters. With its
@@ -348,8 +469,10 @@ function Recipes:SaveMine()
     table.sort(mine)
     local store = Store()
     store.chars = store.chars or {}
+    local skills = {}
+    for prof, s in pairs(self:MySkills()) do skills[prof] = s[1] .. "/" .. s[2] end
     store.chars[ns.FullName("player")] = { guild = guild, test = ns.Guild:IsSandbox() or nil,
-        build = Build(), t = Now(), ids = Encode(mine), count = #mine }
+        build = Build(), t = Now(), ids = Encode(mine), count = #mine, skills = skills }
     return true, #mine
 end
 
@@ -374,6 +497,44 @@ function Recipes:WhoKnows(id)
     return who
 end
 
+-- My characters who have this profession: the one I'm playing (read live), and my alts in my
+-- guild or an allied guild (their saved skill, or a recipe of it they know). { { name, alt,
+-- rank, max }, ... } (rank and max: nil when not known).
+function Recipes:WhoHas(prof)
+    local who = {}
+    local me = ns.FullName("player")
+    local mine = self:MySkills()[prof]
+    if mine then
+        who[#who + 1] = { name = me, rank = mine[1], max = mine[2] }
+    else
+        -- (its skill not given by the game: a recipe of it known, as for my alts)
+        for _, entry in ipairs(entries) do
+            if entry.prof == prof and IsPlayerSpell(entry.id) then
+                who[#who + 1] = { name = me }
+                break
+            end
+        end
+    end
+    local sandbox = ns.Guild:IsSandbox() and true or nil
+    for name, char in pairs(Store().chars or {}) do
+        if name ~= me and type(char) == "table" and char.test == sandbox and char.guild
+            and (ns.Guild:IsMyGuild(char.guild) or ns.Alliance:IsAllied(char.guild)) then
+            local skill = type(char.skills) == "table" and char.skills[prof]
+            local rank, max
+            if type(skill) == "string" then rank, max = skill:match("^(%d+)/(%d+)$") end
+            local has = rank ~= nil
+            if not has then
+                for _, known in ipairs(Decode(char.ids)) do
+                    local entry = byID[known]
+                    if entry and entry.prof == prof then has = true break end
+                end
+            end
+            if has then who[#who + 1] = { name = name, alt = true, rank = tonumber(rank), max = tonumber(max) } end
+        end
+    end
+    return who
+end
+
 -- Asking and answering --------------------------------------------------------------
 -- "Who can make this?" goes as a hidden question to my guild (the guild prefix) and to the allied
 -- guilds (Comm.RECIPE_PREFIX). Every La Taverne whose characters know the recipe answers by
@@ -382,6 +543,9 @@ end
 --   RQ { v, q = the question's number, r = recipe ID, b = my game build }
 --   RA { v, to = the asker, q, r, k = { { c = character, a = true for an alt, cd = seconds of
 --        cooldown left }, ... }, h = true when they're available to help }
+--   PQ { v, q, p = profession (its classic skill line) }: who has this profession?
+--   PA { v, to, q, p, k = { { c = character, a = true for an alt, s = skill, m = its max }, ... },
+--        h }: s and m only when known. (Older versions don't know PQ: they stay quiet.)
 -- Named fields: a later version can add some, older ones ignore them.
 -- Allied senders go through vouching (Comm.lua), guild ones must be in the guild roster.
 local VERSION = 1
@@ -392,6 +556,9 @@ local MAX_CHARS = 20           -- characters in one answer, at most
 local NAME_MAX = 60
 
 local asking       -- my question: { q, r, at, answers = { [nameKey] = answer }, order = { nameKey, ... } }
+local profAsking   -- my profession question: { q, p, at, answers, order } (as asking)
+local lastProfAskAt
+local lastProfAsked = {} -- [asker's nameKey] = when they last asked about a profession
 local lastAskAt    -- GetTime() of my last question (kept when the question is forgotten: the others
                    -- ignore a question that comes too soon after the one before)
 local heard = {} -- [asker's nameKey .. "#" .. q] = when I heard that question (answered once at most)
@@ -428,6 +595,136 @@ end
 -- help, after = seconds after asking, mine = true for my own characters }.
 function Recipes:GetQuestion() return asking end
 
+-- Past answers ------------------------------------------------------------------------------
+-- Each recipe and profession keeps the answers of its last search (saved: across logins), so
+-- picking it again shows them at once, dimmed, until the next search. A new search starts it
+-- over, keeping only the guildmates who are offline then (they couldn't answer); anyone else who
+-- doesn't answer again is dropped (gone offline, no longer has it, stopped sharing). Kept
+-- CACHE_KEEP at most. My own answer isn't kept: it's made again from my characters.
+local CACHE_KEEP = 7 * 86400
+local CACHE_MAX = 400 -- recipes and professions kept, at most (the oldest go first)
+
+local function Cache()
+    local s = Store()
+    if type(s.answered) ~= "table" then s.answered = {} end
+    s.answered.r = type(s.answered.r) == "table" and s.answered.r or {}
+    s.answered.p = type(s.answered.p) == "table" and s.answered.p or {}
+    return s.answered
+end
+
+local function OfflineGuildmate(name)
+    local m = ns.Guild and ns.Guild.GetMember and ns.Guild:GetMember(name)
+    return m ~= nil and not m.online
+end
+
+-- Whose answers these are: my guild (test mode's apart). The saved variables are the account's:
+-- a character in another guild, not allied, must not see (nor drop) this guild's answers.
+local function CacheScope()
+    return (ns.Guild:IsSandbox() and "test:" or "") .. (ns.Guild:GetName() or "")
+end
+
+-- Too many recipes and professions kept: the one searched longest ago goes.
+local function CacheTrim()
+    local n, oldest, oldKind, oldKey = 0, nil, nil, nil
+    for _, k in ipairs({ "r", "p" }) do
+        for key, e in pairs(Cache()[k]) do
+            n = n + 1
+            local t = type(e) == "table" and tonumber(e.t) or 0
+            if not oldest or t < oldest then oldest, oldKind, oldKey = t, k, key end
+        end
+    end
+    if n > CACHE_MAX and oldKind then Cache()[oldKind][oldKey] = nil end
+end
+
+-- A new search of kind ("r": a recipe, "p": a profession) and key: its entry started over.
+local function CacheStart(kind, key)
+    local c = Cache()[kind]
+    local old = c[key]
+    local new = old == nil
+    local scope = CacheScope()
+    local entry = { t = Now(), list = {} }
+    for _, a in ipairs(type(old) == "table" and type(old.list) == "table" and old.list or {}) do
+        if type(a) == "table" and type(a.from) == "string" and tonumber(a.t) and Now() - a.t < CACHE_KEEP
+            and (a.g ~= scope or OfflineGuildmate(a.from)) then
+            entry.list[#entry.list + 1] = a
+        end
+    end
+    c[key] = entry
+    if new then CacheTrim() end
+end
+
+-- An answer heard: kept (in place of an older one from the same player). No cooldowns: they're
+-- times of this session.
+-- The answers to someone else's question are heard too (they go to the whole guild or alliance
+-- channel): kept the same way, but they never drop anyone (not all of them reach me: a guild's
+-- answers to its own member stay in that guild).
+local function CacheAnswer(kind, key, answer)
+    local c = Cache()[kind]
+    local entry = c[key]
+    -- (saved: anything else there is replaced, not read)
+    if type(entry) ~= "table" or type(entry.list) ~= "table" then
+        entry = { t = Now(), list = {} }
+        c[key] = entry
+        CacheTrim()
+    end
+    entry.t = math.max(tonumber(entry.t) or 0, Now())
+    local chars = {}
+    for _, ch in ipairs(answer.chars) do
+        chars[#chars + 1] = { name = ch.name, alt = ch.alt or nil, rank = ch.rank, max = ch.max }
+    end
+    local from, scope = ns.NameKey(answer.from), CacheScope()
+    for i, a in ipairs(entry.list) do
+        if ns.NameKey(a.from) == from and a.g == scope then
+            table.remove(entry.list, i)
+            break
+        end
+    end
+    entry.list[#entry.list + 1] = { from = answer.from, chars = chars, help = answer.help or nil, t = Now(),
+        cached = true, g = scope }
+end
+
+-- The last search's answers kept for a recipe ("r", its ID) or a profession ("p", its skill
+-- line), heard in my guild's scope (CacheScope): { t = when searched, list = { { from, chars,
+-- help, t = when answered, cached } } }, or nil.
+function Recipes:Cached(kind, key)
+    local entry = Cache()[kind][key]
+    if type(entry) ~= "table" or not tonumber(entry.t) or type(entry.list) ~= "table" then return nil end
+    -- (t: the newest answer in my scope; the entry's own t is any guild's, as a character of
+    -- another guild searching on this account set it)
+    local scope, list, t = CacheScope(), {}, nil
+    for _, a in ipairs(entry.list) do
+        if a.g == scope then
+            list[#list + 1] = a
+            if tonumber(a.t) and (not t or a.t > t) then t = a.t end
+        end
+    end
+    return { t = t or entry.t, list = list }
+end
+
+local function PruneCache()
+    local now = Now()
+    for _, kind in ipairs({ "r", "p" }) do
+        local c = Cache()[kind]
+        for key, entry in pairs(c) do
+            local keep = {}
+            if type(entry) == "table" and type(entry.list) == "table" then
+                for _, a in ipairs(entry.list) do
+                    if type(a) == "table" and tonumber(a.t) and now - a.t < CACHE_KEEP
+                        and type(a.from) == "string" and type(a.chars) == "table" then
+                        a.cached = true
+                        keep[#keep + 1] = a
+                    end
+                end
+            end
+            if #keep == 0 or not tonumber(entry.t) or now - entry.t >= CACHE_KEEP then
+                c[key] = nil
+            else
+                entry.list = keep
+            end
+        end
+    end
+end
+
 local function AddAnswer(key, answer)
     if not asking.answers[key] then asking.order[#asking.order + 1] = key end
     asking.answers[key] = answer
@@ -461,6 +758,8 @@ function Recipes:Ask(id)
         sent = ns.Comm:SendAlly("RQ", { v = VERSION, q = asking.q, r = id, b = Build() }, "NORMAL", true,
             ns.Comm.RECIPE_PREFIX) or sent
     end
+    -- (the past answers start over only once the question went out: unsent, nobody can answer)
+    if sent then CacheStart("r", id) end
     Changed()
     return true, sent
 end
@@ -468,7 +767,45 @@ end
 -- Close the question (the page closed): later answers are ignored.
 function Recipes:Forget()
     asking = nil
+    profAsking = nil
     Changed()
+end
+
+-- Seconds before I can ask about a profession again (0: now).
+function Recipes:ProfAskWait()
+    return lastProfAskAt and math.max(0, lastProfAskAt + ASK_EVERY - GetTime()) or 0
+end
+
+-- My profession question, while it's on screen (as GetQuestion; p = the profession). An answer's
+-- chars: { name, alt, rank, max }.
+function Recipes:GetProfQuestion() return profAsking end
+
+-- Ask my guild and the allied guilds who has this profession, and their skill. My characters at
+-- once. Returns as Ask.
+function Recipes:AskProfession(prof)
+    if not self.PROFESSIONS[prof] then return false, "unknown" end
+    local now = GetTime()
+    if self:ProfAskWait() > 0 then return false, "wait" end
+    lastProfAskAt = now
+    profAsking = { q = math.random(1, 1000000000), p = prof, at = now, answers = {}, order = {} }
+    local me = ns.FullName("player")
+    local chars = {}
+    for _, w in ipairs(self:WhoHas(prof)) do
+        chars[#chars + 1] = { name = w.name, alt = w.alt or false, rank = w.rank, max = w.max }
+    end
+    if #chars > 0 then
+        profAsking.order[1] = ns.NameKey(me)
+        profAsking.answers[ns.NameKey(me)] = { from = me, chars = chars, help = self:IsHelping(), after = 0, mine = true }
+    end
+    local sent = false
+    local question = { v = VERSION, q = profAsking.q, p = prof }
+    if ns.Comm:IsReady() then sent = ns.Comm:Send("PQ", question, "NORMAL", true) or sent end
+    if ns.Alliance:IsActive() and ns.Comm:IsAllyReady() then
+        sent = ns.Comm:SendAlly("PQ", question, "NORMAL", true, ns.Comm.RECIPE_PREFIX) or sent
+    end
+    if sent then CacheStart("p", prof) end -- (as Ask)
+    Changed()
+    return true, sent
 end
 
 local function Prune(list, now, keep)
@@ -514,9 +851,10 @@ local function OnQuestion(scope, sender, p, isSelf)
 end
 
 local function OnAnswer(scope, sender, p, isSelf)
-    if isSelf or not asking then return end
-    if not ns.IsMe(p.to) or tonumber(p.q) ~= asking.q or tonumber(p.r) ~= asking.r then return end
-    if type(p.k) ~= "table" then return end
+    if isSelf or type(p.k) ~= "table" then return end
+    local mine = asking and ns.IsMe(p.to) and tonumber(p.q) == asking.q and tonumber(p.r) == asking.r
+    local r = tonumber(p.r)
+    if not mine and not (ready and r and byID[r]) then return end
     local now = GetTime()
     local chars = {}
     for i, c in ipairs(p.k) do
@@ -529,12 +867,84 @@ local function OnAnswer(scope, sender, p, isSelf)
         end
     end
     if #chars == 0 then return end
+    if not mine then
+        -- (someone else's question: kept for later, nothing shown now)
+        CacheAnswer("r", r, { from = sender, chars = chars, help = p.h and true or false })
+        return
+    end
     -- (No guild: the one who answered may answer for an alt in another guild, and the asker only
     -- needs who to whisper. The alliance messages' g stays, Comm.lua checks the sender with it.)
     AddAnswer(ns.NameKey(sender), { from = sender, chars = chars, help = p.h and true or false, after = now - asking.at })
+    CacheAnswer("r", asking.r, asking.answers[ns.NameKey(sender)])
     Changed()
 end
 
+local function OnProfQuestion(scope, sender, p, isSelf)
+    if isSelf or not ready or not Recipes:IsSharing() then return end
+    local prof, q = tonumber(p.p), tonumber(p.q)
+    if not prof or not q or not Recipes.PROFESSIONS[prof] then return end
+    local now = GetTime()
+    local key = ns.NameKey(sender)
+    Prune(lastProfAsked, now, 60)
+    Prune(heard, now, 120)
+    local done = key .. "#p" .. q
+    if heard[done] then return end -- (the same question on the other side)
+    if lastProfAsked[key] and now - lastProfAsked[key] < ASK_EVERY - 1 then
+        ns.Comm:LogNote("profession question from " .. tostring(sender) .. " ignored: asked again too soon", "profession questions too fast")
+        return
+    end
+    lastProfAsked[key] = now
+    heard[done] = now
+    local who = Recipes:WhoHas(prof)
+    if #who == 0 then return end
+    C_Timer.After(ANSWER_WAIT[1] + math.random() * (ANSWER_WAIT[2] - ANSWER_WAIT[1]), function()
+        if not Recipes:IsSharing() then return end
+        local k = {}
+        for i, w in ipairs(who) do
+            if i > MAX_CHARS then break end
+            k[#k + 1] = { c = w.name, a = w.alt or nil, s = w.rank, m = w.max }
+        end
+        local answer = { v = VERSION, to = sender, q = q, p = prof, k = k, h = Recipes:IsHelping() or nil }
+        if scope == "guild" then
+            ns.Comm:Send("PA", answer, "BULK", true)
+        else
+            ns.Comm:SendAlly("PA", answer, "BULK", true, ns.Comm.RECIPE_PREFIX)
+        end
+    end)
+end
+
+local function OnProfAnswer(scope, sender, p, isSelf)
+    if isSelf or type(p.k) ~= "table" then return end
+    local mine = profAsking and ns.IsMe(p.to) and tonumber(p.q) == profAsking.q and tonumber(p.p) == profAsking.p
+    local prof = tonumber(p.p)
+    if not mine and not (prof and Recipes.PROFESSIONS[prof]) then return end
+    local chars = {}
+    for i, c in ipairs(p.k) do
+        if i > MAX_CHARS then break end
+        if type(c) == "table" and type(c.c) == "string" and c.c ~= "" and #c.c <= NAME_MAX
+            and not c.c:find("|", 1, true) then
+            local rank, max = tonumber(c.s), tonumber(c.m)
+            if rank and (rank < 1 or rank > 1000) then rank = nil end
+            if max and (max < 1 or max > 1000) then max = nil end
+            chars[#chars + 1] = { name = c.c, alt = c.a and true or false, rank = rank, max = max }
+        end
+    end
+    if #chars == 0 then return end
+    if not mine then
+        CacheAnswer("p", prof, { from = sender, chars = chars, help = p.h and true or false })
+        return
+    end
+    local key = ns.NameKey(sender)
+    if not profAsking.answers[key] then profAsking.order[#profAsking.order + 1] = key end
+    profAsking.answers[key] = { from = sender, chars = chars, help = p.h and true or false, after = GetTime() - profAsking.at }
+    CacheAnswer("p", profAsking.p, profAsking.answers[key])
+    Changed()
+end
+
+ns.Comm:On("PQ", function(sender, p, isSelf) OnProfQuestion("guild", sender, p, isSelf) end)
+ns.Comm:OnAlly("PQ", function(sender, p, isSelf) OnProfQuestion("ally", sender, p, isSelf) end)
+ns.Comm:On("PA", function(sender, p, isSelf) OnProfAnswer("guild", sender, p, isSelf) end)
+ns.Comm:OnAlly("PA", function(sender, p, isSelf) OnProfAnswer("ally", sender, p, isSelf) end)
 ns.Comm:On("RQ", function(sender, p, isSelf) OnQuestion("guild", sender, p, isSelf) end)
 ns.Comm:OnAlly("RQ", function(sender, p, isSelf) OnQuestion("ally", sender, p, isSelf) end)
 ns.Comm:On("RA", function(sender, p, isSelf) OnAnswer("guild", sender, p, isSelf) end)
@@ -543,6 +953,7 @@ ns.Comm:OnAlly("RA", function(sender, p, isSelf) OnAnswer("ally", sender, p, isS
 -- Login ---------------------------------------------------------------------------
 
 function Recipes:OnLogin()
+    PruneCache()
     if not (C_TradeSkillUI and C_TradeSkillUI.GetProfessionInfoByRecipeID and C_Spell and C_Spell.GetSpellName) then
         return
     end
@@ -627,6 +1038,28 @@ ns.commands.recipes = function(arg)
         local on = rest:lower() ~= "off"
         if sub == "share" then Recipes:SetSharing(on) else Recipes:SetHelping(on) end
         ns.Print(format(sub == "share" and L["Answering questions about my recipes: %s"] or L["Available to help: %s"], OnOff(on)))
+    elseif sub == "skills" then
+        -- What the game says of my professions' skill (the Professions page shows it).
+        local any = false
+        for prof, s in pairs(Recipes:MySkills()) do
+            any = true
+            ns.Print(format("%s (%d): %d/%d", profNames[prof] or "?", prof, s[1], s[2]))
+        end
+        if not any then ns.Print(L["No profession skill found on this character."]) end
+    elseif sub == "dump" then
+        -- Every recipe's name in this client's language, saved for the shipped name list
+        -- (Data/RecipeNames.lua is made from it). Run on a French and an English client.
+        if not ready then
+            ns.Print(L["The recipe list isn't ready yet."])
+            return
+        end
+        local names, profs = {}, {}
+        for _, entry in ipairs(entries) do names[entry.id] = entry.name end
+        for prof, name in pairs(profNames) do profs[prof] = name end
+        ns.db.recipeNameDump = ns.db.recipeNameDump or {}
+        ns.db.recipeNameDump[GetLocale()] = { build = Build(), t = Now(), count = #entries, names = names, profs = profs }
+        ns.Print(format(L["Recipe names saved for %s: %d recipes. /reload (or log out) writes them to the saved variables."],
+            GetLocale(), #entries))
     elseif sub == "sweep" then
         ns.Print(Recipes:StartSweep() and L["Recipe list: building it again..."] or L["Recipe list: already being built, or not possible here."])
     elseif sub == "find" and rest ~= "" then
@@ -677,6 +1110,6 @@ ns.commands.recipes = function(arg)
             end
         end
         ns.Print(format(L["Answering questions: %s, available to help: %s"], OnOff(Recipes:IsSharing()), OnOff(Recipes:IsHelping())))
-        ns.Print(L["/taverne recipes find <text> | ask <id or text> | share on|off | help on|off | save | sweep"])
+        ns.Print(L["/taverne recipes find <text> | ask <id or text> | share on|off | help on|off | save | sweep | dump"])
     end
 end

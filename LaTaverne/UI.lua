@@ -171,7 +171,8 @@ function Planned.PlannedLines(l)
     return lines
 end
 
-local function DungeonTitle(l)
+-- noWhen: a planned group's time left out (the list's rows show it on a line of its own).
+local function DungeonTitle(l, noWhen)
     local size = ns.Groups:GetSize(l)
     local sizeText = size ~= 5 and (" |cffffd100(" .. size .. ")|r") or ""
     local range = ns.DungeonRange(ns.DungeonByKey(l.dungeon))
@@ -179,9 +180,10 @@ local function DungeonTitle(l)
         if ns.Groups:IsActivity(l) then
             local zone = ns.Groups:ZoneName(l)
             return ns.ActivityIcon(l.dungeon) .. " " .. ns.Groups:Title(l) .. sizeText
-                .. (zone and ("  |cffbfbfbf" .. zone .. "|r") or "") .. "  " .. Planned.PlannedWhen(l)
+                .. (zone and ("  |cffbfbfbf" .. zone .. "|r") or "") .. (noWhen and "" or ("  " .. Planned.PlannedWhen(l)))
         end
-        return ns.Groups:Title(l) .. sizeText .. (range ~= "" and (" " .. range) or "") .. "  " .. Planned.PlannedWhen(l)
+        return ns.Groups:Title(l) .. sizeText .. (range ~= "" and (" " .. range) or "")
+            .. (noWhen and "" or ("  " .. Planned.PlannedWhen(l)))
     end
     local state = StateTag(l)
     if ns.Groups:IsActivity(l) then
@@ -1459,9 +1461,46 @@ end
 
 -- Shared list rows ----------------------------------------------------------------------
 
--- Group row, two lines: dungeon, level range, age and state; then the leader, the note (cut
--- short) and the option icons. Role spots on the right, before the row's button. The tooltip
--- on the second line has the full note and the options.
+-- A planned group's backups and the players who signed up, still waiting for an answer: round
+-- badges like the role icons (a gold rim, the icon cut round), with their count.
+local BACKUP_ICON = "Interface\\Icons\\INV_Misc_PocketWatch_02"
+local WAITING_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
+local BADGE_SIZE = 18 -- (the role icons draw a little inside their 20: the same size seen)
+local DISC = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- (a white disc)
+
+local function NewCountBadge(row, icon, color)
+    local b = CreateFrame("Frame", nil, row)
+    b:SetHeight(BADGE_SIZE)
+    b.rim = b:CreateTexture(nil, "ARTWORK", nil, -2)
+    b.rim:SetPoint("LEFT")
+    b.rim:SetSize(BADGE_SIZE, BADGE_SIZE)
+    b.rim:SetTexture(DISC)
+    b.rim:SetVertexColor(0.42, 0.36, 0.22) -- (dark, thin: like the role icons' rim)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetPoint("CENTER", b.rim)
+    b.icon:SetSize(BADGE_SIZE - 2, BADGE_SIZE - 2)
+    b.icon:SetTexture(icon)
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local mask = b:CreateMaskTexture()
+    mask:SetTexture(DISC, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetAllPoints(b.icon)
+    b.icon:AddMaskTexture(mask)
+    b.count = NewLabel(b, "", "GameFontHighlight")
+    b.count:SetPoint("LEFT", b.rim, "RIGHT", 4, 0)
+    b.count:SetTextColor(color[1], color[2], color[3])
+    function b:SetCount(n)
+        self.count:SetText(n)
+        self:SetWidth(BADGE_SIZE + 4 + math.ceil(self.count:GetStringWidth() or 0))
+    end
+    b:Hide()
+    return b
+end
+
+-- Group row: dungeon, level range, age and state; a planned group's time under it; then the
+-- leader and the option icons; the note (cut short) on a line of its own under them. Role spots
+-- on the right, before the row's button (a planned group: its role mix, then its backups and the
+-- players still waiting for an answer). The tooltip on the leader's line has the full note and
+-- the options.
 local FILL_WIDTH = 34 -- "1/5" after the spots
 local function BuildListingRow(row, rightMargin)
     RowBackground(row)
@@ -1474,10 +1513,23 @@ local function BuildListingRow(row, rightMargin)
     row.title:SetJustifyH("LEFT")
     row.title:SetWordWrap(false)
     row.titleHit = NewDungeonHover(row, row.title)
+    row.when = NewLabel(row, nil, "GameFontHighlightSmall")
+    row.when:SetPoint("TOPLEFT", row.title, "BOTTOMLEFT", 0, -4)
+    row.when:SetJustifyH("LEFT")
+    row.when:SetWordWrap(false)
     row.leader = NewLabel(row, nil, "GameFontHighlightSmall")
-    row.leader:SetPoint("TOPLEFT", row.title, "BOTTOMLEFT", 0, -6)
     row.leader:SetJustifyH("LEFT")
     row.leader:SetWordWrap(false)
+    row.note = NewLabel(row, nil, "GameFontHighlightSmall")
+    row.note:SetPoint("TOPLEFT", row.leader, "BOTTOMLEFT", 0, -4)
+    row.note:SetJustifyH("LEFT")
+    row.note:SetWordWrap(false)
+    row.backups = NewCountBadge(row, BACKUP_ICON, { 1, 1, 1 })
+    row.waiting = NewCountBadge(row, WAITING_ICON, { 1, 0.25, 0.25 })
+    -- A planned group's counts: what each icon is, in a tooltip.
+    row.fillHit = CreateFrame("Frame", nil, row)
+    row.fillHit:SetScript("OnEnter", function(self) if self.tooltip then ShowTooltip(self, self.tooltip) end end)
+    row.fillHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
     -- The hover area covers the text itself (sized in FillListingRow), not the whole line up
     -- to the role spots: the tooltip then opens right next to the text.
     row.leaderHit = CreateFrame("Frame", nil, row)
@@ -1488,9 +1540,11 @@ local function BuildListingRow(row, rightMargin)
     row.leaderHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
--- A group with more spots than a row can draw (MAX_SLOTS): one count per role instead, e.g.
--- "[tank] 2/2  [healer] 1/4  [dps] 5/14   8/20". Taken counts the spots filled, as the spots do.
-local function CompactSpots(slots)
+-- A group with more spots than a row can draw (MAX_SLOTS), or a planned group: one count per
+-- role instead, e.g. "[tank] 2/2  [healer] 1/4  [dps] 5/14   (8/20)". Taken counts the spots
+-- filled, as the spots do. counts (a planned group's, Schedule:Counts): its backups and waiting
+-- players after the roles, in place of the total.
+local function CompactSpots(slots, counts)
     local want, have, taken = {}, {}, 0
     for _, s in ipairs(slots) do
         local role = s.role or "DAMAGER"
@@ -1508,6 +1562,7 @@ local function CompactSpots(slots)
             parts[#parts + 1] = ns.RoleIcon(role, 20) .. " " .. (h >= w and "|cff808080" or "|cffffffff") .. h .. "/" .. w .. "|r"
         end
     end
+    if counts then return table.concat(parts, "  ") end -- (the badges follow: FillListingRow)
     return table.concat(parts, "  ") .. "   " .. (taken >= #slots and "|cff808080" or "|cffffffff") .. "(" .. taken .. "/" .. #slots .. ")|r"
 end
 
@@ -1515,11 +1570,37 @@ local function FillListingRow(row, l)
     local slots = BuildSlots(l)
     local first
     row.fill:ClearAllPoints()
-    if #slots > MAX_SLOTS then
+    row.fillHit.tooltip = nil
+    row.fillHit:EnableMouse(false)
+    row.fillHit:ClearAllPoints()
+    row.backups:Hide()
+    row.waiting:Hide()
+    if #slots > MAX_SLOTS or l.scheduled then
         for _, slot in ipairs(row.slots) do slot:Hide() end
-        row.fill:SetPoint("RIGHT", row, "RIGHT", -(row.rightMargin + 4), 0)
+        local counts = l.scheduled and ns.Schedule:Counts(l.scheduled, l.start)
+        -- Right to left: the waiting players, the backups, then the roles' counts.
+        local right = row.rightMargin + 4
+        local last
+        for _, item in ipairs({ { row.waiting, counts and counts.waiting or 0 }, { row.backups, counts and counts.backup or 0 } }) do
+            local badge, n = item[1], item[2]
+            if n > 0 then
+                badge:SetCount(n)
+                badge:ClearAllPoints()
+                badge:SetPoint("RIGHT", row, "RIGHT", -right, 0)
+                badge:Show()
+                right = right + badge:GetWidth() + 10
+                last = last or badge
+            end
+        end
+        row.fill:SetPoint("RIGHT", row, "RIGHT", -right, 0)
         row.fill:SetFontObject("GameFontHighlight")
-        row.fill:SetText(CompactSpots(slots))
+        row.fill:SetText(CompactSpots(slots, counts))
+        if counts then
+            row.fillHit.tooltip = { Planned.PlannedCounts(l.scheduled, l.start) }
+            row.fillHit:EnableMouse(true)
+            row.fillHit:SetPoint("TOPLEFT", row.fill, "TOPLEFT", 0, 4)
+            row.fillHit:SetPoint("BOTTOMRIGHT", last or row.fill, "BOTTOMRIGHT", 0, -4)
+        end
         first = row.fill
     else
         local count, taken = RenderSlots(row.slots, l)
@@ -1534,19 +1615,29 @@ local function FillListingRow(row, l)
         row.fill:SetText(count > 0 and ((taken >= count and "|cff808080" or "|cffffffff") .. taken .. "/" .. count .. "|r") or "")
     end
     row.title:SetPoint("RIGHT", first, "LEFT", -12, 0)
+    row.when:SetPoint("RIGHT", first, "LEFT", -12, 0)
     row.leader:SetPoint("RIGHT", first, "LEFT", -12, 0)
+    row.note:SetPoint("RIGHT", first, "LEFT", -12, 0)
 
-    row.title:SetText(DungeonTitle(l))
+    row.title:SetText(DungeonTitle(l, true))
+    -- A planned group's time on its own line; the leader under it (or under the title).
+    row.when:SetShown(l.scheduled ~= nil)
+    row.when:SetText(l.scheduled and Planned.PlannedWhen(l) or "")
+    row.leader:ClearAllPoints()
+    row.leader:SetPoint("TOPLEFT", l.scheduled and row.when or row.title, "BOTTOMLEFT", 0, l.scheduled and -4 or -6)
+    row.leader:SetPoint("RIGHT", first, "LEFT", -12, 0)
     row.titleHit.dungeon = l.dungeon
     row.titleHit.listing = l
     row.titleHit:Fit()
     -- An allied leader nobody from their guild could confirm yet, or disputed: said in the
     -- tooltip only (read now: it changes while the listing stays).
     local vouch = l.tag and ns.Vouch and ns.Vouch:GetState(l.leader)
-    local note = (l.note and l.note ~= "") and ("  |cffb0b0b0\194\171 " .. l.note:gsub("\n", " ") .. " \194\187|r") or ""
+    local hasNote = l.note and l.note ~= ""
+    row.note:SetShown(hasNote and true or false)
+    row.note:SetText(hasNote and ("|cffb0b0b0\194\171 " .. l.note:gsub("\n", " ") .. " \194\187|r") or "")
     local icons = FlagIcons(l)
     row.leader:SetText(NameText(l.leader, LeaderClass(l), l.tag) .. " " .. CROWN
-        .. (icons ~= "" and ("  " .. icons) or "") .. note)
+        .. (icons ~= "" and ("  " .. icons) or ""))
     local tip = { NameText(l.leader, LeaderClass(l), l.tag) .. " " .. CROWN }
     local leaderMember = l.members[ns.NameKey(l.leader)]
     local leaderLevel = LevelLine(leaderMember and leaderMember.level)
@@ -1559,13 +1650,24 @@ local function FillListingRow(row, l)
         for _, line in ipairs(Planned.PlannedLines(l)) do tip[#tip + 1] = line end
     end
     row.leaderHit.tooltip = tip
-    -- As wide as the text (cut at the line's width when the note is shortened).
-    local textWidth = row.leader:GetStringWidth() or 0
+    -- Down to the note's line when there's one (cut short there: the whole note is in the tooltip),
+    -- as wide as the wider text (cut at the line's width).
+    row.leaderHit:ClearAllPoints()
+    row.leaderHit:SetPoint("TOPLEFT", row.leader, "TOPLEFT")
+    row.leaderHit:SetPoint("BOTTOMLEFT", hasNote and row.note or row.leader, "BOTTOMLEFT")
+    local textWidth = math.max(row.leader:GetStringWidth() or 0, hasNote and row.note:GetStringWidth() or 0)
     local lineWidth = row.leader:GetWidth() or 0
     row.leaderHit:SetWidth(math.max(20, (lineWidth > 0 and math.min(textWidth, lineWidth)) or textWidth))
 end
 
 local LISTING_ROW_HEIGHT = 58
+local LISTING_LINE = 16 -- a planned group's time, a note: a line each
+
+-- A group row's height: its time and its note add a line each.
+local function ListingRowHeight(l)
+    return LISTING_ROW_HEIGHT + (l.scheduled and LISTING_LINE or 0)
+        + ((l.note and l.note ~= "") and LISTING_LINE or 0)
+end
 
 -- Member row: name, status, role (dropdown when editable). Invited and accepted players are in
 -- the member list too (they take a spot): pendingStatus "invited" / "accepted", with the
@@ -2202,7 +2304,9 @@ local function InitBrowseRow(row, data)
 end
 
 local function BrowseRowHeight(data)
-    return data.separator and SEPARATOR_HEIGHT or LISTING_ROW_HEIGHT
+    -- (no listing: the fixed height asked of an empty row when the game can't size each row)
+    return data.separator and SEPARATOR_HEIGHT or (data.listing and ListingRowHeight(data.listing))
+        or LISTING_ROW_HEIGHT
 end
 
 -- A row of buttons that work as one switch: the chosen one stays lit. choices: { text, value };
@@ -3421,11 +3525,113 @@ local function BuildCreateForm(parent)
         onPick = function(key) f.dungeon = key; f.error = nil; f:Refresh() end,
     })
     dropdown:SetPoint("TOPLEFT", COL, -78)
+    -- Right of it: how many players online are near the dungeon's levels (its range, 5 levels
+    -- either side), my guild's and the allied ones seen: few, look elsewhere too; many, a better
+    -- chance someone joins. An activity: the players in its zone now, right of the zone. Hover:
+    -- what it counts.
+    local NEAR_LEVELS = 5
+    local MAX_LEVEL = 60
+    local near = CreateFrame("Frame", nil, f)
+    near:SetHeight(22)
+    near:SetPoint("LEFT", dropdown, "RIGHT", 10, 0)
+    near:EnableMouse(true)
+    near.text = NewLabel(near, "", "GameFontHighlightSmall")
+    near.text:SetPoint("LEFT")
+    dropdown.near = near
+    -- (not me, not in my group)
+    local function Candidate(name)
+        local short = name and Ambiguate(name, "none")
+        return short ~= nil and not ns.IsMe(name) and not (UnitInParty(short) or UnitInRaid(short))
+    end
+    -- Online players in this zone now: guildmates by the roster's zone, allied players by the
+    -- position they share (as on the Zone tab); a zone with levels: theirs 5 levels either side.
+    -- count, lo, hi (nil: any level); nil: no zone.
+    local function NearZone(zone)
+        if not zone then return nil end
+        local zoneName = ns.ZoneName(zone)
+        local min, max = ns.ZoneRange(zone)
+        local lo = min and math.max(1, min - NEAR_LEVELS)
+        local hi = max and math.min(MAX_LEVEL, max + NEAR_LEVELS)
+        local n, seen = 0, {}
+        local function Add(name, level)
+            local key = name and ns.NameKey(name)
+            level = tonumber(level)
+            if lo and not (level and level >= lo and level <= hi) then return end
+            if key and not seen[key] and Candidate(name) then
+                seen[key] = true
+                n = n + 1
+            end
+        end
+        for _, m in ipairs(ns.Guild:GetOnline()) do
+            if zoneName and m.zone == zoneName then Add(m.name, m.level) end
+        end
+        for _, e in ipairs(ns.AllyMap:InZone(zone)) do Add(e.name, e.l) end
+        return n, lo, hi
+    end
+    -- Online players (not me, not in my group) from lo to hi: count, lo, hi; nil: no range.
+    local function NearLevel(d)
+        if not (d and d.min and d.max) then return nil end
+        local lo, hi = math.max(1, d.min - NEAR_LEVELS), math.min(MAX_LEVEL, d.max + NEAR_LEVELS)
+        if d.raid then lo, hi = MAX_LEVEL, MAX_LEVEL end -- (a raid: the highest level only)
+        if d.bg then lo, hi = d.min, d.max end -- (a battleground: its levels exactly, the game's own limits)
+        local n, seen = 0, {}
+        for _, p in ipairs(ns.Players:GetOnline()) do
+            local key = p.key or ns.NameKey(p.name)
+            local level = tonumber(p.level)
+            if key and not seen[key] and level and level >= lo and level <= hi and Candidate(p.name) then
+                seen[key] = true
+                n = n + 1
+            end
+        end
+        return n, lo, hi
+    end
+    function dropdown:UpdateNear()
+        local n, lo, hi
+        near:ClearAllPoints()
+        if f.activity then
+            local zone = f:ZoneChoice()
+            n, lo, hi = NearZone(zone)
+            self.nearZone = zone
+            self.nearKind = "zone"
+            near:SetPoint("LEFT", f.zoneInfo, "RIGHT", 10, 0)
+        else
+            local d = f.dungeon and ns.DungeonByKey(f.dungeon)
+            n, lo, hi = NearLevel(d)
+            self.nearKind = d and (d.raid and "raid" or d.bg and "bg") or nil
+            near:SetPoint("LEFT", dropdown, "RIGHT", 10, 0)
+        end
+        self.nearCount, self.nearLo, self.nearHi = n, lo, hi
+        near.text:SetText(n and ((n == 0 and "|cff808080" or "|cff9fdf7f") .. format(n == 1 and L["%d potential candidate online"] or L["%d potential candidates online"], n) .. "|r") or "")
+        -- (shown first, then measured: hidden, the text measured 0, the count's hover area was a
+        -- pixel wide and "Available: ..." lay over the text)
+        near:SetShown(n ~= nil)
+        near:SetWidth(math.max(20, near.text:GetStringWidth() or 0))
+    end
+    near:SetScript("OnEnter", function(self)
+        if not dropdown.nearCount then return end
+        local kind = dropdown.nearKind
+        if kind == "zone" then
+            local lines = { format(L["In %s now: %d"], ns.ZoneLabel(dropdown.nearZone) or "?", dropdown.nearCount) }
+            if dropdown.nearLo then
+                lines[#lines + 1] = format(L["Levels %d to %d: the zone's, 5 levels either side."], dropdown.nearLo, dropdown.nearHi)
+            end
+            lines[#lines + 1] = L["Counts your guild online in this zone and the allied players who share their position."]
+            ShowTooltip(self, lines)
+            return
+        end
+        ShowTooltip(self, {
+            dropdown.nearLo == dropdown.nearHi and format(L["Online at level %d: %d"], dropdown.nearLo, dropdown.nearCount)
+                or format(L["Online at levels %d to %d: %d"], dropdown.nearLo, dropdown.nearHi, dropdown.nearCount),
+            kind == "raid" and L["A raid: the highest level only. Counts your guild online and the allied players seen online with La Taverne."]
+                or kind == "bg" and L["A battleground: its levels exactly. Counts your guild online and the allied players seen online with La Taverne."]
+                or L["The dungeon's levels, 5 levels either side. Counts your guild online and the allied players seen online with La Taverne."] })
+    end)
+    near:SetScript("OnLeave", function() GameTooltip:Hide() end)
     -- Beside it: the available players who'd fit (a missing role, a dungeon they want or at
     -- their level). Hover: who; click: add one to the players invited when the group is posted.
     local availHint = CreateFrame("Button", nil, f)
     availHint:SetHeight(22)
-    availHint:SetPoint("LEFT", dropdown, "RIGHT", 14, 0)
+    availHint:SetPoint("LEFT", near, "RIGHT", 14, 0) -- (after the count)
     availHint.text = NewLabel(availHint, nil, "GameFontHighlightSmall")
     availHint.text:SetPoint("LEFT", 0, 0)
     availHint.text:SetWordWrap(false)
@@ -3864,6 +4070,7 @@ local function BuildCreateForm(parent)
             self.error = nil
         end
         dropdown:Update()
+        dropdown:UpdateNear()
         -- Dungeon or activity: which rows show, and where the rest starts.
         local activity = self.activity == true
         local later = self.later == true
@@ -3948,8 +4155,9 @@ local function BuildCreateForm(parent)
                 if n > 0 then parts[#parts + 1] = n .. " " .. ns.RoleLabel(role) end
             end
             availHint.text:SetText("|cff9fdf7f" .. format(L["Available: %s"], table.concat(parts, ", ")) .. "|r")
-            -- Beside the dungeon list; an activity's title fills that row: beside its zone.
-            local beside = activity and self.zoneInfo or dropdown
+            -- Beside the dungeon list, or an activity's zone (its title fills the first row),
+            -- after the count of players online.
+            local beside = dropdown.near:IsShown() and dropdown.near or (activity and self.zoneInfo or dropdown)
             availHint:ClearAllPoints()
             availHint:SetPoint("LEFT", beside, "RIGHT", 14, 0)
             local room = (self:GetRight() or 0) - (beside:GetRight() or 0) - 38
@@ -6765,14 +6973,14 @@ end -- (the Alliance tab's block)
 
 -- Options tab ---------------------------------------------------------------------------------
 
-local function BindingText()
-    local key = GetBindingKey(BINDING)
+local function BindingText(binding)
+    local key = GetBindingKey(binding or BINDING)
     if not key then return "|cff808080" .. L["Not set"] .. "|r" end
     return GetBindingText and GetBindingText(key) or key
 end
 
-local function ClearBinding()
-    local keys = { GetBindingKey(BINDING) }
+local function ClearBinding(binding)
+    local keys = { GetBindingKey(binding or BINDING) }
     for _, key in ipairs(keys) do SetBinding(key) end
 end
 
@@ -6852,69 +7060,87 @@ local function BuildOptionsPanel()
     -- General ------------------------------------------------------------------
     Section(L["General"])
 
-    -- Keyboard shortcut: click, then press a key. Dark like the game's key binding buttons.
-    local rowY = Row(L["Shortcut to open La Taverne"])
-    local bind = CreateFrame("Button", nil, c, "BackdropTemplate")
-    bind:SetSize(180, 24)
-    bind:SetPoint("TOPLEFT", CONTROL_X, rowY)
-    BoxBackdrop(bind, { 0, 0, 0, 0.7 }, { 0.6, 0.6, 0.6, 1 })
-    local bindText = bind:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    bindText:SetPoint("CENTER")
-    bind:SetFontString(bindText)
-    bind:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-    bind:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    WithTooltip(bind, { L["Shortcut to open La Taverne"], L["Click to change, right-click to remove. Escape cancels."] })
-
-    -- While it waits for a key it takes the whole keyboard (nothing else gets the key), so it
-    -- never waits for long: a click anywhere else, Escape, closing the page, or 10 s stop it.
-    local BIND_WAIT = 10
-    local function StopWaiting()
-        bind.waiting = false
-        bind:EnableKeyboard(false)
-        bind:UnregisterEvent("GLOBAL_MOUSE_DOWN")
-        if bind.waitTimer then bind.waitTimer:Cancel() bind.waitTimer = nil end
-        bind:SetText(BindingText())
-        if bind.SetBackdropBorderColor then bind:SetBackdropBorderColor(0.6, 0.6, 0.6, 1) end
+    -- Keyboard shortcuts: click, then press a key. Dark like the game's key binding buttons.
+    -- binding: its name in Bindings.xml.
+    -- (a key set in one box leaves the other binding: both boxes show it at once)
+    local bindBoxes = {}
+    local function UpdateBindBoxes()
+        for _, box in ipairs(bindBoxes) do box:Update() end
     end
-    bind:SetScript("OnClick", function(self, button)
-        if button == "RightButton" then
-            ClearBinding()
+    local function NewBindBox(rowY, binding, title)
+        local bind = CreateFrame("Button", nil, c, "BackdropTemplate")
+        bind:SetSize(180, 24)
+        bind:SetPoint("TOPLEFT", CONTROL_X, rowY)
+        BoxBackdrop(bind, { 0, 0, 0, 0.7 }, { 0.6, 0.6, 0.6, 1 })
+        local bindText = bind:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        bindText:SetPoint("CENTER")
+        bind:SetFontString(bindText)
+        bind:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+        bind:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        WithTooltip(bind, { title, L["Click to change, right-click to remove. Escape cancels."] })
+
+        -- While it waits for a key it takes the whole keyboard (nothing else gets the key), so it
+        -- never waits for long: a click anywhere else, Escape, closing the page, or 10 s stop it.
+        local BIND_WAIT = 10
+        local function StopWaiting()
+            bind.waiting = false
+            bind:EnableKeyboard(false)
+            bind:UnregisterEvent("GLOBAL_MOUSE_DOWN")
+            if bind.waitTimer then bind.waitTimer:Cancel() bind.waitTimer = nil end
+            bind:SetText(BindingText(binding))
+            if bind.SetBackdropBorderColor then bind:SetBackdropBorderColor(0.6, 0.6, 0.6, 1) end
+        end
+        bind:SetScript("OnClick", function(self, button)
+            if button == "RightButton" then
+                ClearBinding(binding)
+                SaveKeyBindings()
+                StopWaiting()
+                return
+            end
+            self.waiting = true
+            self:EnableKeyboard(true)
+            if self.SetPropagateKeyboardInput then self:SetPropagateKeyboardInput(false) end
+            self:RegisterEvent("GLOBAL_MOUSE_DOWN")
+            if self.waitTimer then self.waitTimer:Cancel() end
+            self.waitTimer = C_Timer.NewTimer(BIND_WAIT, function()
+                self.waitTimer = nil
+                if self.waiting then StopWaiting() end
+            end)
+            self:SetText(L["Press a key..."])
+            if self.SetBackdropBorderColor then self:SetBackdropBorderColor(1, 0.82, 0, 1) end
+        end)
+        bind:SetScript("OnKeyDown", function(self, key)
+            if not self.waiting then return end
+            if key == "ESCAPE" then StopWaiting() return end
+            -- A modifier on its own: wait for the actual key.
+            if key:find("SHIFT") or key:find("CTRL") or key:find("ALT") then return end
+            local combo = (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "")
+                .. (IsShiftKeyDown() and "SHIFT-" or "") .. key
+            ClearBinding(binding)
+            SetBinding(combo, binding)
             SaveKeyBindings()
             StopWaiting()
-            return
-        end
-        self.waiting = true
-        self:EnableKeyboard(true)
-        if self.SetPropagateKeyboardInput then self:SetPropagateKeyboardInput(false) end
-        self:RegisterEvent("GLOBAL_MOUSE_DOWN")
-        if self.waitTimer then self.waitTimer:Cancel() end
-        self.waitTimer = C_Timer.NewTimer(BIND_WAIT, function()
-            self.waitTimer = nil
-            if self.waiting then StopWaiting() end
+            UpdateBindBoxes()
         end)
-        self:SetText(L["Press a key..."])
-        if self.SetBackdropBorderColor then self:SetBackdropBorderColor(1, 0.82, 0, 1) end
-    end)
-    bind:SetScript("OnKeyDown", function(self, key)
-        if not self.waiting then return end
-        if key == "ESCAPE" then StopWaiting() return end
-        -- A modifier on its own: wait for the actual key.
-        if key:find("SHIFT") or key:find("CTRL") or key:find("ALT") then return end
-        local combo = (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "")
-            .. (IsShiftKeyDown() and "SHIFT-" or "") .. key
-        ClearBinding()
-        SetBinding(combo, BINDING)
-        SaveKeyBindings()
-        StopWaiting()
-    end)
-    bind:SetScript("OnHide", StopWaiting)
-    -- Giving a frame an OnKeyDown script turns its keyboard on: without this, the box took every
-    -- key (movement, Enter, Escape) as soon as the Options page showed.
-    bind:EnableKeyboard(false)
-    bind:SetScript("OnShow", StopWaiting)
-    bind:SetScript("OnEvent", function(self, event)
-        if event == "GLOBAL_MOUSE_DOWN" and self.waiting and not self:IsMouseOver() then StopWaiting() end
-    end)
+        bind:SetScript("OnHide", StopWaiting)
+        -- Giving a frame an OnKeyDown script turns its keyboard on: without this, the box took every
+        -- key (movement, Enter, Escape) as soon as the Options page showed.
+        bind:EnableKeyboard(false)
+        bind:SetScript("OnShow", StopWaiting)
+        bind:SetScript("OnEvent", function(self, event)
+            if event == "GLOBAL_MOUSE_DOWN" and self.waiting and not self:IsMouseOver() then StopWaiting() end
+        end)
+        function bind:Update()
+            if not self.waiting then self:SetText(BindingText(binding)) end
+        end
+        bindBoxes[#bindBoxes + 1] = bind
+        return bind
+    end
+    local rowY = Row(L["Shortcut to open La Taverne"])
+    local bind = NewBindBox(rowY, BINDING, L["Shortcut to open La Taverne"])
+    -- The Zone tab's call form straight away (Calls.lua).
+    rowY = Row(L["Shortcut for a zone call"])
+    local callBind = NewBindBox(rowY, "LATAVERNE_CALL", L["Shortcut for a zone call"])
 
     -- Window size, and back to the middle of the screen.
     rowY = Row(L["Window size"])
@@ -6954,16 +7180,28 @@ local function BuildOptionsPanel()
     local langChecks = {}
     for _, lang in ipairs(ns.OtherDungeonLanguages()) do
         rowY = Row()
-        local cb = NewCheckbox(c, format(L["Also show dungeon names in %s, in tooltips"], L[lang.name]), function(self)
+        local cb = NewCheckbox(c, format(L["Also show names in %s: dungeons and recipes"], L[lang.name]), function(self)
             ns.db.dungeonLanguages = ns.db.dungeonLanguages or {}
             ns.db.dungeonLanguages[lang.key] = self:GetChecked() and true or nil
+            -- (the Professions list shows the other names at once)
+            if ns.UI and ns.UI.Refresh then ns.UI:Refresh() end
         end)
         cb:SetPoint("TOPLEFT", 12, rowY + 2)
         WithTooltip(cb, { cb.Text and cb.Text:GetText() or "",
-            L["Hover a dungeon (lists, group titles, players) to see its name there too. Handy with players who use the game in another language."] })
+            L["Dungeons: their name there too when hovered (lists, group titles, players). Recipes: found by that name too in Professions, and shown in gray. Handy with players who use the game in another language."] })
         cb.key = lang.key
         langChecks[#langChecks + 1] = cb
     end
+    -- The Auto-invite tab: off unless turned on (few players use it). (On p: fewer locals here.)
+    rowY = Row()
+    p.autoInviteTab = NewCheckbox(c, L["Show the Auto-invite tab"], function(self)
+        ns.db.autoInviteTab = self:GetChecked() and true or nil
+        UI:Refresh()
+    end)
+    p.autoInviteTab:SetPoint("TOPLEFT", 12, rowY + 2)
+    WithTooltip(p.autoInviteTab, { L["Show the Auto-invite tab"],
+        L["Gives a party invite to the guild members who type a keyword (+1, inv...) in guild chat. From a tab of its own, and the minimap button's menu."],
+        L["While it runs, its tab stays to stop it."] })
     -- Advanced mode: the guild relay's tab beside Alliance (its figures; most players don't need
     -- them). (On p: fewer locals here.)
     rowY = Row()
@@ -7233,17 +7471,29 @@ local function BuildOptionsPanel()
     lynx:SetPoint("BOTTOMRIGHT", version, "BOTTOMLEFT", -6, -6)
     lynx:SetTexture("Interface\\AddOns\\LaTaverne\\media\\lynx_icon")
     -- What's new: the last big update's headlines again (WhatsNew.lua).
+    local news
     if ns.WhatsNew:HasAny() then
         -- (top right, on the title's row, like the other pages' buttons there)
-        local news = NewButton(p, L["What's new"], 120, 22)
+        news = NewButton(p, L["What's new"], 120, 22)
         news:SetPoint("TOPRIGHT", -2, -4)
         news:SetScript("OnClick", function() ns.WhatsNew:ShowLatest() end)
         news:SetScript("OnEnter", function(self) ShowTooltip(self, { L["What's new"], L["The headlines of the last big update."] }) end)
         news:SetScript("OnLeave", function() GameTooltip:Hide() end)
     end
+    -- The first-time tutorial from the start again (Tutorial.lua), left of What's new.
+    local tutorial = NewButton(p, L["Reset the tutorial"], 160, 22)
+    if news then
+        tutorial:SetPoint("RIGHT", news, "LEFT", -4, 0)
+    else
+        tutorial:SetPoint("TOPRIGHT", -2, -4)
+    end
+    tutorial:SetScript("OnClick", function() ns.Tutorial:Reset() end)
+    tutorial:SetScript("OnEnter", function(self) ShowTooltip(self, { L["Reset the tutorial"], L["Shows the tutorial again from the start."] }) end)
+    tutorial:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     function p:Refresh()
-        if not bind.waiting then bind:SetText(BindingText()) end
+        bind:Update()
+        callBind:Update()
         for _, dd in ipairs({ scale, chatWindow, alerts, activityAlerts }) do
             if dd.GenerateMenu then dd:GenerateMenu() end
         end
@@ -7283,6 +7533,7 @@ local function BuildOptionsPanel()
         end
         for _, cb in ipairs(langChecks) do cb:SetChecked((ns.db.dungeonLanguages or {})[cb.key] == true) end
         p.advanced:SetChecked(ns.db.advanced == true)
+        p.autoInviteTab:SetChecked(ns.db.autoInviteTab == true)
 
         local active = ns.Alliance:IsActive()
         chatOff:SetShown(not active)
@@ -7343,31 +7594,36 @@ local SECTIONS = {
     { key = "availability", label = "Availability",
       icon = { "Interface\\Icons\\INV_Misc_PocketWatch_01", "Interface\\Icons\\INV_Misc_Note_01" },
       pages = { "players" } },
-    { key = "network", label = "Alliance", icon = "Interface\\Icons\\INV_Shirt_GuildTabard_01",
-      pages = { "network" } },
+    -- Zone (ZonePage.lua): who's in my zone, the zone calls, my call. Battle Shout: someone
+    -- shouting (the map's call button too).
+    { key = "zone", label = "Zone", icon = "Interface\\Icons\\Ability_Warrior_BattleShout",
+      pages = { "zone" } },
+    -- Professions (ProfessionsPage.lua): who can make a recipe. An anvil, then a recipe book.
+    { key = "professions", label = "Professions",
+      icon = { "Interface\\Icons\\Trade_BlackSmithing", "Interface\\Icons\\INV_Misc_Book_11",
+          "Interface\\Icons\\INV_Hammer_20" },
+      pages = { "professions" } },
     -- The guild relay (RelayPage.lua): a small tab beside Alliance's, in Advanced mode (Options).
     -- A flare: a signal passed along.
     { key = "relay", label = "Guild relay", beside = "network",
       icon = { "Interface\\Icons\\Spell_Fire_Flare", "Interface\\Icons\\Spell_Holy_MindVision",
           "Interface\\Icons\\INV_Torch_Lit" },
       pages = { "relay" } },
-    -- Professions (ProfessionsPage.lua): who can make a recipe. An anvil, then a recipe book.
-    { key = "professions", label = "Professions",
-      icon = { "Interface\\Icons\\Trade_BlackSmithing", "Interface\\Icons\\INV_Misc_Book_11",
-          "Interface\\Icons\\INV_Hammer_20" },
-      pages = { "professions" } },
+    -- Auto-invite: a horn, calling people in.
+    { key = "autoinvite", label = "Auto-invite",
+      icon = { "Interface\\Icons\\INV_Misc_Horn_01", "Interface\\Icons\\Ability_Warrior_BattleShout" },
+      pages = { "autoinvite", "autoinviteSettings" } },
+    -- Pinned to the bottom of the side bar, last one lowest: Recruiting, Alliance, Setup,
+    -- Options. Setup: players who can edit the Guild Info only; everything La Taverne writes
+    -- there (the alliance, who can use auto-invite).
     -- Recruiting (RecruitPage.lua): moving between the guilds of the alliance. A letter (an
     -- application), then a guild charter.
     { key = "recruiting", label = "Recruiting",
       icon = { "Interface\\Icons\\INV_Letter_15", "Interface\\Icons\\INV_Misc_Note_02",
           "Interface\\Icons\\INV_Misc_Note_01" },
-      pages = { "recruiting" } },
-    -- Auto-invite: a horn, calling people in.
-    { key = "autoinvite", label = "Auto-invite",
-      icon = { "Interface\\Icons\\INV_Misc_Horn_01", "Interface\\Icons\\Ability_Warrior_BattleShout" },
-      pages = { "autoinvite", "autoinviteSettings" } },
-    -- Pinned to the bottom of the side bar, last one lowest. Setup: players who can edit the
-    -- Guild Info only; everything La Taverne writes there (the alliance, who can use auto-invite).
+      pages = { "recruiting" }, bottom = true },
+    { key = "network", label = "Alliance", icon = "Interface\\Icons\\INV_Shirt_GuildTabard_01",
+      pages = { "network" }, bottom = true },
     { key = "setup", label = "Setup",
       icon = { "Interface\\Icons\\INV_Scroll_03", "Interface\\Icons\\INV_Misc_Note_01" },
       pages = { "officers" }, bottom = true },
@@ -7402,7 +7658,10 @@ local function PageAllowed(page)
     if not ns.Guild:InGuild() and not GUILDLESS_PAGES[page] then return false end
     if page == "officers" then return ns.Guild:IsOfficer() and true or false end
     if page == "debug" then return ns.Guild:ShowsSandbox() and true or false end
-    if page == "autoinvite" or page == "autoinviteSettings" then return ns.Invites:IsAllowed() end
+    -- (its tab hidden in Options: still opened from its chat link, until another page is shown)
+    if page == "autoinvite" or page == "autoinviteSettings" then
+        return (ns.Invites:IsShown() or (UI.autoInviteAsked and ns.Invites:IsAllowed())) and true or false
+    end
     -- Advanced mode with an alliance (the relay is for the allied guilds), or opened by
     -- /taverne relay (until another page is shown).
     if page == "relay" and ns.demo then return false end -- (a diagnostic page: not in demo mode)
@@ -7441,6 +7700,7 @@ local function SectionActive(section)
     if section.key == "groups" then return (ns.Groups:GetMine() or ns.Groups:GetJoined()) and true or false end
     if section.key == "availability" then return ns.Players:IsActive() and true or false end
     if section.key == "autoinvite" then return ns.Invites:IsActive() and true or false end
+    if section.key == "zone" then return ns.Calls:Mine() ~= nil end
     if section.key == "relay" then return (ns.Relay:IsHolding("chat") or ns.Relay:IsHolding("map")) and true or false end
     if section.key == "recruiting" then return (ns.Recruit:IsRecruiting() or ns.Recruit:IsJoinSent()) and true or false end
     return false
@@ -7487,6 +7747,10 @@ local function SectionStatus(section)
                 R.GuildLabel(sent[1])), 1, 1, 1 }
         end
         lines[#lines + 1] = { format(L["Recruiting now: %d"], #sent > 0 and R:CountRecruitersForMe() or #R:GetRecruiters()), 0.8, 0.8, 0.8 }
+    elseif section.key == "zone" then
+        if ns.Calls:Mine() then lines[#lines + 1] = { L["Your zone call is on"], 1, 1, 1 } end
+        local zone = ns.MyZone()
+        if zone then lines[#lines + 1] = { format(L["Calls in your zone: %d"], #ns.Calls:InZone(zone)), 0.8, 0.8, 0.8 } end
     elseif section.key == "autoinvite" and ns.Invites:IsActive() then
         lines[#lines + 1] = { format(L["Auto-invite: %d in the queue"], #ns.Invites:GetQueue()), 1, 1, 1 }
     elseif section.key == "relay" then
@@ -7719,6 +7983,7 @@ local function CreateMainFrame()
         network = BuildNetworkPanel,
         relay = ns.BuildRelayPanel,
         professions = ns.BuildProfessionsPanel,
+        zone = ns.BuildZonePanel,
         recruiting = ns.BuildRecruitPanel,
         officers = BuildOfficerPanel,
         options = BuildOptionsPanel,
@@ -7741,7 +8006,10 @@ local function CreateMainFrame()
             frame.normalStrata = nil
         end
     end)
-    frame:HookScript("OnHide", function() UI.focusGroup = nil end)
+    frame:HookScript("OnHide", function()
+        UI.focusGroup = nil
+        if ns.Tutorial then ns.Tutorial:Forget() end
+    end)
     frame:Hide()
     -- With the gamepad UI on: the pad's buttons while the window is open (Gamepad.lua).
     if ns.Gamepad then ns.Gamepad.Attach(frame) end
@@ -7803,6 +8071,7 @@ function UI:ShowPage(page)
     end
     -- /taverne relay without Advanced mode: its page until another one is shown.
     if page ~= "relay" then self.relayAsked = nil end
+    if page ~= "autoinvite" and page ~= "autoinviteSettings" then self.autoInviteAsked = nil end
     if not PageAllowed(page) then page = Fallback(page) end
     if page ~= "browse" then self.focusGroup = nil end
     if page ~= "mygroup" then self.editPlanned = nil end
@@ -7812,11 +8081,27 @@ function UI:ShowPage(page)
         panel:SetShown(key == page)
     end
     self:Refresh()
+    -- (the player moving away during the first-time tutorial ends it, Tutorial.lua)
+    if ns.Tutorial then ns.Tutorial:PageShown() end
 end
 
 -- The page shown (Gamepad.lua: what the d-pad goes through).
 function UI:CurrentPanel()
     return panels[currentPage]
+end
+
+-- For the first-time tutorial (Tutorial.lua): the window, a page, the page shown, a section's
+-- side tab.
+function UI:MainFrame() return frame end
+
+function UI:CurrentPage() return currentPage end
+
+function UI:Panel(page) return panels[page] end
+
+function UI:SideTab(key)
+    for _, tab in ipairs(frame and frame.SideTabs or {}) do
+        if tab.section and tab.section.key == key then return tab end
+    end
 end
 
 -- A section opens on the page last seen there.
@@ -7940,9 +8225,40 @@ function UI:ResetPosition()
     if frame.SetUserPlaced then frame:SetUserPlaced(false) end
 end
 
+-- The Zone tab (Calls.lua): its list, or my call's form (form). Over the world map when it's
+-- open (its button and lynx tab open this), until closed, like UI:OpenOverSettings.
+function UI:ShowZone(form)
+    if not frame then CreateMainFrame() end
+    if WorldMapFrame and WorldMapFrame:IsShown() then
+        frame.normalStrata = frame.normalStrata or frame:GetFrameStrata()
+        frame:SetFrameStrata("HIGH")
+    end
+    frame:Show()
+    frame:Raise()
+    self:ShowPage("zone")
+    if currentPage == "zone" and panels.zone then panels.zone:ShowForm(form) end
+end
+
+-- The window open but under the world map (opened before the map, not raised over it): not
+-- seen, so the map's button and the key bring it up instead of closing it.
+function UI:IsUnderMap()
+    return frame ~= nil and WorldMapFrame ~= nil and WorldMapFrame:IsShown() and not frame.normalStrata
+end
+
+-- The Zone tab's list is the page shown (the map button and the menus close it then).
+function UI:IsZoneListShown()
+    return frame ~= nil and frame:IsShown() and currentPage == "zone" and not self:IsUnderMap()
+        and not (ns.ZonePage and ns.ZonePage.FormShown())
+end
+
+function UI:IsZoneFormShown()
+    return not self:IsUnderMap() and ns.ZonePage ~= nil and ns.ZonePage.FormShown() or false
+end
+
 function UI:ShowAutoInvite()
     if not frame then CreateMainFrame() end
     frame:Show()
+    self.autoInviteAsked = true -- (after Show: showing the window may show its last page first)
     self:ShowPage("autoinvite")
 end
 
@@ -7952,6 +8268,10 @@ function UI:Toggle()
         frame:Hide()
     else
         ShowWindow()
+        -- The first-time tutorial's steps not seen yet (Tutorial.lua): only when the window is
+        -- opened plainly (key, minimap button, /taverne), never over a page opened for something
+        -- (a call, a [View] link, auto-invite).
+        if ns.Tutorial then ns.Tutorial:TryStart() end
     end
 end
 

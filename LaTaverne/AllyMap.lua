@@ -984,6 +984,18 @@ end
 -- cave's own map read as its zone), nil when they don't share it (sharing off, in an instance,
 -- nothing heard lately). For the Professions answers.
 local ZONE_TYPE = Enum and Enum.UIMapType and Enum.UIMapType.Zone or 3
+-- The players sharing their place who stand in that zone (uiMapID), fresh (the Zone tab,
+-- ZonePage.lua): { name, scope, tag, c (class), l (level) }.
+function AllyMap:InZone(zone)
+    local out = {}
+    if not zone then return out end
+    local now = GetTime()
+    for _, e in pairs(live) do
+        if now - e.at <= (e.lease or GONE_AFTER) and ns.ZoneMap(e.m) == zone then out[#out + 1] = e end
+    end
+    return out
+end
+
 function AllyMap:ZoneOf(name)
     local key = type(name) == "string" and ns.NameKey(name)
     local e = key and live[key]
@@ -1064,8 +1076,9 @@ local function ButtonMenu(owner)
         end)
         if not IsInGroup() then flashItem:SetEnabled(false) end
         if ns.Calls and ns.Guild:InGuild() then
-            root:CreateButton(ns.Calls:Mine() and ("|cff20ff20" .. L["Zone call"] .. "|r") or L["Zone call..."],
-                function() ns.Calls:OpenForm() end)
+            -- (the Zone tab: who's here, the calls; green while my call is on)
+            root:CreateButton(ns.Calls:Mine() and ("|cff20ff20" .. L["Zone"] .. "|r") or L["Zone"],
+                function() ns.Calls:OpenPage() end)
         end
         root:CreateDivider()
         root:CreateButton(L["Options"], function() ns.UI:ShowSection("options") ns.UI:Open() end)

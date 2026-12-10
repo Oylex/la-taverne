@@ -11,9 +11,10 @@
 -- place when they don't share their position), the call and how long ago in its tooltip, a click
 -- whispers them. Players in that zone also get one chat line (Options, Alerts: on by default),
 -- with the new group alert's sound (its "With a sound" box). Never guild-wide in chat.
--- Made from the map (a round button in its corner, the lynx tab's menu), the minimap button's
--- menu, a key binding and /taverne call: a small window with the calls. Not the main window:
--- the point is to call without leaving the game.
+-- Made on the Zone tab (ZonePage.lua): who's in my zone, the calls there, and my call's form.
+-- The map (a round button in its corner, the lynx tab's menu) and the minimap button's menu open
+-- the tab; the key binding (also set in Options) and /taverne call open its form straight away,
+-- or only say why in chat inside a dungeon, raid or battleground.
 local ADDON, ns = ...
 local Calls = ns.NewModule("Calls")
 local L = ns.L
@@ -29,7 +30,8 @@ local ICON = 16         -- the call's icon, a badge on the ring
 local BADGE_AT = 11     -- the badge's centre, right and up from the dot's
 local PIN = "LaTaverneZoneCallPin"
 
--- The calls: key (sent), text, seconds it lasts, its icon, its ring colour on the map.
+-- The calls: key (sent), text, seconds it lasts by default (the most 1.7.0 takes), its icon,
+-- its ring colour on the map.
 local KINDS = {
     { key = "HELP", text = L["Help: hard quest / elite"], last = 600,
       icon = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull", color = { 1, 0.82, 0 } },
@@ -44,14 +46,30 @@ local byKey = {}
 for _, k in ipairs(KINDS) do byKey[k.key] = k end
 Calls.KINDS = KINDS
 
--- "Help: hard quest / elite (10 min)"
-local function KindLabel(k)
-    return format(L["%s (%d min)"], k.text, math.floor(k.last / 60))
+-- How long a call lasts: chosen on the Zone tab's form (each kind's own length above by default).
+local DURATIONS = { 180, 300, 600, 900, 1800 }
+local LONGEST = 1800
+Calls.DURATIONS = DURATIONS
+
+-- An optional note with the call (the form's box takes NOTE_LETTERS letters).
+local NOTE_LETTERS = 60
+Calls.NOTE_LETTERS = NOTE_LETTERS
+
+-- A note as it may be kept and shown: one line, trimmed, no "|" codes (shown as text); nil when
+-- empty, not text or too long (more bytes than NOTE_LETTERS letters can take).
+local function CleanNote(note)
+    if type(note) ~= "string" or #note > NOTE_LETTERS * 4 then return nil end
+    -- (a "|" typed in the form's box comes as "||": one, not escaped twice)
+    note = strtrim((note:gsub("||", "|"):gsub("%c", " ")))
+    if note == "" then return nil end
+    return (note:gsub("|", "||"))
 end
 
 local function IconText(k)
     return "|T" .. k.icon .. ":0|t"
 end
+Calls.IconText = IconText
+function Calls.Kind(key) return byKey[key] end
 
 -- Mine ----------------------------------------------------------------------------------------
 
@@ -75,7 +93,14 @@ end
 local function Send(c)
     local m, x, y = ns.AllyMap.Here()
     local now = GetServerTime()
-    local payload = { k = c.kind, z = c.zone, id = c.id, left = c.ends - now, age = now - c.start }
+    -- left and age stay within the kind's own length: 1.7.0 drops a call outside it. Sent again
+    -- every RESEND, so a longer call still lasts there (its end pushed back each time). L and A:
+    -- the real ones, for the versions that let the length be chosen.
+    local left, age = c.ends - now, now - c.start
+    local last = byKey[c.kind].last
+    local shortLeft = math.min(left, last)
+    local payload = { k = c.kind, z = c.zone, id = c.id, left = shortLeft, age = math.max(0, math.min(age, last - shortLeft)),
+        L = left, A = age, note = c.note } -- (not "n" or "g": Comm's own, for the alliance channel)
     if m then payload.p = format("%d %d %d", m, math.floor(x * 10000 + 0.5), math.floor(y * 10000 + 0.5)) end
     -- (a copy for each: the guild channel, and the alliance channel when there is one)
     ns.Comm:Send("CALL", payload, "NORMAL")
@@ -89,20 +114,29 @@ local function Changed()
     for _, fn in ipairs(listeners) do fn() end
 end
 
--- Start a call (a KINDS key). Returns ok, or false and why.
-function Calls:Start(kindKey)
+-- Seconds left before a new call may start (0: now). Saved: a reload doesn't skip the wait.
+function Calls:WaitLeft()
+    return math.max(0, math.ceil(WAIT - (GetServerTime() - (Store().lastStart or 0))))
+end
+
+-- Start a call (a KINDS key) for that long (seconds, one of DURATIONS; nil: the kind's own),
+-- with an optional note. Returns ok, or false and why.
+function Calls:Start(kindKey, seconds, note)
     local k = byKey[kindKey]
     if not k then return false end
+    local last = k.last
+    for _, d in ipairs(DURATIONS) do if d == seconds then last = d end end
     if not ns.Guild:InGuild() then return false, L["Zone calls need a guild."] end
     local zone = ns.MyZone()
     if not zone or not ns.AllyMap.Here() then return false, L["You can only call from outside, in a zone."] end
-    -- (saved: a reload doesn't skip the wait)
-    local wait = WAIT - (GetServerTime() - (Store().lastStart or 0))
-    if wait > 0 then return false, format(L["Wait %d s before a new call."], math.ceil(wait)) end
+    local wait = self:WaitLeft()
+    if wait > 0 then return false, format(L["Wait %d s before a new call."], wait) end
     local now = GetServerTime()
     local s = Store()
     s.callId = ((s.callId or 0) % 100000) + 1
-    s.call = { kind = k.key, zone = zone, id = s.callId, start = now, ends = now + k.last }
+    -- (kept as typed; cleaned where it's shown)
+    note = type(note) == "string" and strtrim(note) ~= "" and strtrim(note) or nil
+    s.call = { kind = k.key, zone = zone, id = s.callId, start = now, ends = now + last, note = note }
     s.lastStart = now
     endAgain = nil -- (the new call replaces the old one on the others' maps)
     Send(s.call)
@@ -193,7 +227,7 @@ local function Notice(e)
     local k = byKey[e.kind]
     local who = e.name .. (e.tag and (" [" .. e.tag .. "]") or "")
     ns.Print(format(L["Zone call in %s: %s %s by %s"], ns.ZoneLabel(e.zone) or "?", IconText(k), k.text, who)
-        .. " " .. CallLink(e.key))
+        .. (e.note and (": \"" .. e.note .. "\"") or "") .. " " .. CallLink(e.key))
     ns.Sound("group")
     return true
 end
@@ -203,6 +237,12 @@ local function OnCall(sender, p, isSelf, scope)
     if ns.IsIgnored(sender) then return end
     local k = byKey[p.k]
     if not k or not Between(p.left, 1, k.last) or not Between(p.age, 0, k.last) then return end
+    -- (a length chosen on the form: the real time left and age)
+    local left, age = p.left, p.age
+    if p.L ~= nil or p.A ~= nil then
+        if not Between(p.L, 1, LONGEST) or not Between(p.A, 0, LONGEST) then return end
+        left, age = p.L, p.A
+    end
     if not Between(p.id, 1, 100000) or not Between(p.z, 1, 1000000) or not ns.ZoneName(p.z) then return end
     local key = ns.NameKey(sender)
     local old = live[key]
@@ -212,8 +252,8 @@ local function OnCall(sender, p, isSelf, scope)
         key = key, name = sender, scope = scope,
         guild = scope == "ally" and type(p.g) == "string" and p.g:gsub("|", "||") or nil,
         tag = scope == "ally" and (ns.Alliance:GetTag(p.g) or "?") or nil,
-        kind = k.key, zone = p.z, id = p.id, m = m, x = x, y = y,
-        start = now - p.age, ends = now + p.left, heard = now,
+        kind = k.key, zone = p.z, id = p.id, m = m, x = x, y = y, note = CleanNote(p.note),
+        start = now - age, ends = now + left, heard = now,
     }
     live[key] = e
     -- (the same call sent again: no second notice, once told)
@@ -281,6 +321,7 @@ local function Shown()
         local m, x, y = ns.AllyMap.Here()
         local now, server = GetTime(), GetServerTime()
         out[#out + 1] = { key = "me", name = ns.FullName("player"), mine = true, kind = c.kind, zone = c.zone,
+            note = CleanNote(c.note),
             m = m, x = x, y = y, start = now - (server - c.start), ends = now + (c.ends - server) }
     end
     return out
@@ -312,6 +353,7 @@ local function ShowTooltip(pin)
     GameTooltip:SetOwner(pin, "ANCHOR_RIGHT")
     GameTooltip:AddLine(e.mine and L["Your zone call"] or e.name, ClassColor(class))
     GameTooltip:AddLine(IconText(k) .. " " .. k.text, k.color[1], k.color[2], k.color[3])
+    if e.note then GameTooltip:AddLine("\"" .. e.note .. "\"", 1, 1, 1, true) end
     if e.scope == "ally" then
         GameTooltip:AddLine((e.tag and ("[" .. e.tag .. "] ") or "") .. (e.guild or ""), 0.56, 0.72, 0.91)
     end
@@ -449,6 +491,7 @@ end
 
 function Calls.Refresh()
     if MapShown() then provider:RefreshAllData() end
+    if ns.ZonePage then ns.ZonePage.Refresh() end -- (its list: who's here, the calls)
 end
 
 local function Register()
@@ -492,129 +535,67 @@ function Calls:ShowOnMap(key)
     Calls.Refresh()
 end
 
--- The window ----------------------------------------------------------------------------------
+-- The Zone tab (ZonePage.lua) ------------------------------------------------------------------
 
-local form
-
-local function UpdateForm()
-    if not form or not form:IsShown() then return end
-    local zone = ns.MyZone()
-    local c = Calls:Mine()
-    local can = zone ~= nil and ns.AllyMap.Here() ~= nil and ns.Guild:InGuild()
-    form.where:SetText(can and format(L["In %s"], ns.ZoneLabel(zone) or "?")
-        or "|cffff8080" .. L["You can only call from outside, in a zone."] .. "|r")
-    for _, b in ipairs(form.buttons) do
-        b:SetEnabled(can)
-        b.on:SetShown(c ~= nil and c.kind == b.kind.key)
+-- The others' calls in that zone (uiMapID), fresh: { name, scope, tag, guild, kind, start, ends }.
+function Calls:InZone(zone)
+    local out = {}
+    if not zone then return out end
+    local now = GetTime()
+    for _, e in pairs(live) do
+        if e.zone == zone and now < e.ends then out[#out + 1] = e end -- (ended: Prune drops it soon)
     end
-    if c then
-        local k = byKey[c.kind]
-        form.status:SetText(format(L["Your call: %s, ends in %d min."], IconText(k) .. " " .. k.text,
-            math.max(1, math.ceil((c.ends - GetServerTime()) / 60))))
-    else
-        form.status:SetText(L["Pick a call: a new one replaces yours."])
-    end
-    form.cancel:SetEnabled(c ~= nil)
-    form.activity:SetEnabled(not ns.Groups:GetMine() and not ns.Groups:GetJoined())
+    return out
 end
 
-local function MakeForm()
-    local K = ns.UIKit
-    local f = CreateFrame("Frame", "LaTaverneZoneCall", UIParent, "BackdropTemplate")
-    f:SetSize(340, 350)
-    f:SetPoint("CENTER", 0, 80)
-    f:SetFrameStrata("DIALOG")
-    f:SetClampedToScreen(true)
-    f:SetMovable(true)
-    f:EnableMouse(true)
-    f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", f.StartMoving)
-    f:SetScript("OnDragStop", f.StopMovingOrSizing)
-    f:SetBackdrop({
-        bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-        edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-        tile = true, tileSize = 32, edgeSize = 24,
-        insets = { left = 6, right = 6, top = 6, bottom = 6 },
-    })
-    tinsert(UISpecialFrames, "LaTaverneZoneCall")
+-- My call as a list row's (ZonePage.lua): { kind, note, start (GetTime), mine }; nil without one.
+function Calls:MineEntry()
+    local c = self:Mine()
+    if not c then return nil end
+    return { kind = c.kind, note = CleanNote(c.note), start = GetTime() - (GetServerTime() - c.start), mine = true }
+end
+Calls.CleanNote = CleanNote
 
-    local title = K.NewLabel(f, L["Zone call"], "GameFontNormalLarge")
-    title:SetPoint("TOP", 0, -16)
-    local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT", -4, -4)
-
-    f.where = K.NewLabel(f, "")
-    f.where:SetPoint("TOP", 0, -40)
-
-    f.buttons = {}
-    for i, k in ipairs(KINDS) do
-        local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-        b:SetSize(290, 28)
-        b:SetPoint("TOP", 0, -62 - (i - 1) * 32)
-        b:SetText(IconText(k) .. "  " .. KindLabel(k))
-        b.kind = k
-        b.on = b:CreateTexture(nil, "OVERLAY")
-        b.on:SetSize(16, 16)
-        b.on:SetPoint("RIGHT", -8, 0)
-        b.on:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
-        b:SetScript("OnClick", function()
-            local ok, why = Calls:Start(k.key)
-            if not ok and why then ns.Print(why) end
-            UpdateForm()
-        end)
-        f.buttons[i] = b
-    end
-
-    f.status = K.NewLabel(f, "", "GameFontHighlightSmall")
-    f.status:SetPoint("TOP", 0, -196)
-    f.status:SetWidth(300)
-
-    f.cancel = K.NewButton(f, L["Cancel my call"], 140, 22)
-    f.cancel:SetPoint("TOP", 0, -214)
-    f.cancel:SetScript("OnClick", function()
-        Calls:Stop(L["Your zone call is cancelled."])
-        UpdateForm()
-    end)
-
-    local hint = K.NewLabel(f, L["Only players in this zone get a chat line; your guild and the allied guilds see the call on their map. To reach everyone, post an activity: it shows in every guild's group list."],
-        "GameFontHighlightSmall")
-    hint:SetPoint("TOP", 0, -244)
-    hint:SetWidth(300)
-    hint:SetJustifyH("CENTER")
-    hint:SetTextColor(0.75, 0.75, 0.75)
-
-    f.activity = K.NewButton(f, L["Post an activity"], 160, 22)
-    f.activity:SetPoint("BOTTOM", 0, 16)
-    f.activity:SetScript("OnClick", function()
-        f:Hide()
-        ns.UI.presetDungeon = "QUEST"
-        ns.UI:Open()
-        ns.UI:ShowPage("mygroup")
-    end)
-
-    f:SetScript("OnShow", UpdateForm)
-    f:Hide()
-    form = f
+-- "5 min ago" for a call (its start: GetTime).
+function Calls.AgoText(e)
+    return Ago(GetTime() - e.start)
 end
 
+-- Whether a call can be made here: ok, or false and why.
+function Calls:CanCall()
+    if not ns.Guild:InGuild() then return false, L["Zone calls need a guild."] end
+    if IsInInstance and IsInInstance() then
+        return false, L["Zone calls are for outside: not in a dungeon, raid or battleground."]
+    end
+    if not ns.MyZone() or not ns.AllyMap.Here() then return false, L["You can only call from outside, in a zone."] end
+    return true
+end
+
+-- The key binding and /taverne call: the Zone tab's call form. Inside a dungeon, a raid or a
+-- battleground (or wherever a call can't be made), only a chat line: a key pressed mid-pull
+-- doesn't open the window.
 function Calls:OpenForm()
+    local ok, why = self:CanCall()
+    if not ok then
+        ns.Print(why)
+        return
+    end
+    ns.UI:ShowZone(true)
+end
+
+-- The map's button, its lynx tab and the minimap menu: the Zone tab's list.
+function Calls:OpenPage()
     if not ns.Guild:InGuild() then
         ns.Print(L["Zone calls need a guild."])
         return
     end
-    if not form then MakeForm() end
-    form:Show()
-    form:Raise()
-    UpdateForm()
-end
-
-function Calls:ToggleForm()
-    if form and form:IsShown() then form:Hide() else self:OpenForm() end
+    ns.UI:ShowZone(false)
 end
 
 BINDING_NAME_LATAVERNE_CALL = L["Zone call"]
 function LaTaverne_ZoneCall()
-    Calls:ToggleForm()
+    -- (again on the form: closes the window, as the key that opened it)
+    if ns.UI:IsZoneFormShown() then ns.UI:Toggle() else Calls:OpenForm() end
 end
 
 -- A round button in the map's bottom left corner (left of Flash my group, AllyMap.lua), as that
@@ -655,7 +636,10 @@ local function MakeMapButton()
     b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight", "ADD")
     b:SetScript("OnMouseDown", function(self) self.icon:SetVertexColor(0.75, 0.75, 0.75) end)
     b:SetScript("OnMouseUp", function(self) self.icon:SetVertexColor(1, 1, 1) end)
-    b:SetScript("OnClick", function() Calls:ToggleForm() end)
+    -- (a second click closes the list it opened)
+    b:SetScript("OnClick", function()
+        if ns.UI:IsZoneListShown() then ns.UI:Toggle() else Calls:OpenPage() end
+    end)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine(L["Zone call"])
@@ -684,7 +668,6 @@ function Calls:OnLogin()
     C_Timer.NewTicker(CHECK, function()
         CheckMine()
         Prune()
-        UpdateForm()
     end)
     -- The calls move with their players' dots, while the map is open.
     C_Timer.NewTicker(2, Calls.Refresh)
@@ -692,7 +675,7 @@ function Calls:OnLogin()
     ns.On("PLAYER_GUILD_UPDATE", function() Calls:UpdateMapButton() end) -- (joined or left a guild)
 end
 
--- /taverne call: the window; /taverne call cancel: end mine.
+-- /taverne call: the Zone tab's form; /taverne call cancel: end mine.
 ns.commands.call = function(arg)
     if strtrim(arg or ""):lower() == "cancel" then
         if Calls:Mine() then Calls:Stop(L["Your zone call is cancelled."]) else ns.Print(L["You have no zone call on."]) end

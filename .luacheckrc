@@ -33,7 +33,7 @@ read_globals = {
     -- Namespaces
     "C_AddOns", "C_BattleNet", "C_ChatInfo", "C_ClassColor", "C_Club", "C_EventUtils",
     "C_FriendList", "C_GuildInfo", "C_Item", "C_LFGList", "C_Map", "C_PartyInfo",
-    "C_RestrictedActions", "C_Spell", "C_Texture", "C_TradeSkillUI", "C_Timer", "C_XMLUtil", "Enum", "EventRegistry",
+    "C_RestrictedActions", "C_Spell", "C_Texture", "C_SkillInfo", "C_TradeSkillUI", "C_Timer", "C_XMLUtil", "Enum", "EventRegistry",
     "Settings", "MenuUtil", "ScrollUtil", "ScrollBoxConstants", "InputUtil", "ChatFrameUtil",
 
     -- Functions

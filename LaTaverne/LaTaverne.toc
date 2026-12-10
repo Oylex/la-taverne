@@ -23,6 +23,7 @@ Errors.lua
 Guild.lua
 Comm.lua
 Data\Zones.lua
+Data\RecipeNames.lua
 Dungeons.lua
 Groups.lua
 Clock.lua
@@ -44,10 +45,12 @@ Demo.lua
 UI.lua
 RelayPage.lua
 ProfessionsPage.lua
+ZonePage.lua
 RecruitPage.lua
 Gamepad.lua
 Minimap.lua
 WhatsNew.lua
+Tutorial.lua
 InviteCard.lua
 Dev.lua
 GuildExport.lua

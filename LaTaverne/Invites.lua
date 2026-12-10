@@ -401,6 +401,12 @@ end
 -- Who may use auto-invite: the officers decide in the Guild Info (LT:ai line: some ranks, or
 -- nobody; no line: everyone). Players who can edit the Guild Info always may (they set it).
 -- Test mode: the rule applies to everyone, with my real rank, so it can be tried.
+-- Its tab and the minimap's entry: allowed, and turned on in Options (off unless turned on:
+-- few players use it), or running (its Stop button stays reachable).
+function Invites:IsShown()
+    return self:IsAllowed() and (ns.db.autoInviteTab == true or active) and true or false
+end
+
 function Invites:IsAllowed()
     if not ns.Guild:IsSandbox() and CanEditGuildInfo and CanEditGuildInfo() then return true end
     local rule = ns.Alliance:GetAutoInvite()

@@ -35,7 +35,7 @@ Everything works inside your own guild right away. Linking allied guilds is done
 
 1. Install La Taverne and log in. Everyone who wants to use it needs the addon.
 2. Open it with the minimap button (right-click for a quick menu), the game's add-on menu, `/taverne`, or a key binding (Options > Key Bindings > AddOns).
-3. The tabs on the side: **Groups**, **Availability**, **Alliance**, **Professions**, **Recruiting** (with a Guild Alliance), **Auto-invite**, then **Setup** (only for players who can edit the Guild Info) and **Options**. A green dot on a tab means something of yours is running there.
+3. The tabs on the side: **Groups**, **Availability**, **Zone**, **Professions**, **Auto-invite** (turned on in Options); at the bottom, **Recruiting** (with a Guild Alliance), **Alliance**, **Setup** (only for players who can edit the Guild Info) and **Options**. A green dot on a tab means something of yours is running there.
 
 ### Groups
 
@@ -87,7 +87,10 @@ The guilds talk over a hidden channel.
 
 ### Professions
 
-- Type a recipe's name, or shift-click an item into the box, and pick the recipe. Hover a recipe for the game's own tooltip of what it makes (stats, level, binding), the profession, and whether you know it.
+- Pick a profession to see its recipes (the box filters them), or type in the box to search every recipe; shift-clicking an item into the box finds the recipes that make it. Accents don't matter.
+- **Who has it?** at the top of a profession: who has it in your guild and the allied guilds, alts included, with their skill when their La Taverne knows it.
+- The last answers for each recipe and profession stay for a week, dimmed, those to other players' searches too: you see them when you pick it, until your next search.
+- Pick a recipe. Hover a recipe for the game's own tooltip of what it makes (stats, level, binding), the profession, and whether you know it.
 - **Search:** every La Taverne in your guild and the allied guilds whose character, or one of its alts, knows the recipe answers within a few seconds, with the cooldown if it has one, and their zone when they share it on the map (or the guild roster shows it). Nothing is written in chat.
 - Under the recipe picked, its reagents: an icon for each, with how many your bags hold over how many it needs (green when you have enough). Hover one for the item, shift-click it to link it in chat. The recipe tooltips list them too. Read from your own game: nothing is sent.
 - **Whisper** opens the chat box on them with the item ready, not sent. When your bags hold every reagent, it says you have the materials.
@@ -111,10 +114,11 @@ For moving a character, often an alt, from one guild of the alliance to another.
 - Your party and raid show with a gold ring, bigger than the game's own dots. **Flash my group (5 s)** makes them beat so you find them at a glance: the round button in the map's bottom left corner while you're in a group (on OpenMap's map too), or the lynx tab's menu on the game's map.
 - To show or hide your guild's and the allies' dots: the lynx tab on the world map, or **Options > Map**.
 - Zoomed out to Azeroth, the dots of both continents show together, each on its own continent.
-- **Zone call:** ask for help where you are: a hard quest or an elite, under attack (PvP), a campfire with buffs, or a quest partner. Open it from the round button in the map's corner, the minimap button's menu or a key binding. Players in that zone get a chat line; your guild and the allied guilds see an icon on your dot, and a click on it whispers you. A call lasts 3 or 10 minutes, and ends when you leave the zone. To skip the chat lines: **Options > Alerts**.
+- **Zone call:** ask for help where you are: a hard quest or an elite, under attack (PvP), a campfire with buffs, or a quest partner, with a short note if you like. Make it from the **Zone** tab: who from your guild and the allied guilds is in your zone (allies when they share their position), calls first, with **Whisper** on each. The round button in the map's corner and the minimap button's menu open the tab; a key binding (set it in **Options**) opens the call straight away. Not in dungeons, raids or battlegrounds. Players in that zone get a chat line; your guild and the allied guilds see an icon on your dot, and a click on it whispers you. You choose how long it lasts, from 3 to 30 minutes; it ends when you leave the zone. To skip the chat lines: **Options > Alerts**.
 
 ### Auto-invite
 
+- Its tab is hidden until you tick **Show the Auto-invite tab** in **Options**.
 - Turn it on, and guild members who type a keyword alone in guild chat (`+1`, `inv`...) get a party invite, right away or when you click. Allied guilds and whispers can be listened to as well. The party becomes a raid when it fills up.
 - **Keyword sets:** several leaders can invite at once, each with their own words (`+1` for one group, `+2` for another). The queue page shows who else is inviting and warns when someone uses your words.
 - Officers choose who may use it: everyone, only some ranks, or nobody.
@@ -136,7 +140,7 @@ Linking guilds is done once by an officer of each guild:
 
 ### Options
 
-Window size, the chat window for La Taverne's lines, the minimap button and its glow, which new groups and activities to be told about, leaders' group announcements, sounds, **Quiet in dungeons, raids and combat** (no alerts and no sounds there), dungeon names in the other language (English / French) in tooltips, the map, the lynx at the top of the window, the lynx and tag on allied chat lines, helping relay for your guild, and the short "what's new" window after a big update (**What's new** shows it again). **Error report** is at the bottom.
+Window size, the chat window for La Taverne's lines, the minimap button and its glow, which new groups and activities to be told about, leaders' group announcements, sounds, **Quiet in dungeons, raids and combat** (no alerts and no sounds there), names in the other language (English / French): dungeons in tooltips, recipes in Professions (found by that name too), the map, the lynx at the top of the window, the lynx and tag on allied chat lines, helping relay for your guild, and the short "what's new" window after a big update (**What's new** shows it again). **Error report** is at the bottom.
 
 ### Works with
 
@@ -195,7 +199,7 @@ Tout marche tout de suite dans votre guilde. Le lien avec les guildes alliées s
 
 1. Installez La Taverne et connectez-vous. Chaque joueur qui veut l'utiliser a besoin de l'addon.
 2. Ouvrez-la avec le bouton de la minicarte (clic droit pour un menu rapide), le menu des addons du jeu, `/taverne`, ou un raccourci clavier (Options > Raccourcis > AddOns).
-3. Les onglets sur le côté : **Groupes**, **Disponibilités**, **Alliance**, **Métiers**, **Recrutement** (avec une Alliance de guildes), **Invitation automatique**, puis **Configuration** (seulement pour qui peut modifier les infos de guilde) et **Options**. Un point vert sur un onglet veut dire que quelque chose à vous y est en cours.
+3. Les onglets sur le côté : **Groupes**, **Disponibilités**, **Zone**, **Métiers**, **Invitation automatique** (à activer dans les Options) ; en bas, **Recrutement** (avec une Alliance de guildes), **Alliance**, **Configuration** (seulement pour qui peut modifier les infos de guilde) et **Options**. Un point vert sur un onglet veut dire que quelque chose à vous y est en cours.
 
 ### Groupes
 
@@ -247,7 +251,10 @@ Les guildes communiquent par un canal caché.
 
 ### Métiers
 
-- Tapez le nom d'une recette, ou faites Maj-clic sur un objet dans la case, et choisissez la recette. Survolez une recette pour l'infobulle du jeu de ce qu'elle fabrique (caractéristiques, niveau, lié), le métier, et si vous la connaissez.
+- Choisissez un métier pour voir ses recettes (la case les filtre), ou tapez dans la case pour chercher dans toutes les recettes ; un Maj-clic sur un objet dans la case trouve les recettes qui le fabriquent. Les accents ne comptent pas.
+- **Qui a ce métier ?** en haut d'un métier : qui l'a dans votre guilde et les guildes alliées, personnages secondaires compris, avec son niveau quand son La Taverne le connaît.
+- Les dernières réponses de chaque recette et métier restent une semaine, en grisé, celles aux recherches des autres joueurs aussi : vous les voyez en la choisissant, jusqu'à votre prochaine recherche.
+- Choisissez une recette. Survolez une recette pour l'infobulle du jeu de ce qu'elle fabrique (caractéristiques, niveau, lié), le métier, et si vous la connaissez.
 - **Rechercher :** chaque La Taverne de votre guilde et des guildes alliées dont le personnage, ou un de ses alts, connaît la recette répond en quelques secondes, avec le temps de recharge s'il y en a un, et sa zone s'il la partage sur la carte (ou si la liste de guilde l'indique). Rien n'est écrit dans le chat.
 - Sous la recette choisie, ses composants : une icône pour chacun, avec combien vos sacs en contiennent sur combien il en faut (en vert quand vous en avez assez). Survolez-en un pour l'objet, Maj-clic pour le lier dans le chat. Les infobulles des recettes les listent aussi. Lu dans votre propre jeu : rien n'est envoyé.
 - **Chuchoter** ouvre la boîte de discussion sur lui avec l'objet prêt, sans l'envoyer. Quand vos sacs contiennent tous les composants, il dit que vous les avez.
@@ -271,10 +278,11 @@ Pour passer un personnage, souvent un alt, d'une guilde de l'alliance à une aut
 - Votre groupe et votre raid ont un anneau doré, plus gros que les points du jeu. **Faire clignoter mon groupe (5 s)** les fait battre pour les repérer d'un coup d'œil : le bouton rond en bas à gauche de la carte quand vous êtes en groupe (sur la carte d'OpenMap aussi), ou le menu de l'onglet lynx sur la carte du jeu.
 - Pour afficher ou cacher les points de votre guilde et des alliés : l'onglet lynx sur la carte du monde, ou **Options > Carte**.
 - En vue d'Azeroth, les points des deux continents s'affichent ensemble, chacun sur son continent.
-- **Appel de zone :** demandez de l'aide là où vous êtes : une quête difficile ou un élite, une attaque (JcJ), un feu de camp avec des buffs, ou un partenaire de quête. Ouvrez-le avec le bouton rond dans le coin de la carte, le menu du bouton de la minicarte ou un raccourci. Les joueurs de cette zone ont une ligne dans le chat ; votre guilde et les guildes alliées voient une icône sur votre point, et un clic dessus vous chuchote. Un appel dure 3 ou 10 minutes, et se termine quand vous quittez la zone. Pour ne pas avoir les lignes dans le chat : **Options > Alertes**.
+- **Appel de zone :** demandez de l'aide là où vous êtes : une quête difficile ou un élite, une attaque (JcJ), un feu de camp avec des buffs, ou un partenaire de quête, avec une courte note si vous voulez. Lancez-le depuis l'onglet **Zone** : qui de votre guilde et des guildes alliées est dans votre zone (les alliés qui partagent leur position), les appels en premier, avec **Chuchoter** pour chacun. Le bouton rond dans le coin de la carte et le menu du bouton de la minicarte ouvrent l'onglet ; un raccourci (réglable dans **Options**) ouvre l'appel directement. Pas dans les donjons, les raids ni les champs de bataille. Les joueurs de cette zone ont une ligne dans le chat ; votre guilde et les guildes alliées voient une icône sur votre point, et un clic dessus vous chuchote. Vous choisissez sa durée, de 3 à 30 minutes ; il se termine quand vous quittez la zone. Pour ne pas avoir les lignes dans le chat : **Options > Alertes**.
 
 ### Invitation automatique
 
+- Son onglet est caché tant que vous ne cochez pas **Afficher l'onglet Invitation automatique** dans les **Options**.
 - Activez-la, et les membres de la guilde qui tapent un mot-clé seul dans le chat de guilde (`+1`, `inv`...) reçoivent une invitation de groupe, tout de suite ou quand vous cliquez. Les guildes alliées et les chuchotements peuvent aussi être écoutés. Le groupe devient un raid quand il est plein.
 - **Jeux de mots-clés :** plusieurs chefs peuvent inviter en même temps, chacun avec ses mots (`+1` pour un groupe, `+2` pour un autre). La page de la file montre qui d'autre invite et prévient quand quelqu'un utilise vos mots.
 - Les officiers choisissent qui peut l'utiliser : tout le monde, certains rangs seulement, ou personne.
@@ -296,7 +304,7 @@ Le lien entre les guildes se fait une fois, par un officier de chaque guilde :
 
 ### Options
 
-Taille de la fenêtre, fenêtre de chat pour les lignes de La Taverne, bouton de la minicarte et son halo, les nouveaux groupes et activités à signaler, les annonces de groupe des chefs, les sons, **Silencieux en donjon, en raid et en combat** (ni alerte ni son), le nom des donjons dans l'autre langue (anglais / français) dans les infobulles, la carte, le lynx en haut de la fenêtre, le lynx et le tag sur les lignes des alliés, l'aide au relais de votre guilde, et la petite fenêtre des nouveautés après une grosse mise à jour (**Quoi de neuf** la montre à nouveau). Le **Rapport d'erreurs** est en bas.
+Taille de la fenêtre, fenêtre de chat pour les lignes de La Taverne, bouton de la minicarte et son halo, les nouveaux groupes et activités à signaler, les annonces de groupe des chefs, les sons, **Silencieux en donjon, en raid et en combat** (ni alerte ni son), les noms dans l'autre langue (anglais / français) : les donjons dans les infobulles, les recettes dans Métiers (trouvées aussi par ce nom), la carte, le lynx en haut de la fenêtre, le lynx et le tag sur les lignes des alliés, l'aide au relais de votre guilde, et la petite fenêtre des nouveautés après une grosse mise à jour (**Quoi de neuf** la montre à nouveau). Le **Rapport d'erreurs** est en bas.
 
 ### Compatible avec
 

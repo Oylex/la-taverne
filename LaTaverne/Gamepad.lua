@@ -193,7 +193,7 @@ local remembered = {} -- [layer] = element
 -- closed a window), it disarms it: the player expects the new place.
 local armed = false
 
-local TOP_LAYERS = { "LaTaverneMenu", "LaTaverneDungeonPicker" }
+local TOP_LAYERS = { "LaTaverneMenu", "LaTaverneDungeonPicker", "LaTaverneTutorial" }
 local UNDER_CONFIRM = { "LaTaverneTextDialog", "LaTaverneCopyFrame" }
 
 local function Shown(name)
@@ -217,6 +217,11 @@ end
 
 function Gamepad.Focused()
     return focus
+end
+
+-- The element a layer starts on when it comes on top (Tutorial.lua: Next, not Skip).
+function Gamepad.Remember(layerFrame, element)
+    remembered[layerFrame] = element
 end
 
 function Gamepad.Highlight()
