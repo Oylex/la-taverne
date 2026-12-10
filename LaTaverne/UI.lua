@@ -7178,13 +7178,15 @@ local function BuildOptionsPanel()
     local langChecks = {}
     for _, lang in ipairs(ns.OtherDungeonLanguages()) do
         rowY = Row()
-        local cb = NewCheckbox(c, format(L["Also show dungeon names in %s, in tooltips"], L[lang.name]), function(self)
+        local cb = NewCheckbox(c, format(L["Also show names in %s: dungeons and recipes"], L[lang.name]), function(self)
             ns.db.dungeonLanguages = ns.db.dungeonLanguages or {}
             ns.db.dungeonLanguages[lang.key] = self:GetChecked() and true or nil
+            -- (the Professions list shows the other names at once)
+            if ns.UI and ns.UI.Refresh then ns.UI:Refresh() end
         end)
         cb:SetPoint("TOPLEFT", 12, rowY + 2)
         WithTooltip(cb, { cb.Text and cb.Text:GetText() or "",
-            L["Hover a dungeon (lists, group titles, players) to see its name there too. Handy with players who use the game in another language."] })
+            L["Dungeons: their name there too when hovered (lists, group titles, players). Recipes: found by that name too in Professions, and shown in gray. Handy with players who use the game in another language."] })
         cb.key = lang.key
         langChecks[#langChecks + 1] = cb
     end

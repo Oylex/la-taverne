@@ -1,6 +1,9 @@
 -- The Professions page: who in my guild or the allied guilds can make a recipe.
--- - Left: a search box (a recipe's name, or shift-click an item into it) and the recipes that
---   match, from this client's own recipe list (Recipes.lua: nothing is asked while typing).
+-- - Left: a search box (a recipe's name, or shift-click an item into it) and a list: the
+--   professions to start with; typing searches every recipe (this client's own recipe list,
+--   Recipes.lua: nothing is asked while typing); a profession picked lists its recipes (the box
+--   filters them), "Who has it?" first: the right side then shows who has the profession, and
+--   their skill (asked in the background as for a recipe). "< Professions" goes back.
 -- - Right: the recipe picked and its reagents (read from this client: how many my bags hold of
 --   each), Search, then the answers as they come: who answered and their
 --   zone when they share it on the map (or the guild roster shows it), which of their characters know it (an alt is named), available to help,
@@ -20,6 +23,7 @@ local SUGGEST_MAX = 50
 
 local panel
 local selected            -- the recipe picked (ID)
+local browse              -- the profession picked (its classic skill line), nil: the list of professions
 local itemIndex           -- [item ID] = { recipe ID, ... }, built the first time an item is shift-clicked
 local itemIndexOf         -- the recipe list it was built from (Recipes.loads): built again after a new one
 local Fill                -- (below)
@@ -188,6 +192,18 @@ local function Whisper(name, id)
     end)
 end
 
+-- The chat box opened on them, nothing typed (a profession: they say what they can make).
+local function WhisperPlain(name)
+    if ns.GamepadUI() then
+        local label = "|cff71d5ff[" .. name .. "]|r"
+        local player = GetPlayerLink and GetPlayerLink(name, label) or ("|Hplayer:" .. name .. "|h" .. label .. "|h")
+        ns.Print(format(L["Click %s to whisper them."], player))
+        return
+    end
+    local tell = (ChatFrameUtil and ChatFrameUtil.SendTell) or ChatFrame_SendTell
+    if tell then tell(name) end
+end
+
 -- Shift-clicking an item --------------------------------------------------------------------
 
 -- Which recipes make this item: from the recipe list, the item each one makes (read from the
@@ -219,7 +235,9 @@ local function TakeLink(link)
     local itemID = tonumber(link:match("|Hitem:(%d+)"))
     local spellID = tonumber(link:match("|Henchant:(%d+)") or link:match("|Hspell:(%d+)"))
     local ids = itemID and RecipesMaking(itemID) or (spellID and ns.Recipes:Get(spellID) and { spellID }) or nil
-    -- The name as plain text, the box still being typed in (Backspace, another shift-click).
+    -- The name as plain text, the box still being typed in (Backspace, another shift-click). In
+    -- every profession: the item's recipe may be in another.
+    browse = nil
     panel.search:SetText(name)
     panel.search:SetCursorPosition(#name)
     if ids and ids[1] then
@@ -268,17 +286,34 @@ local function InitSuggestion(row, entry)
         row.glow:SetColorTexture(1, 0.82, 0, 0.18)
         row:EnableMouse(true)
         row:SetScript("OnMouseUp", function(self)
-            selected = self.entry.id
+            local e = self.entry
+            if e.kind == "prof" then
+                panel:OpenProfession(e.prof)
+                return
+            end
+            selected = e.kind ~= "who" and e.id or nil
             panel.linked = nil
             Fill()
         end)
-        row:SetScript("OnEnter", function(self) RecipeTooltip(self, self.entry) end)
+        row:SetScript("OnEnter", function(self)
+            if not self.entry.kind then RecipeTooltip(self, self.entry) end
+        end)
         row:SetScript("OnLeave", HideRecipeTooltip)
     end
     row.entry = entry
+    if entry.kind then
+        -- A profession, or its "Who has it?" line: its icon and name.
+        row.icon:SetTexture(entry.icon)
+        row.name:SetText(entry.kind == "who" and ("|cffffd100" .. entry.name .. "|r") or entry.name)
+        row.prof:SetText("")
+        row.glow:SetShown(entry.kind == "who" and selected == nil)
+        return
+    end
     row.icon:SetTexture(RecipeIcon(entry.id))
-    row.name:SetText(entry.name)
-    row.prof:SetText(ns.Recipes:ProfessionName(entry.prof) or "")
+    -- Its name in the other language after it, in gray (Options).
+    local other = ns.Recipes:OtherName(entry.id)
+    row.name:SetText(entry.name .. (other and ("  |cff808080" .. other .. "|r") or ""))
+    row.prof:SetText(browse and "" or (ns.Recipes:ProfessionName(entry.prof) or ""))
     row.glow:SetShown(entry.id == selected)
 end
 
@@ -306,6 +341,29 @@ local function ZoneOf(name)
     return member and member.zone
 end
 
+-- A profession's answer, in one line: "225/300, on their alt Kaz (150/300)". The skill only
+-- when known.
+local function SkillText(c)
+    return c.rank and (c.max and c.max > 0 and (c.rank .. "/" .. c.max) or tostring(c.rank)) or nil
+end
+local function HasLine(answer)
+    local own, alts = nil, {}
+    for _, c in ipairs(answer.chars) do
+        if c.alt then
+            local skill = SkillText(c)
+            alts[#alts + 1] = c.name .. (skill and (" (" .. skill .. ")") or "")
+        else
+            own = SkillText(c) or L["has it"]
+        end
+    end
+    local parts = {}
+    if own then parts[#parts + 1] = own end
+    if #alts > 0 then
+        parts[#parts + 1] = format(#alts == 1 and L["on their alt %s"] or L["on their alts %s"], table.concat(alts, ", "))
+    end
+    return table.concat(parts, ", ")
+end
+
 local function InitAnswer(row, answer)
     local K = Kit()
     if not row.init then
@@ -324,7 +382,8 @@ local function InitAnswer(row, answer)
         row.whisper:SetPoint("RIGHT", -4, 0)
         row.whisper:SetScript("OnClick", function(self)
             local a = self:GetParent().answer
-            if a and selected then Whisper(a.from, selected) end
+            if a and a.isProf then WhisperPlain(a.from)
+            elseif a and selected then Whisper(a.from, selected) end
         end)
     end
     row.answer = answer
@@ -339,7 +398,7 @@ local function InitAnswer(row, answer)
         row.name:SetWidth(room)
         row.name:SetWordWrap(false)
     end
-    local bits = { KnowsLine(answer) }
+    local bits = { answer.isProf and HasLine(answer) or KnowsLine(answer) }
     for _, c in ipairs(answer.chars) do
         local left = c.readyAt and c.readyAt - GetTime()
         if left and left > 0 then
@@ -458,24 +517,53 @@ Fill = function()
     local K, R = Kit(), ns.Recipes
     local p = panel
 
-    -- Suggestions (only here: the live refresh every second leaves the list alone).
+    -- The list (only here: the live refresh every second leaves it alone): the professions, the
+    -- recipes found in all of them, or one profession's ("Who has it?" first).
     local text = p.search:GetText() or ""
+    local empty = strtrim(text) == ""
     local list
     if p.linked then
         list = {}
         for _, id in ipairs(p.linked) do list[#list + 1] = R:Get(id) end
+    elseif browse then
+        list = { { kind = "who", prof = browse, name = L["Who has it?"], icon = R.PROFESSION_ICONS[browse] } }
+        for _, entry in ipairs(R:Search(text, 2000, browse)) do list[#list + 1] = entry end
+    elseif empty then
+        list = {}
+        for _, prof in ipairs(R:IsReady() and R:ProfessionList() or {}) do
+            list[#list + 1] = { kind = "prof", prof = prof.prof, name = prof.name, icon = prof.icon }
+        end
     else
         list = R:Search(text, SUGGEST_MAX)
     end
     K.SetListData(p.suggestions, list)
+    -- Back at the top when what's listed changed (another profession, back to the list...).
+    local shownKey = tostring(browse) .. (empty and "" or "#") .. (p.linked and "linked" or "")
+    if p.listKey ~= shownKey then
+        p.listKey = shownKey
+        if p.suggestions.ScrollToBegin then
+            p.suggestions:ScrollToBegin(ScrollBoxConstants and ScrollBoxConstants.NoScrollInterpolation)
+        end
+    end
     if not R:IsReady() then
         p.hint:SetText(L["The recipe list is being built: a few seconds after login."])
-    elseif strtrim(text) == "" and not p.linked then
-        p.hint:SetText(L["Type a recipe's name, or shift-click an item into the box."])
-    elseif #list == 0 then
+    elseif #list == 0 and not empty then
         p.hint:SetText(L["No recipe by that name."])
     else
-        p.hint:SetText("")
+        p.hint:SetText("") -- (a profession with nothing found: its "Who has it?" line only)
+    end
+    -- Above the box: where I am.
+    local name = browse and (R:ProfessionName(browse) or "?")
+    p.back:SetShown(browse ~= nil)
+    p.where:ClearAllPoints()
+    if browse then
+        p.where:SetPoint("LEFT", p.back, "RIGHT", 8, 0)
+        p.where:SetText("|cffffd100" .. name .. "|r")
+        p.placeholder:SetText(format(L["Filter %s"], name:lower()))
+    else
+        p.where:SetPoint("LEFT", p.back, "LEFT", 2, 0)
+        p.where:SetText(empty and L["Choose a profession"] or L["Results in every profession"])
+        p.placeholder:SetText(L["Search every recipe, or shift-click an item"])
     end
 
     ShowReagents() -- (the bags may have changed while the page was closed)
@@ -490,12 +578,52 @@ FillLive = function()
 
     -- The recipe picked.
     local entry = selected and R:Get(selected)
+    -- A profession picked and no recipe: who has it, and their skill.
+    if browse and not entry then
+        p.chosen:Show()
+        p.pick:Hide()
+        p.chosenIcon:SetTexture(R.PROFESSION_ICONS[browse])
+        p.chosenName:SetText(R:ProfessionName(browse) or "")
+        p.chosenProf:SetText(L["Who has it in your guild and the allied guilds, and their skill"])
+        p.reagents:Hide()
+        p.reagents.shownFor = nil
+        local q = R:GetProfQuestion()
+        local asked = q and q.p == browse
+        p.ask:SetEnabled(R:IsReady() and R:ProfAskWait() <= 0)
+        local answers = {}
+        if asked then
+            for _, a in ipairs(SortedAnswers(q)) do
+                a.isProf = true
+                answers[#answers + 1] = a
+            end
+        end
+        K.SetListData(p.answers, answers)
+        local others = 0
+        for _, a in ipairs(answers) do if not a.mine then others = others + 1 end end
+        local ago = asked and GetTime() - q.at
+        if not asked then
+            p.status:SetText(L["Search for who has it: your guild and the allied guilds answer."])
+        elseif ago < SEARCHING_FOR then
+            p.status:SetText(format(L["Searching... (%d answers)"], others))
+        elseif #answers == 0 then
+            p.status:SetText(L["Nobody online has it, or nobody who can answer."])
+        else
+            p.status:SetText(format(L["%d answers, asked %s ago"], others,
+                ago < 60 and format(L["%d s"], math.floor(ago)) or Duration(ago)))
+        end
+        p.share:SetChecked(R:IsSharing())
+        p.help:SetChecked(R:IsHelping())
+        p.help:SetEnabled(R:IsSharing())
+        return
+    end
     p.chosen:SetShown(entry ~= nil)
     p.pick:SetShown(entry == nil)
+    p.pick:SetText(browse and L["Pick a recipe on the left."] or L["Pick a profession, or type to search every recipe."])
     if entry then
         p.chosenIcon:SetTexture(RecipeIcon(entry.id))
         p.chosenName:SetText(entry.name)
-        p.chosenProf:SetText(R:ProfessionName(entry.prof) or "")
+        local other = R:OtherName(entry.id)
+        p.chosenProf:SetText((R:ProfessionName(entry.prof) or "") .. (other and ("  |cff808080" .. other .. "|r") or ""))
     end
     if p.reagents.shownFor ~= selected then ShowReagents() end
 
@@ -542,10 +670,37 @@ function ns.BuildProfessionsPanel()
         L["Pick a recipe, then Search: every La Taverne whose character, or one of its alts, knows it answers by itself, in the background. Nothing is written in chat, and nothing is kept once you leave the page."],
         L["Your recipes are shared the same way: untick Share my recipes to stop answering."] })
 
-    -- Left: search and suggestions.
+    -- Left: where I am ("< Professions" and the profession picked), the box, the list.
+    p.back = K.NewButton(p, "< " .. L["Professions"], 110, 20)
+    p.back:SetPoint("TOPLEFT", 10, -44)
+    p.back:SetScript("OnClick", function() p:OpenProfession(nil) end)
+    p.where = K.NewLabel(p, "", "GameFontNormal")
+    p.where:SetJustifyH("LEFT")
     p.search = K.NewInput(p, 296, 60)
-    p.search:SetPoint("TOPLEFT", 14, -46)
-    K.SetPlaceholder(p.search, L["Recipe name, or shift-click an item"])
+    p.search:SetPoint("TOPLEFT", 14, -70)
+    p.placeholder = K.SetPlaceholder(p.search, L["Search every recipe, or shift-click an item"])
+    -- Escape: the text first; then, in a profession, back to the list; then the box lets go.
+    p.search:SetScript("OnEscapePressed", function(self)
+        if (self:GetText() or "") ~= "" then
+            self:SetText("")
+            p.linked = nil
+            Fill()
+        elseif browse then
+            p:OpenProfession(nil)
+        else
+            self:ClearFocus()
+        end
+    end)
+    -- A profession picked (nil: back to the list): the text and the recipe picked cleared, and
+    -- who has it asked at once (when a question may go: else its Search button).
+    function p:OpenProfession(prof)
+        browse = prof
+        selected = nil
+        self.linked = nil
+        self.search:SetText("")
+        if prof and ns.Recipes:IsReady() then ns.Recipes:AskProfession(prof) end
+        Fill()
+    end
     p.search:SetScript("OnTextChanged", function(self, user)
         -- A link the game put in the box itself: kept as its plain name (a link can't be edited
         -- letter by letter).
@@ -564,8 +719,8 @@ function ns.BuildProfessionsPanel()
     p.search:HookScript("OnEditFocusGained", HookLinks)
 
     p.suggestions = K.NewScrollList(p, SUGGEST_H, InitSuggestion)
-    p.suggestions:SetPoint("TOPLEFT", 8, -76)
-    p.suggestions:SetSize(304, SUGGEST_H * 16)
+    p.suggestions:SetPoint("TOPLEFT", 8, -100)
+    p.suggestions:SetSize(304, SUGGEST_H * 15)
     p.hint = K.NewLabel(p, "", "GameFontDisable")
     p.hint:SetPoint("TOPLEFT", p.suggestions, "TOPLEFT", 6, -6)
     p.hint:SetWidth(290)
@@ -611,6 +766,12 @@ function ns.BuildProfessionsPanel()
         L["Searches your guild and the allied guilds in the background: nothing is written in chat. Those whose characters know the recipe answer within a few seconds."],
         L["One search every 5 seconds."] })
     p.ask:SetScript("OnClick", function()
+        if browse and not selected then
+            local ok, sent = ns.Recipes:AskProfession(browse)
+            if ok and not sent then ns.Print(L["Nothing was sent: no guild or alliance channel is ready yet."]) end
+            Fill()
+            return
+        end
         if not selected then return end
         local ok, sent = ns.Recipes:Ask(selected)
         if ok and not sent then ns.Print(L["Nothing was sent: no guild or alliance channel is ready yet."]) end
@@ -686,7 +847,11 @@ function ns.BuildProfessionsPanel()
             end)
         end
     end)
-    -- Leaving the page forgets the question: its answers are for the page only.
-    p:SetScript("OnHide", function() ns.Recipes:Forget() end)
+    -- Leaving the page forgets the question (its answers are for the page only) and the
+    -- profession picked: it opens on the list of professions again.
+    p:SetScript("OnHide", function()
+        ns.Recipes:Forget()
+        browse = nil
+    end)
     return p
 end

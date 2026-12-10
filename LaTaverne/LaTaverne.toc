@@ -23,6 +23,7 @@ Errors.lua
 Guild.lua
 Comm.lua
 Data\Zones.lua
+Data\RecipeNames.lua
 Dungeons.lua
 Groups.lua
 Clock.lua
