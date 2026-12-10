@@ -237,13 +237,24 @@ end
 function Tutorial:IsRunning() return run ~= nil end
 
 -- The player went to another page during the tour: it stops there (the step stays unseen,
--- for the next time), without coming back.
+-- for the next time the window opens), without coming back.
 function Tutorial:PageShown()
     if not run or run.moving then return end
     run.from = nil
     if run.list[run.at] then (ns.db.tutorialSeen or {})[run.list[run.at].id] = nil end
     popup:Hide()
 end
+
+-- The same for a click in the window outside the popup (Create, a row, a tab...): the player
+-- does something else, the tour waits for the next opening. (Pressed: before the click's own
+-- work, which may show another page.)
+local clicks = CreateFrame("Frame")
+clicks:SetScript("OnEvent", function()
+    if not run or not popup or popup:IsMouseOver() then return end
+    local main = ns.UI:MainFrame()
+    if main and main:IsShown() and main:IsMouseOver() then Tutorial:PageShown() end
+end)
+pcall(clicks.RegisterEvent, clicks, "GLOBAL_MOUSE_DOWN")
 
 -- Opened plainly while What's new was in the way: the tour once that's closed (Resume).
 local wanted
