@@ -360,7 +360,7 @@ local function Build()
 
     -- My availability form's saved choices (never my real note): two dungeons and a note.
     local mySettings = { dungeons = { [dungeons[1]] = true, [dungeons[2] or dungeons[1]] = true },
-        duration = ns.Players.DEFAULT_DURATION, note = Note("Demo: free after dinner, happy to help with quests") }
+        any = {}, zones = {}, duration = ns.Players.DEFAULT_DURATION, note = Note("Demo: free after dinner, happy to help with quests") }
 
     local myGuild = ns.Guild:GetName()
     if not myGuild or myGuild == "" then myGuild = "La Taverne" end
@@ -595,6 +595,8 @@ local function PatchAll()
     -- Groups and availability: my choices aren't saved.
     for _, name in ipairs({ "SetMyRole", "SetLastRole", "SetNewPlayer" }) do Patch(G, name, Nothing) end
     Patch(P, "SetNote", Nothing)
+    -- (the availability form's Save: it writes to my real choices)
+    Patch(P, "Apply", function() return false, L["Demo mode: the buttons do nothing."] end)
 
     -- The map: the made-up players' dots instead of the real ones.
     if ns.AllyMap and ns.AllyMap.DemoDots then ns.AllyMap:DemoDots(data.dots) end

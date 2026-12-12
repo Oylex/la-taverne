@@ -657,7 +657,9 @@ end
 -- they break the gamepad UI (ADDON_ACTION_FORBIDDEN). One window per kind, so one can't replace
 -- another. opts = { kind, text, buttons = { { text, onClick } } }; text can be a function, read
 -- again while the window is open. A button runs its onClick (if any) and closes the window;
--- Escape and the X only close it.
+-- Escape and the X only close it. opts.input = { placeholder, maxLetters }: a text box under the
+-- text, its text given to the buttons' onClick; Enter in it is the first button (enter = false:
+-- it only leaves the box).
 local confirmDialogs = {}
 
 -- Escape closes every frame of UISpecialFrames at once: with a menu or a confirm window open
@@ -721,6 +723,32 @@ function ns.ConfirmDialog(opts)
     f.text:SetText(text or "")
     local inner = f.Inset or f
     local n = #opts.buttons
+    -- The text box (built once per window, when first asked for).
+    local input = opts.input
+    if input and not f.input then
+        f.input = CreateFrame("EditBox", nil, inner, "InputBoxTemplate")
+        f.input:SetSize(360, 22)
+        f.input:SetPoint("TOP", f.text, "BOTTOM", 0, -12)
+        f.input:SetAutoFocus(false)
+        f.input:SetScript("OnEscapePressed", function() f:Hide() end)
+        f.input:SetScript("OnEnterPressed", function(self)
+            if f.enterClicks then f.buttons[1]:Click() else self:ClearFocus() end
+        end)
+        -- (the keys go back to the game once the window is gone)
+        f:HookScript("OnHide", function() f.input:ClearFocus() end)
+        if ns.UIKit and ns.UIKit.SetPlaceholder then
+            f.input.placeholder = ns.UIKit.SetPlaceholder(f.input, "")
+        end
+    end
+    if f.input then
+        f.input:SetShown(input ~= nil)
+        if input then
+            f.enterClicks = input.enter ~= false
+            f.input:SetMaxLetters(input.maxLetters or 80)
+            f.input:SetText("")
+            if f.input.placeholder then f.input.placeholder:SetText(input.placeholder or "") end
+        end
+    end
     for i, spec in ipairs(opts.buttons) do
         local b = f.buttons[i]
         if not b then
@@ -732,14 +760,18 @@ function ns.ConfirmDialog(opts)
         b:ClearAllPoints()
         b:SetPoint("BOTTOM", (i - (n + 1) / 2) * 128, 12)
         b:SetScript("OnClick", function()
+            local typed = input and f.input:GetText() or nil
             f:Hide()
-            if spec.onClick then spec.onClick() end
+            if spec.onClick then spec.onClick(typed) end
         end)
         b:Show()
     end
     for i = n + 1, #f.buttons do f.buttons[i]:Hide() end
-    f:SetHeight(f.text:GetStringHeight() + 96)
+    -- (four buttons need more than the usual width)
+    f:SetWidth(math.max(440, n * 128 + 40))
+    f:SetHeight(f.text:GetStringHeight() + 96 + (input and 34 or 0))
     f:Show()
+    if input then f.input:SetFocus() end
 end
 
 function ns.CloseConfirmDialog(kind)
