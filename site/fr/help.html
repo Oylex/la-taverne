@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aide – La Taverne</title>
+<meta name="description" content="Les questions fréquentes sur La Taverne pour WoW Forever, et comment signaler un bug.">
+<link rel="canonical" href="https://lataverne.oylex.com/fr/help.html">
+<link rel="alternate" hreflang="fr" href="https://lataverne.oylex.com/fr/help.html">
+<link rel="alternate" hreflang="en" href="https://lataverne.oylex.com/en/help.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="La Taverne">
+<meta property="og:title" content="Aide – La Taverne">
+<meta property="og:description" content="Les questions fréquentes sur La Taverne pour WoW Forever, et comment signaler un bug.">
+<meta property="og:url" content="https://lataverne.oylex.com/fr/help.html">
+<meta property="og:image" content="https://lataverne.oylex.com/img/og.jpg">
+<meta property="og:locale" content="fr_CA">
+<meta name="theme-color" content="#1b140f">
+<link rel="icon" href="../favicon.ico" sizes="32x32">
+<link rel="icon" href="../img/icon.png" type="image/png">
+<link rel="stylesheet" href="../css/site.css">
+<script src="../js/site.js" defer></script>
+</head>
+<body>
+<header class="site-head">
+<div class="inner">
+<a class="brand" href="index.html"><img src="../img/logo.webp" alt="" width="40" height="40">La Taverne</a>
+<button class="menu-btn" type="button" aria-expanded="false" aria-label="Menu">☰</button>
+<nav class="top-nav" aria-label="Menu"><a href="index.html">Accueil</a><a href="guide.html">Guide</a><a href="officers.html">Officiers</a><a href="help.html" aria-current="page">Aide</a><a href="news.html">Nouveautés</a><a class="lang" href="../en/help.html" hreflang="en" lang="en">English</a></nav>
+</div>
+</header>
+<main id="main">
+<div class="with-side"><aside class="side"><details open><summary>Sur cette page</summary><nav aria-label="Sur cette page"><div class="side-title">Sur cette page</div><a href="#install">Installer et ouvrir</a><a href="#chat">Chat et alliés</a><a href="#map">Carte</a><a href="#groups">Groupes</a><a href="#bugs">Signaler un bug</a></nav></details></aside><div class="content"><h1>Aide</h1>
+<p>Les questions qui reviennent le plus. Pour les officiers, voyez aussi <a href="officers.html#troubleshooting">Si ça ne marche pas</a>.</p>
+<h2 id="install">Installer et ouvrir</h2>
+<details class="faq panel">
+<summary>Où télécharger La Taverne ?</summary>
+<div>
+<p>Sur <a href="https://www.curseforge.com/wow/addons/la-taverne">CurseForge</a> ou avec <a href="https://wowup.io/addons/2798027">WowUp</a>. Elle est gratuite, en français et en anglais, pour WoW Forever. Après l'installation, redémarrez le jeu complètement (un <code>/reload</code> ne suffit pas pour un nouvel addon).</p>
+</div>
+</details>
+<details class="faq panel">
+<summary>Je ne trouve pas la fenêtre</summary>
+<div>
+<p>Le bouton du lynx sur la minicarte, la commande <code>/taverne</code>, le menu des addons du jeu, ou un raccourci clavier (Options du jeu &gt; Raccourcis &gt; AddOns).</p>
+</div>
+</details>
+<details class="faq panel">
+<summary>Il me manque un onglet (Invitation automatique, Recrutement, Configuration)</summary>
+<div>
+<ul>
+<li><strong>Invitation automatique :</strong> cachée par défaut ; cochez <strong>Afficher l'onglet Invitation automatique</strong> dans les Options.</li>
+<li><strong>Recrutement :</strong> seulement quand votre guilde fait partie d'une Alliance de guildes.</li>
+<li><strong>Configuration :</strong> seulement pour les rangs qui peuvent modifier les infos de guilde.</li>
+</ul>
+</div>
+</details>
+<details class="faq panel">
+<summary>Ma guilde doit-elle faire quelque chose ?</summary>
+<div>
+<p>Dans votre guilde seule, non : tout marche dès que les membres ont l'addon. Pour relier des guildes alliées, un officier suit la <a href="officers.html">page Officiers</a>.</p>
+</div>
+</details>
+<h2 id="chat">Chat et alliés</h2>
+<details class="faq panel">
+<summary>Les lignes des alliés s'affichent deux fois</summary>
+<div>
+<p>GuildUnion est encore installé et partage aussi le chat de guilde. Dans La Taverne, <strong>Options</strong> : laissez un seul des deux partager. Voir <a href="officers.html#guildunion">GuildUnion</a>.</p>
+</div>
+</details>
+<details class="faq panel">
+<summary>Un joueur est marqué « (non vérifié) »</summary>
+<div>
+<p>Personne de sa guilde n'est en ligne pour confirmer qu'il en fait partie. Ça se règle quand un de ses compagnons se connecte. Pour vérifier tout de suite : onglet <strong>Alliance</strong>, clic droit sur lui, <strong>Vérifier avec /who</strong>.</p>
+</div>
+</details>
+<details class="faq panel">
+<summary>Un joueur est marqué « N'a pas La Taverne »</summary>
+<div>
+<p>Il est dans votre guilde mais n'utilise pas l'addon : vous pouvez l'inviter ou lui chuchoter, mais il ne voit ni les groupes ni les alliés. Ses lignes de chat arrivent quand même aux alliés grâce au <a href="guide.html#relay">relais de guilde</a>.</p>
+</div>
+</details>
+<details class="faq panel">
+<summary>Rien ne passe pendant un combat de boss</summary>
+<div>
+<p>C'est le jeu : pendant un combat de boss en donjon ou en raid, il bloque les messages des addons et cache le chat. La Taverne reprend dès la fin du combat.</p>
+</div>
+</details>
+<h2 id="map">Carte</h2>
+<details class="faq panel">
+<summary>Je ne vois pas mon point, ou celui d'un ami</summary>
+<div>
+<ul>
+<li>Le partage est peut-être coupé : <strong>Options &gt; Carte</strong>.</li>
+<li>Rien n'est partagé depuis un donjon, un raid ou un champ de bataille.</li>
+<li>Un joueur sans La Taverne n'a pas de point, sauf s'il partage sa position avec OpenMap.</li>
+<li>Les points de la guilde et des alliés peuvent être cachés : l'onglet lynx sur la carte.</li>
+</ul>
+</div>
+</details>
+<h2 id="groups">Groupes</h2>
+<details class="faq panel">
+<summary>L'heure d'un groupe planifié n'est pas la même que chez mon ami</summary>
+<div>
+<p>Chacun voit l'heure selon l'horloge de son propre jeu (heure du royaume ou locale, 12 h ou 24 h). C'est bien la même heure de départ.</p>
+</div>
+</details>
+<details class="faq panel">
+<summary>Le chef ne répond pas à ma demande</summary>
+<div>
+<p>S'il est hors ligne, votre demande attend et repart à son retour. Vous pouvez aussi lui chuchoter, ou annuler et rejoindre un autre groupe.</p>
+</div>
+</details>
+<details class="faq panel">
+<summary>Je ne reçois pas d'alertes pour les nouveaux groupes</summary>
+<div>
+<p>Voyez <strong>Options &gt; Alertes</strong> : nouveaux groupes (tous, ceux qui vous conviennent, ou aucun), activités, sons, et <strong>Silencieux en donjon, en raid et en combat</strong>.</p>
+</div>
+</details>
+<h2 id="bugs">Signaler un bug</h2>
+<ol>
+<li>Dans La Taverne, <strong>Options &gt; Rapport d'erreurs</strong> (ou <code>/taverne errors</code>) : copiez le texte.</li>
+<li>Ouvrez une <a href="https://github.com/Oylex/la-taverne/issues">issue sur GitHub</a>, ou laissez un commentaire sur <a href="https://www.curseforge.com/wow/addons/la-taverne">CurseForge</a>, avec ce texte et ce que vous faisiez.</li>
+</ol>
+<p>Une idée ou une suggestion ? Même chemin : elles sont toutes lues.</p>
+<p class="center"><img src="../img/thumbsup.webp" alt="Le lynx, pouce en l'air" width="220" height="220" loading="lazy"></p></div></div>
+</main>
+<footer class="site-foot">
+<div class="inner">
+<p class="links"><a href="https://www.curseforge.com/wow/addons/la-taverne">CurseForge</a><a href="https://wowup.io/addons/2798027">WowUp</a><a href="https://github.com/Oylex/la-taverne">GitHub</a><a href="../en/help.html" hreflang="en" class="lang-foot">English</a></p>
+<p>Version actuelle : La Taverne 1.8.0 pour WoW Forever.</p>
+<p>Merci à FlisherOfatale et NuCl34R pour leurs contributions, à Sadance (GuildUnion) pour l'approche du chat allié, et à Jimmy Gilbert (Coach Techno) pour la vidéo.</p>
+<p>Le code de La Taverne est sous licence MIT. Les noms « La Taverne » et « Nation du Québec » et le logo du lynx appartiennent à la guilde Nation du Québec, tous droits réservés.</p>
+<p>World of Warcraft est une marque de Blizzard Entertainment. Ce site n'est pas affilié à Blizzard.</p>
+</div>
+</footer>
+</body>
+</html>
