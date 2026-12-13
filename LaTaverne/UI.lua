@@ -12,6 +12,8 @@
 -- main actions on the right.
 local ADDON, ns = ...
 local UI = ns.NewModule("UI")
+-- Planned groups starting soon whose part of Browse I folded by hand: ["id:date"] = true.
+UI.plannedFolded = {}
 local L = ns.L
 
 local BINDING = "LATAVERNE_TOGGLE"
@@ -1759,6 +1761,17 @@ local function AcceptMenu(owner, p)
     end)
 end
 
+-- Accept a request: right away when they offered one role, otherwise "Accept as...". My group's
+-- request rows and the request card (InviteCard.lua).
+function UI.AcceptRequest(owner, p)
+    local offered = SortedOffer(p)
+    if #offered == 1 then
+        ns.Groups:Accept(p.key, offered[1])
+    else
+        AcceptMenu(owner, p)
+    end
+end
+
 local InitPlayerRow -- the Players page's row (defined with it, below); My group lists available players with it
 local RoleIcons     -- role icons for a set of roles (defined with the Players page); the create form uses it too
 
@@ -1771,6 +1784,12 @@ local function InitPendingRow(row, p)
         row.name:SetPoint("TOPLEFT", 8, -6)
         row.detail = NewLabel(row, nil, "GameFontDisableSmall")
         row.detail:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 18, -3)
+        -- A request's note, on its own line under that (the row is taller then).
+        row.note = NewLabel(row, nil, "GameFontHighlightSmall")
+        row.note:SetPoint("TOPLEFT", row.detail, "BOTTOMLEFT", 0, -4)
+        row.note:SetWidth(360) -- (ends before the role icons)
+        row.note:SetJustifyH("LEFT")
+        row.note:SetWordWrap(false)
         row.status = NewLabel(row, nil, "GameFontHighlightSmall")
         row.status:SetPoint("LEFT", 270, 0)
         -- Roles: one icon per role offered. For a request, clicking one accepts in that role.
@@ -1804,6 +1823,7 @@ local function InitPendingRow(row, p)
     if p.level then detail[#detail + 1] = format(L["Level %d"], p.level) end
     if p.newbie then detail[#detail + 1] = ns.NewbieIcon(12) .. " |cff9fdf7f" .. L["New player"] .. "|r" end
     row.detail:SetText(table.concat(detail, "   "))
+    row.note:SetText((p.status == "request" and p.note) and ("|cffd0c8b0\"" .. p.note .. "\"|r") or "")
 
     if p.status == "request" then
         row.status:SetText("|cffffd100" .. L["Wants to join"] .. "|r")
@@ -1846,14 +1866,7 @@ local function InitPendingRow(row, p)
     if not leader then return end
     if p.status == "request" then
         row.first:SetText(L["Accept"])
-        row.first:SetScript("OnClick", function(button)
-            local offered = SortedOffer(p)
-            if #offered == 1 then
-                ns.Groups:Accept(key, offered[1])
-            else
-                AcceptMenu(button, p)
-            end
-        end)
+        row.first:SetScript("OnClick", function(button) UI.AcceptRequest(button, p) end)
         row.second:SetText(L["Decline"])
     elseif p.status == "invited" then
         row.second:SetText(L["Cancel"])
@@ -1867,25 +1880,6 @@ end
 
 -- Groups tab --------------------------------------------------------------------------
 
--- Accept an invitation with the roles ticked at the top of the list: the one this group needs
--- most goes first, the leader can move me to another of them. Nothing ticked: ask.
-local function AcceptInvitation(button, l)
-    local offered = ns.Groups:GetMyRoles()
-    local missing = ns.Groups:MissingRoles(l)
-    local first
-    for _, role in ipairs(ns.Groups.ROLES) do
-        if offered[role] and (missing[role] or 0) > 0 then first = role break end
-    end
-    first = first or ns.Groups.RoleList(offered)[1]
-    if first then
-        ns.Groups:ReplyInvitation(l.id, true, first, offered)
-    else
-        RoleMenu(button, L["Join as..."], RolesForMe(l, true), function(role)
-            ns.Groups:ReplyInvitation(l.id, true, role)
-        end)
-    end
-end
-
 -- Why I can't join or accept another group right now, or nil. My own group is listed: alone in
 -- it, joining another group is fine (mine is removed once I'm accepted); with anyone else in it
 -- (member, invited, request), remove it first. In a party outside the finder: leave it first,
@@ -1896,6 +1890,110 @@ local function JoinBlocked()
     end
     if ns.InParty() then return L["Leave your party first."] end
     return nil
+end
+
+-- "Remove your group first", but nobody has joined it or is on the way: only players invited or
+-- asking. Then the button stays: one click asks, removes it, and goes on.
+local function CanRemoveMineFirst()
+    return ns.Groups:GetMine() ~= nil and not ns.Groups:IsAloneInMine() and ns.Groups:OnlyPendingInMine()
+end
+
+-- The last step of joining or accepting, once the role and the note are chosen: send(), after
+-- asking to remove my group when it's in the way. problem() says why it can't be sent any more
+-- (the group filled up meanwhile...), or nil. Everything is read again at the click on Yes: my
+-- group only goes when send() follows.
+local function SendRemovingMine(question, problem, send)
+    local why = problem()
+    if not why and not CanRemoveMineFirst() then why = JoinBlocked() end
+    if why then return ns.Print(why) end
+    if not CanRemoveMineFirst() then return send() end
+    local mineId = ns.Groups:GetMine().id
+    ns.ConfirmDialog({
+        kind = "removeMine",
+        text = question .. "\n\n|cffb0b0b0" .. L["The players you invited and those who asked to join see it closed."] .. "|r",
+        buttons = {
+            { text = L["Yes"], onClick = function()
+                local now = problem()
+                if not now and not CanRemoveMineFirst() then now = JoinBlocked() end
+                if now then return ns.Print(now) end
+                if CanRemoveMineFirst() then
+                    -- (another group than the one I was asked about: not that one)
+                    if ns.Groups:GetMine().id ~= mineId then return ns.Print(L["Remove your group first."]) end
+                    ns.Groups:Delist()
+                end
+                send()
+            end },
+            { text = L["No"] },
+        },
+    })
+end
+
+-- Accept an invitation with the roles ticked at the top of the list: the one this group needs
+-- most goes first, the leader can move me to another of them. Nothing ticked: ask.
+local function AcceptInvitation(button, l)
+    local function Reply(role, offered)
+        SendRemovingMine(L["Remove your group and accept the invitation?"], function()
+            return not ns.Groups:IsInvitedTo(l.id) and L["You're no longer invited to that group."] or nil
+        end, function() ns.Groups:ReplyInvitation(l.id, true, role, offered) end)
+    end
+    local offered = ns.Groups:GetMyRoles()
+    local missing = ns.Groups:MissingRoles(l)
+    local first
+    for _, role in ipairs(ns.Groups.ROLES) do
+        if offered[role] and (missing[role] or 0) > 0 then first = role break end
+    end
+    first = first or ns.Groups.RoleList(offered)[1]
+    if first then
+        Reply(first, offered)
+    else
+        RoleMenu(button, L["Join as..."], RolesForMe(l, true), function(role) Reply(role) end)
+    end
+end
+
+-- Send my request to join l. role: picked just now (it gets ticked at the top), or nil: the
+-- ones ticked there. note: for the leader, or nil.
+local function SendRequest(l, role, note)
+    SendRemovingMine(L["Remove your group and ask to join?"], function()
+        -- (the leader invited me while a window was open: they'd ignore a request)
+        if ns.Groups:IsInvitedTo(l.id) then return L["You're invited to that group: answer the invitation instead."] end
+        if not ns.Groups:TakesRequests(l.id) then return L["That group isn't looking for players any more."] end
+        if not role and not next(ns.Groups:GetMyRoles()) then return L["Choose your roles at the top"] end
+    end, function()
+        if role then ns.Groups:SetMyRole(role, true) end
+        ns.Groups:Apply(l.id, note)
+    end)
+end
+
+-- Shift-click on Join: a short note for the leader, and the role when none is ticked at the top
+-- (it gets ticked, as with Join as...), then Send.
+local function JoinWithNote(l)
+    local ticked = next(ns.Groups:GetMyRoles()) ~= nil
+    local buttons = {}
+    if ticked then
+        buttons[1] = { text = L["Send"], onClick = function(note) SendRequest(l, nil, note) end }
+    else
+        for _, role in ipairs(RolesForMe(l, true)) do
+            buttons[#buttons + 1] = { text = RoleText(role), onClick = function(note) SendRequest(l, role, note) end }
+        end
+    end
+    buttons[#buttons + 1] = { text = L["Cancel"] }
+    ns.ConfirmDialog({
+        kind = "joinNote",
+        text = format(L["Ask to join %s (%s)."], ns.Groups:Title(l), l.leader)
+            .. (ticked and "" or ("\n" .. L["Choose your role: it gets ticked at the top."])),
+        -- (Enter never picks a role)
+        input = { placeholder = L["A note for the leader (optional)"], maxLetters = ns.Groups.REQUEST_NOTE_MAX,
+            enter = ticked },
+        buttons = buttons,
+    })
+end
+
+-- Join: with the roles ticked at the top; none ticked, "Join as..." (the role picked gets ticked,
+-- so the next Join is one click). shift: the note window instead.
+local function Join(button, l, shift)
+    if shift then return JoinWithNote(l) end
+    if next(ns.Groups:GetMyRoles()) then return SendRequest(l) end
+    RoleMenu(button, L["Join as..."], RolesForMe(l, true), function(role) SendRequest(l, role) end)
 end
 
 local function EnsureGroupRow(row)
@@ -1969,7 +2067,11 @@ local function InitGroupRow(row, l, invite)
         row.decline:Show()
         row.decline:SetScript("OnClick", function() ns.Groups:ReplyInvitation(l.id, false) end)
         local blocked = JoinBlocked()
-        if blocked then
+        if blocked and CanRemoveMineFirst() then
+            row.status:SetText("|cffff9900" .. L["Your group will be removed."] .. "|r")
+            row.button.tooltip = { L["Accept"], "|cffff9900" .. L["Asks first: your group is removed, then you accept."] .. "|r" }
+            row.button:SetScript("OnClick", function(button) AcceptInvitation(button, l) end)
+        elseif blocked then
             row.button:Disable()
             row.button.tooltip = { L["Accept"], "|cffff4040" .. blocked .. "|r" }
             row.status:SetText("|cffff9900" .. blocked .. "|r")
@@ -2012,16 +2114,20 @@ local function InitGroupRow(row, l, invite)
         -- Nothing to do with it: no greyed-out button, the state says it.
         row.status:SetText("|cff808080" .. (state == "running" and L["In progress"] or L["Full"]) .. "|r")
         row.button:Hide()
-    elseif not next(ns.Groups:GetMyRoles()) then
-        -- Roles are chosen once, at the top of the list.
-        row.status:SetText("|cff808080" .. L["Choose your roles at the top"] .. "|r")
-        row.button:Disable()
-    elseif JoinBlocked() then
+    elseif JoinBlocked() and not CanRemoveMineFirst() then
         row.button:Disable()
         row.button.tooltip = { L["Join"], "|cffff4040" .. JoinBlocked() .. "|r" }
     else
-        row.button:SetScript("OnClick", function() ns.Groups:Apply(l.id) end)
-        if ns.Groups:GetMine() then
+        -- No role ticked at the top: Join asks for one. Shift-click: a note for the leader.
+        local tip = { L["Join"] }
+        if not next(ns.Groups:GetMyRoles()) then tip[#tip + 1] = L["No role ticked at the top: you choose one now, and it gets ticked."] end
+        tip[#tip + 1] = L["Shift-click: add a note for the leader."]
+        row.button.tooltip = tip
+        row.button:SetScript("OnClick", function(button) Join(button, l, IsShiftKeyDown()) end)
+        if CanRemoveMineFirst() then
+            tip[#tip + 1] = "|cffff9900" .. L["Asks first: your group is removed, then your request is sent."] .. "|r"
+            row.status:SetText("|cffff9900" .. L["Your group will be removed."] .. "|r")
+        elseif ns.Groups:GetMine() then
             row.status:SetText("|cffff9900" .. L["Your group will be removed if you're accepted."] .. "|r")
         elseif ns.Groups:IsLeaderAway(l) then
             -- A request still works: it's sent again when they're back.
@@ -3206,11 +3312,19 @@ local function BuildGroupsPanel()
             if #active > 0 then list[#list + 1] = { separator = true, text = format(L["Open groups (%d)"], openCount) } end
         end
         for _, entry in ipairs(active) do list[#list + 1] = entry end
-        -- Planned: folded unless opened (kept), or when it holds the group to show.
+        -- Planned: folded unless opened (kept), or when it holds the group to show, or while one
+        -- starts within the hour (folding it by hand then wins, until another one is that close).
         if #planned > 0 then
             local open = ns.db.showPlanned == true
+            local soon = {}
             for _, entry in ipairs(planned) do
                 if UI.focusGroup and entry.listing.id == UI.focusGroup.id then open = true end
+                local when = not entry.listing.cancelled and ns.Schedule:When(entry.planned, nowTime)
+                if when and when - nowTime <= 3600 then
+                    local key = entry.planned.id .. ":" .. when
+                    soon[#soon + 1] = key
+                    if not UI.plannedFolded[key] then open = true end
+                end
             end
             list[#list + 1] = { separator = true, open = open,
                 text = format(L["Planned (%d)"], #planned)
@@ -3219,6 +3333,7 @@ local function BuildGroupsPanel()
                     if open then
                         ns.db.showPlanned = nil
                         UI.focusGroup = nil
+                        for _, key in ipairs(soon) do UI.plannedFolded[key] = true end
                     else
                         ns.db.showPlanned = true
                     end
@@ -3248,7 +3363,8 @@ local function BuildGroupsPanel()
                 for _, entry in ipairs(busy) do list[#list + 1] = entry end
             end
         end
-        self.header:SetText(format(L["Open groups (%d)"], openCount))
+        self.header:SetText(format(L["Open groups (%d)"], openCount)
+            .. (#planned > 0 and ("  |cffb0b0b0·  " .. format(L["Planned: %d"], #planned) .. "|r") or ""))
         self.hidden:SetText(filtered > 0 and format(L["(%d hidden)"], filtered) or "")
         self.hiddenHit:SetShown(filtered > 0)
         local free = not ns.Groups:GetMine() and not ns.Groups:GetJoined()
@@ -4456,7 +4572,7 @@ local function BuildPlannedPanel()
     p.missing = NewLabel(p, "", "GameFontHighlightSmall")
     p.missing:SetPoint("BOTTOMRIGHT", p.rosterHeader.line, "TOPRIGHT", 0, 4)
     p.empty = NewLabel(p, L["Nobody has signed up yet."], "GameFontDisable")
-    p.empty:SetPoint("TOP", 0, -248)
+    p.empty:SetPoint("TOP", 0, -300) -- under the leader's own row (the list: its title, then them)
     p.list = NewScrollList(p, 36, function(row, e)
         if not row.built then
             RowBackground(row)
@@ -5309,7 +5425,7 @@ local function BuildManageView(parent)
     -- with Invite (the Players page's rows), so the leader doesn't have to go looking.
     m.requestsHeader = NewLabel(m, L["Requests"], "GameFontNormal")
     m.box = NewScrollList(m, function(d)
-        if d.status then return 40 end            -- a request
+        if d.status then return (d.status == "request" and d.note) and 54 or 40 end -- a request (its note: one more line)
         if d.kind == "message" then return 24 end
         if d.kind == "toggle" then return 40 end
         return 38                                 -- an available player
@@ -7307,6 +7423,15 @@ local function BuildOptionsPanel()
     WithTooltip(inviteCard, { L["A card on screen when a group invites me"],
         L["With the chat line's text and a View button that opens the group, like the line's [View]. Drag it where you like. It waits for the end of a fight, and for the end of a dungeon or raid when Quiet is on."],
         L["Without a mouse: the key binding Show what's waiting does View (Key Bindings, AddOns)."] })
+    -- Someone asks to join my group (InviteCard.lua): the leader's card.
+    rowY = Row()
+    local requestCard = NewCheckbox(c, L["A card on screen when someone asks to join my group"], function(self)
+        ns.db.requestCard = self:GetChecked() and true or false
+        if ns.InviteCard then ns.InviteCard:Update() end
+    end)
+    requestCard:SetPoint("TOPLEFT", 12, rowY + 2)
+    WithTooltip(requestCard, { L["A card on screen when someone asks to join my group"],
+        L["Who asks, their class, level and roles, and their note if they wrote one, with Accept, Decline and View (My group). Drag it where you like. It waits for the end of a fight, and for the end of a dungeon or raid when Quiet is on."] })
     rowY = Row()
     local inviteSound = NewCheckbox(c, L["A sound when a group invites me"], function(self)
         ns.db.inviteSound = self:GetChecked() and true or false
@@ -7512,6 +7637,7 @@ local function BuildOptionsPanel()
         announces:SetChecked(ns.db.showAnnounces ~= false)
         zoneCalls:SetChecked(ns.db.zoneCalls ~= false)
         inviteCard:SetChecked(ns.db.inviteCard ~= false)
+        requestCard:SetChecked(ns.db.requestCard ~= false)
         inviteSound:SetChecked(ns.db.inviteSound ~= false)
         requestSound:SetChecked(ns.db.requestSound ~= false)
         self.whatsNew:SetChecked(ns.db.whatsNew ~= false)

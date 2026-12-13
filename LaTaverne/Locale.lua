@@ -1779,6 +1779,28 @@ if GetLocale() == "frFR" then
     L["Ask for help where you are: players in this zone are told, and the call shows on the map."] = "Demandez de l'aide là où vous êtes : les joueurs de cette zone sont avertis, et l'appel s'affiche sur la carte."
     L["Zone calls in my zone"] = "Appels de zone dans ma zone"
     L["A chat line when a guild member or an ally calls for help in the zone you're in (hard quest, under attack, campfire, quest partner), with the new groups sound if it's on. The calls always show on the map."] = "Une ligne dans le chat quand un membre de la guilde ou un allié lance un appel dans la zone où vous êtes (quête difficile, attaque, feu de camp, partenaire de quête), avec le son des nouveaux groupes s'il est activé. Les appels s'affichent toujours sur la carte."
+
+    -- 1.9: join requests on screen, Join without a role, a note with a request, planned soon
+    L["A card on screen when someone asks to join my group"] = "Une carte à l'écran quand quelqu'un demande à rejoindre mon groupe"
+    L["Who asks, their class, level and roles, and their note if they wrote one, with Accept, Decline and View (My group). Drag it where you like. It waits for the end of a fight, and for the end of a dungeon or raid when Quiet is on."] = "Qui demande, sa classe, son niveau et ses rôles, et sa note s'il en a écrit une, avec Accepter, Refuser et Voir (Mon groupe). Déplacez-la où vous voulez. Elle attend la fin d'un combat, et la fin d'un donjon ou d'un raid quand Silencieux est coché."
+    L["Join request"] = "Demande pour rejoindre"
+    L["The request stays in My group, and the minimap button keeps glowing."] = "La demande reste dans Mon groupe, et le bouton de la minicarte continue de briller."
+    L["Opens My group, with every request."] = "Ouvre Mon groupe, avec toutes les demandes."
+    L["No role ticked at the top: you choose one now, and it gets ticked."] = "Aucun rôle coché en haut : vous en choisissez un maintenant, et il sera coché."
+    L["Shift-click: add a note for the leader."] = "Maj-clic : ajouter une note pour le chef."
+    L["Ask to join %s (%s)."] = "Demander à rejoindre %s (%s)."
+    L["Choose your role: it gets ticked at the top."] = "Choisissez votre rôle : il sera coché en haut."
+    L["A note for the leader (optional)"] = "Une note pour le chef (facultatif)"
+    L["Your group will be removed."] = "Votre groupe sera retiré."
+    L["Remove your group and ask to join?"] = "Retirer votre groupe et demander à rejoindre ?"
+    L["Remove your group and accept the invitation?"] = "Retirer votre groupe et accepter l'invitation ?"
+    L["Asks first: your group is removed, then your request is sent."] = "Vous confirmez d'abord : votre groupe est retiré, puis votre demande est envoyée."
+    L["Asks first: your group is removed, then you accept."] = "Vous confirmez d'abord : votre groupe est retiré, puis vous acceptez."
+    L["The players you invited and those who asked to join see it closed."] = "Les joueurs que vous avez invités et ceux qui ont demandé à le rejoindre le verront fermé."
+    L["That group isn't looking for players any more."] = "Ce groupe ne cherche plus de joueurs."
+    L["You're invited to that group: answer the invitation instead."] = "Vous êtes invité dans ce groupe : répondez plutôt à l'invitation."
+    L["You're no longer invited to that group."] = "Vous n'êtes plus invité dans ce groupe."
+    L["Planned: %d"] = "Planifiés : %d"
 end
 
 -- Role helpers ----------------------------------------------------------------------

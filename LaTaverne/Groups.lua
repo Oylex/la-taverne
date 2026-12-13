@@ -20,7 +20,8 @@
 --   DELIST        leader  -> all   listing removed
 --   SYNC_REQ      anyone  -> all   "I just logged in": leaders answer with LIST
 --   APPLY         player  -> all   request to join with the roles they offer (the leader picks one)
---                                  and whether they're a new player, addressed to the leader
+--                                  and whether they're a new player, addressed to the leader;
+--                                  since 1.9, an optional note (older versions ignore it)
 --   APPLY_CANCEL  player  -> all   request withdrawn
 --   DECIDE        leader  -> all   request accepted or declined, addressed to the player
 --   INVITE_REPLY  invitee -> all   invitation accepted (with a role) or declined, addressed to the leader
@@ -50,9 +51,29 @@ local MAX_SIZE = 40          -- the biggest group read (dungeons only post 2, 5 
                              -- version lets "Other" pick its size, and this one shows those right)
 local NOTE_MAX = 250
 local CHANNEL_MAX = 40
+local REQUEST_NOTE_MAX = 60  -- letters in a join request's note
 
 Groups.ROLES = { "TANK", "HEALER", "DAMAGER" }
 Groups.NOTE_MAX = NOTE_MAX
+Groups.REQUEST_NOTE_MAX = REQUEST_NOTE_MAX
+
+-- A join request's note: one line, no chat codes, at most REQUEST_NOTE_MAX letters (letters, not
+-- bytes: an accented one takes two). nil when empty.
+local function CleanRequestNote(note)
+    if type(note) ~= "string" then return nil end
+    note = strtrim((note:gsub("[|\r\n]", " ")))
+    local letters, cut = 0, #note
+    for i = 1, #note do
+        local b = note:byte(i)
+        if b < 128 or b >= 192 then -- (not the second byte of a letter)
+            letters = letters + 1
+            if letters > REQUEST_NOTE_MAX then cut = i - 1 break end
+        end
+    end
+    note = strtrim(note:sub(1, cut))
+    return note ~= "" and note or nil
+end
+Groups.CleanRequestNote = CleanRequestNote
 -- An activity's title, shown instead of a dungeon's name. About 40 letters; bytes, since
 -- accented letters take two.
 local TITLE_BYTES = 80
@@ -622,6 +643,28 @@ function Groups:IsAloneInMine()
     return Count(l.members) <= 1 and next(l.pending or {}) == nil
 end
 
+-- Nobody else has joined my group or is on the way: only players invited or asking, and I'm in no
+-- party. Removing it then costs nothing but telling them (it's asked first). An accepted player
+-- already has the game's party invite, which removing the group doesn't take back.
+function Groups:OnlyPendingInMine()
+    local l = self:GetMine()
+    if not l or Count(l.members) > 1 or ns.InParty() then return false end
+    for _, p in pairs(l.pending or {}) do
+        if p.status == "accepted" then return false end
+    end
+    return next(l.pending or {}) ~= nil
+end
+
+-- Still listed and taking join requests / still inviting me (a window may have stayed open).
+function Groups:TakesRequests(id)
+    local l = listings[id]
+    return l ~= nil and self:IsOpen(l)
+end
+function Groups:IsInvitedTo(id)
+    local l = listings[id]
+    return l ~= nil and self:IsInvited(l)
+end
+
 -- Joining another group: my own listing goes, when I'm alone in it.
 local function DropMineForOther()
     local mine = Groups:GetMine()
@@ -804,6 +847,33 @@ function Groups:MarkRequestsSeen()
         if p.status == "request" then seenRequests[key] = true end
     end
     if ns.Minimap.Update then ns.Minimap.Update() end
+    if ns.InviteCard and ns.InviteCard.Update then ns.InviteCard:Update() end -- the request card goes away
+end
+
+-- Join requests to my group I haven't seen yet, the oldest first (the request card, see
+-- InviteCard.lua).
+function Groups:GetWaitingRequests()
+    local out = {}
+    local mine = self:GetMine()
+    for key, p in pairs(mine and mine.pending or {}) do
+        if p.status == "request" and not seenRequests[key] then out[#out + 1] = p end
+    end
+    table.sort(out, function(a, b)
+        if (a.time or 0) ~= (b.time or 0) then return (a.time or 0) < (b.time or 0) end
+        return a.key < b.key
+    end)
+    return out
+end
+
+-- "Oylex [TA] wants to join as Tank / Healer.": the chat line and the request card. name: how
+-- to write their name (default: as it is).
+function Groups:RequestText(p, name)
+    local labels = {}
+    for _, role in ipairs(RoleList(p.roles or (p.role and { [p.role] = true }) or {})) do
+        labels[#labels + 1] = ns.RoleLabel(role)
+    end
+    return format(L["%s wants to join as %s."], (name or p.name) .. (p.tag and (" [" .. p.tag .. "]") or ""),
+        table.concat(labels, " / "))
 end
 
 -- Invitations I haven't answered and haven't seen yet, newest first (the invitation card
@@ -1547,6 +1617,15 @@ function Groups:Accept(key, role)
     local l = self:GetMine()
     local p = l and l.pending[key]
     if not p or p.status ~= "request" or not self:CanPlay(p, role) then return end
+    -- No room left (an invitation nobody answered yet doesn't count: the first one in has it).
+    local n = Count(l.members)
+    for _, other in pairs(l.pending) do
+        if other.status == "accepted" then n = n + 1 end
+    end
+    if n >= self:GetSize(l) then
+        ns.Print(L["Your group is full."])
+        return
+    end
     p.status = "accepted"
     p.role = role
     InvitePlayer(l, p.name)
@@ -1578,8 +1657,9 @@ end
 
 -- Player side ---------------------------------------------------------------------------
 
--- Ask to join with the roles chosen at the top of the group list; the leader picks one.
-function Groups:Apply(id)
+-- Ask to join with the roles chosen at the top of the group list; the leader picks one. note: a
+-- short line for the leader, or nil.
+function Groups:Apply(id, note)
     local l = listings[id]
     local roles = RoleList(self:GetMyRoles())
     if not l or #roles == 0 or not self:IsOpen(l) then return end
@@ -1588,7 +1668,7 @@ function Groups:Apply(id)
     local _, class = UnitClass("player")
     local payload = {
         id = id, to = l.leader, roles = roles, role = roles[1], newbie = self:IsNewPlayer() or nil,
-        class = class, level = UnitLevel("player"),
+        class = class, level = UnitLevel("player"), note = CleanRequestNote(note),
     }
     local now = GetServerTime()
     myApplications[id] = { roles = roles, status = "pending", time = now, sent = now, tries = 1, payload = payload }
@@ -1755,9 +1835,8 @@ OnBoth("APPLY", function(sender, p, isSelf, scope)
     if scope == "ally" and not Groups:IsShared(l) then return end -- "My guild" only
     local key = ns.NameKey(sender)
     if l.members[key] or (l.pending[key] and l.pending[key].status ~= "request") then return end
-    -- Tell them it arrived (they send it again otherwise). Already here: nothing more to do.
+    -- Tell them it arrived (they send it again otherwise).
     SendTo(scope, "APPLY_ACK", { id = l.id, to = sender })
-    if l.pending[key] then return end
     ns.Guild:NoteClass(sender, p.class, p.level)
     -- Prefer what the guild roster says about class and level.
     local member = ns.Guild:GetMember(sender)
@@ -1774,11 +1853,16 @@ OnBoth("APPLY", function(sender, p, isSelf, scope)
     local tag = scope == "ally" and ns.Alliance:GetTag(p.g) or nil
     local entry = NewPending(sender, class, (member and member.level) or p.level,
         #list == 1 and list[1] or nil, "request", offered, p.newbie, tag)
+    -- (their note stays with me: the listing sent to others never carries it)
+    entry.note = CleanRequestNote(p.note)
+    -- Already here, the same: sent again, nothing more to do. With another note or other roles:
+    -- they asked again and I missed their cancel, it's a new request.
+    local old = l.pending[key]
+    if old and old.note == entry.note and old.newbie == entry.newbie
+        and table.concat(RoleList(old.roles or {}), ",") == table.concat(list, ",") then return end
     l.pending[key] = entry
     seenRequests[key] = nil -- a new request: not seen yet
-    local labels = {}
-    for _, role in ipairs(list) do labels[#labels + 1] = ns.RoleLabel(role) end
-    ns.Print(format(L["%s wants to join as %s."], sender .. (tag and (" [" .. tag .. "]") or ""), table.concat(labels, " / ")))
+    ns.Print(Groups:RequestText(entry, sender) .. (entry.note and (" |cffb0b0b0\"" .. entry.note .. "\"|r") or ""))
     ns.Sound("request")
     Changed()
 end)
