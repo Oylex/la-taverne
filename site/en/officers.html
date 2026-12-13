@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La Taverne for officers – linking guilds</title>
+<meta name="description" content="Step-by-step guide for officers: setting La Taverne up for the guild, linking allied guilds, the guild relay, auto-invite rights and moving from GuildUnion.">
+<link rel="canonical" href="https://lataverne.oylex.com/en/officers.html">
+<link rel="alternate" hreflang="en" href="https://lataverne.oylex.com/en/officers.html">
+<link rel="alternate" hreflang="fr" href="https://lataverne.oylex.com/fr/officers.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="La Taverne">
+<meta property="og:title" content="La Taverne for officers – linking guilds">
+<meta property="og:description" content="Step-by-step guide for officers: setting La Taverne up for the guild, linking allied guilds, the guild relay, auto-invite rights and moving from GuildUnion.">
+<meta property="og:url" content="https://lataverne.oylex.com/en/officers.html">
+<meta property="og:image" content="https://lataverne.oylex.com/img/og.jpg">
+<meta property="og:locale" content="en_US">
+<meta name="theme-color" content="#1b140f">
+<link rel="icon" href="../favicon.ico" sizes="32x32">
+<link rel="icon" href="../img/icon.png" type="image/png">
+<link rel="stylesheet" href="../css/site.css">
+<script src="../js/site.js" defer></script>
+</head>
+<body>
+<header class="site-head">
+<div class="inner">
+<a class="brand" href="index.html"><img src="../img/logo.webp" alt="" width="40" height="40">La Taverne</a>
+<button class="menu-btn" type="button" aria-expanded="false" aria-label="Menu">☰</button>
+<nav class="top-nav" aria-label="Menu"><a href="index.html">Home</a><a href="quick.html">Quick guide</a><a href="guide.html">Guide</a><a href="officers.html" aria-current="page">Officers</a><a href="help.html">Help</a><a href="news.html">What's new</a><a class="lang" href="../fr/officers.html" hreflang="fr" lang="fr">Français</a></nav>
+</div>
+</header>
+<main id="main">
+<div class="with-side"><aside class="side"><details open><summary>On this page</summary><nav aria-label="On this page"><div class="side-title">On this page</div><a href="#before">Before you start</a><a href="#one-guild">Your guild alone</a><a href="#link">Linking guilds</a><a href="#link-1" class="sub">1. Add the guilds</a><a href="#link-2" class="sub">2. Create the key</a><a href="#link-3" class="sub">3. Save and paste into the Guild Info</a><a href="#link-4" class="sub">4. Export to the other guilds</a><a href="#link-5" class="sub">5. In each allied guild</a><a href="#link-6" class="sub">6. Check</a><a href="#changes">Changing the alliance later</a><a href="#relay">Guild relay</a><a href="#guildunion">Moving from GuildUnion</a><a href="#announce">Telling your members</a><a href="#troubleshooting">If it doesn't work</a></nav></details></aside><div class="content"><h1>Officer guide</h1>
+<p>This guide is for officers setting La Taverne up for their guild. It takes ten minutes to read, and the work is done once.</p>
+<div class="note">
+<p><strong>In short:</strong> inside your own guild there is <strong>nothing to set up</strong>. To link guilds, an officer of the first guild creates the alliance, <strong>exports</strong> it to an officer of each other guild, and each one pastes a few lines into the <strong>Guild Info</strong>. Every member's addon follows on its own.</p>
+</div>
+<h2 id="before">Before you start</h2>
+<ul>
+<li><strong>Who:</strong> the <strong>Setup</strong> tab only shows for players whose rank can <strong>edit the Guild Info</strong>. They're the ones who follow this guide.</li>
+<li><strong>Everyone needs the addon</strong> for groups, availability, the map and professions. Give them this site's link, or <a href="https://www.curseforge.com/wow/addons/la-taverne">CurseForge</a> or <a href="https://wowup.io/addons/2798027">WowUp</a> directly.</li>
+<li><strong>Do members without La Taverne see the allied guilds' chat?</strong> No: they only see their own guild chat. But their own lines are passed on to the allies by the <a href="#relay">guild relay</a>.</li>
+<li><strong>Where La Taverne keeps the guild's settings:</strong> in the <strong>Guild Info</strong>, which only officers can edit and every member can read. La Taverne adds a few short lines starting with <code>LT:</code> and leaves the rest alone.</li>
+</ul>
+<p><em>The screenshots show the French version of the addon; everything is in the same place in English.</em></p>
+<figure class="shot"><a class="frame" href="../img/fr/23-setup.webp" data-missing="Screenshot coming
+fr/23-setup"><img src="../img/fr/23-setup.webp" alt="Setup tab: auto-invite rights, member guilds with their tags, the shared key, the relay boxes and the LT: lines in the Guild Info" width="1400" height="1088" loading="lazy"></a><figcaption>The Setup tab</figcaption></figure>
+
+<h2 id="one-guild">Your guild alone</h2>
+<p>Nothing to do: as soon as your members install La Taverne, groups, availability, the map, professions and the Alliance tab work between them.</p>
+<p>Two guild settings in <strong>Setup</strong>, if you want:</p>
+<ul>
+<li><strong>Auto-invite:</strong> who may use it: everyone, only some ranks, or nobody.</li>
+<li><strong>Guild relay:</strong> on by default. See <a href="#relay">below</a>.</li>
+</ul>
+<p>After a change, <strong>Save</strong>, then paste the text into the Guild Info (see step 3 below).</p>
+<h2 id="link">Linking guilds</h2>
+<p>A <strong>Guild Alliance</strong> joins several guilds: shared guild chat, groups, availability, map, professions and recruiting between them. It's done in two parts: one guild creates it, then each other guild imports it.</p>
+<h3 data-menu="1" id="link-1">1. Add the guilds</h3>
+<p>In <strong>Setup</strong>, under <strong>Guild Alliance</strong>:</p>
+<ul>
+<li>add <strong>every guild of the alliance, your own included</strong>, with a short <strong>tag</strong> for each (for example <code>NDQ</code>). The tag shows in front of allied lines in chat;</li>
+<li>type each guild's name <strong>exactly</strong> as in the game (capitals and accents included).</li>
+</ul>
+<h3 data-menu="1" id="link-2">2. Create the key</h3>
+<ul>
+<li><strong>Create the key</strong> (the button then becomes <strong>Change the key</strong>). It's the password of the hidden channel the guilds talk over.</li>
+<li><strong>Keep it among officers</strong>: don't post it in a public message or in plain text on Discord. Members don't need to know it: their addon reads it from the Guild Info.</li>
+</ul>
+<h3 data-menu="1" id="link-3">3. Save and paste into the Guild Info</h3>
+<ul>
+<li>Click <strong>Save</strong>. The game doesn't let addons change the Guild Info, so La Taverne shows <strong>the whole new text</strong> to copy: your current text with the <code>LT:</code> lines added or updated.</li>
+<li><strong>Copy it</strong> (Ctrl+A, Ctrl+C), open the guild window, <strong>Guild Info</strong>, replace all the text with it (Ctrl+A, Ctrl+V), and accept.</li>
+<li>The Guild Info is limited to <strong>500 characters</strong>: La Taverne shows the length. If it's too long, shorten your own text (not the <code>LT:</code> lines).</li>
+</ul>
+<figure class="shot"><a class="frame" href="../img/fr/24-setup-guildinfo.webp" data-missing="Screenshot coming
+fr/24-setup-guildinfo"><img src="../img/fr/24-setup-guildinfo.webp" alt="Window with four numbered steps and the selected text to copy into the Guild Info" width="1400" height="1088" loading="lazy"></a><figcaption>The text to copy into the Guild Info after Save</figcaption></figure>
+
+<p>The lines look like this (you don't have to type them yourself):</p>
+<pre><code>LT:g:Nation du Québec:NDQ
+LT:g:Other Guild:OG
+LT:k:the-alliance-key
+</code></pre>
+<h3 data-menu="1" id="link-4">4. Export to the other guilds</h3>
+<ul>
+<li>Click <strong>Export</strong>: La Taverne shows a text with the guilds, the tags and the key.</li>
+<li>Send it <strong>privately</strong> to an officer of each allied guild (whisper, Discord direct message).</li>
+</ul>
+<figure class="shot"><a class="frame" href="../img/fr/25-setup-export.webp" data-missing="Screenshot coming
+fr/25-setup-export"><img src="../img/fr/25-setup-export.webp" alt="Export window: the steps for the other officer and the selected text with the guilds, tags and key" width="1400" height="1088" loading="lazy"></a><figcaption>The Export window</figcaption></figure>
+
+<h3 data-menu="1" id="link-5">5. In each allied guild</h3>
+<p>An officer of each allied guild, with La Taverne installed:</p>
+<ol>
+<li>opens <strong>Setup</strong>, <strong>Import</strong>, and pastes the text they got;</li>
+<li>checks the guild list, then <strong>Save</strong>;</li>
+<li>pastes the text shown into their guild's <strong>Guild Info</strong>, as in step 3.</li>
+</ol>
+<h3 data-menu="1" id="link-6">6. Check</h3>
+<ul>
+<li>Every member's addon reads the Guild Info and joins the alliance on its own. A member already logged in can <code>/reload</code> to get it right away.</li>
+<li>Open the <strong>Alliance</strong> tab: one card per guild, with the online players who have La Taverne. Type a line in guild chat: the allies see it with your tag.</li>
+<li>No card for a guild? See <a href="#troubleshooting">If it doesn't work</a>.</li>
+</ul>
+<h2 id="changes">Changing the alliance later</h2>
+<ul>
+<li><strong>Adding a guild:</strong> every guild of the alliance must know it. An officer adds it in <strong>Setup</strong>, <strong>Save</strong>, pastes the text into their Guild Info, then <strong>Exports</strong> to an officer of each guild (the new one included), who <strong>Imports</strong>, <strong>Saves</strong> and pastes too.</li>
+<li><strong>Removing a guild:</strong> the same without it, in each guild that stays. Change the key too (below), or the removed guild still knows it.</li>
+<li><strong>Changing the key</strong> (if it got around, or after a guild leaves): <strong>Setup</strong>, create a new key, <strong>Save</strong>, paste, then <strong>Export</strong> to every guild. The addons move to the new channel on their own; the old one stays open 10 minutes for the switch.</li>
+<li><strong>A member leaves the guild:</strong> nothing to do. They lose access to the Guild Info, so to the key, by themselves.</li>
+</ul>
+<h2 id="relay">Guild relay</h2>
+<p>Members without La Taverne can't share their guild chat themselves. A La Taverne player of the guild does it for them, picked on its own (in a city first, never in a dungeon or raid). It also passes on the map positions of members who share them through OpenMap. Nothing is written in the real guild chat.</p>
+<ul>
+<li><strong>On by default</strong>, with two boxes: <strong>Guild chat</strong> and <strong>OpenMap positions</strong>. To turn one off for the whole guild: <strong>Setup</strong>, <strong>Guild relay</strong>, untick it, <strong>Save</strong>, then paste into the Guild Info.</li>
+<li>Each player can also stop helping in their <strong>Options</strong>.</li>
+<li>The Alliance tab shows who relays for each guild.</li>
+</ul>
+<h2 id="guildunion">Moving from GuildUnion</h2>
+<ul>
+<li><strong>Import &gt; From GuildUnion</strong> takes GuildUnion's guilds and tags (its <code>GU:</code> lines in the Guild Info). Add the key, <strong>Save</strong>, and paste: both addons' lines fit side by side in the Guild Info.</li>
+<li><strong>While both addons are installed</strong> on a player's game, only one should share guild chat, or allied lines show twice. In La Taverne, the switch is in <strong>Options</strong> (it only shows while GuildUnion is loaded).</li>
+<li>Once everyone has La Taverne, your members can uninstall GuildUnion, and you can remove its <code>GU:</code> lines from the Guild Info.</li>
+</ul>
+<h2 id="announce">Telling your members</h2>
+<p>A message to copy into your Discord or message of the day:</p>
+<div class="panel">
+<p>The guild now uses <strong>La Taverne</strong>: shared guild chat with our allied guilds, group finder, who's available, map and professions. Install it with CurseForge or WowUp, and read the guide: https://lataverne.oylex.com</p>
+</div>
+<h2 id="troubleshooting">If it doesn't work</h2>
+<details class="faq panel">
+<summary>An allied guild doesn't show on the Alliance tab</summary>
+<div>
+<ul>
+<li>Does its Guild Info have the <code>LT:</code> lines? An officer may have forgotten to paste the text after <strong>Save</strong>.</li>
+<li>Do both guilds have <strong>the same key</strong> and <strong>the same guild list</strong> (each one lists itself too)? Simplest: export again from one guild and import into the other.</li>
+<li>Is the guild's name typed exactly as in the game?</li>
+<li>At least one player of that guild must be online with La Taverne.</li>
+</ul>
+</div>
+</details>
+<details class="faq panel">
+<summary>Allied lines show twice</summary>
+<div>
+<p>GuildUnion is still installed and shares guild chat too. Turn sharing off in one of the two (see <a href="#guildunion">GuildUnion</a>).</p>
+</div>
+</details>
+<details class="faq panel">
+<summary>An allied player is marked "(not checked yet)"</summary>
+<div>
+<p>Nobody of their guild is online to confirm they belong to it. It sorts itself out when one of their guildmates logs in. To check right away: Alliance tab, right-click the player, <strong>Check with /who</strong>.</p>
+</div>
+</details>
+<details class="faq panel">
+<summary>The text is too long for the Guild Info</summary>
+<div>
+<p>The game's limit is 500 characters. Shorten your own text, or the tags. The <code>LT:</code> lines are already short.</p>
+</div>
+</details>
+<p>Another problem? See <a href="help.html">Help</a>, or open an <a href="https://github.com/Oylex/la-taverne/issues">issue on GitHub</a>.</p></div></div>
+</main>
+<footer class="site-foot">
+<div class="inner">
+<p class="links"><a href="https://www.curseforge.com/wow/addons/la-taverne">CurseForge</a><a href="https://wowup.io/addons/2798027">WowUp</a><a href="https://github.com/Oylex/la-taverne">GitHub</a><a href="../fr/officers.html" hreflang="fr" class="lang-foot">Français</a></p>
+<p>Current version: La Taverne 1.8.0 for WoW Forever.</p>
+<p>Thanks to FlisherOfatale and NuCl34R for their contributions, to Sadance (GuildUnion) for the allied chat approach, and to Jimmy Gilbert (Coach Techno) for the video.</p>
+<p>La Taverne's code is under the MIT license. The names "La Taverne" and "Nation du Québec" and the lynx logo belong to the Nation du Québec guild, all rights reserved.</p>
+<p>World of Warcraft is a trademark of Blizzard Entertainment. This site isn't affiliated with Blizzard.</p>
+</div>
+</footer>
+</body>
+</html>

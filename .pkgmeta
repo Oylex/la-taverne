@@ -10,11 +10,13 @@ ignore:
   - .previews
   - branding
   - README.md
+  - CURSEFORGE.md
   - CHANGELOG.md
   - GUILD-RELAY.md
   - TESTING.md
   - CLAUDE.md
   - tests
+  - site
   - LICENSE
 
 # Release notes for CurseForge and GitHub: the notes of the version being tagged.
