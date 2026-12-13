@@ -128,6 +128,8 @@ main { max-width: 1200px; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
 .card h3 { margin: .7rem 0 .3rem; }
 .card p { margin: 0; color: var(--muted); font-size: .95rem; }
 .card .shot { margin: 0; }
+.card .shot .frame { width: auto; }
+.card .shot img { width: 100%; aspect-ratio: 1400 / 1110; object-fit: contain; }
 .card .shot figcaption { display: none; }
 
 .steps { counter-reset: step; list-style: none; padding: 0 !important; }
@@ -148,12 +150,12 @@ main { max-width: 1200px; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
 
 /* ---------- Screenshots ---------- */
 .shot { margin: 1.2rem 0; }
-.shot .frame { display: block; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: #0c0906; line-height: 0; }
-.shot img { width: 100%; height: auto; display: block; }
+.shot .frame { display: block; width: fit-content; max-width: 100%; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: #0c0906; line-height: 0; }
+.shot img { max-width: 100%; height: auto; display: block; } /* never wider than the picture itself */
 .shot.small { max-width: 420px; }
 .shot figcaption { color: var(--muted); font-size: .88rem; margin-top: .4rem; font-style: italic; }
 /* Screenshot not there yet: a labelled frame (site.js adds .missing) */
-.shot.missing .frame { cursor: default; pointer-events: none; }
+.shot.missing .frame { width: auto; cursor: default; pointer-events: none; }
 .shot.missing img { display: none; }
 .shot.missing .frame::before {
   content: attr(data-missing);
@@ -218,3 +220,17 @@ pre code { background: none; border: 0; padding: 0; }
 .note > p:last-child, .panel > p:last-child { margin-bottom: 0; }
 .side details > summary::after { content: " ▾"; }
 .side details[open] > summary::after { content: " ▴"; }
+
+/* One-sentence summary under a guide heading */
+.content > p.sum { color: var(--gold-soft); font-size: 1.05rem; margin: .4em 0 .8em; }
+
+/* Quick guide: all of it on one screen when the window is wide enough */
+.quick h1 { margin: 0; font-size: 1.7rem; }
+.quick .lead { margin: .1rem 0 .8rem; color: var(--muted); }
+.quick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(265px, 1fr)); gap: .7rem; }
+.quick-grid .panel { padding: .65rem .9rem; }
+.quick-grid h2 { margin: 0 0 .25rem; padding: 0; border: 0; font-size: 1.02rem; }
+.quick-grid h2 a { color: var(--gold); }
+.quick-grid ul { margin: 0; padding-left: 1rem; font-size: .88rem; line-height: 1.4; }
+.quick-grid li { margin: .18em 0; }
+.quick-grid li::marker { color: var(--gold-soft); }

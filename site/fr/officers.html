@@ -26,113 +26,114 @@
 <div class="inner">
 <a class="brand" href="index.html"><img src="../img/logo.webp" alt="" width="40" height="40">La Taverne</a>
 <button class="menu-btn" type="button" aria-expanded="false" aria-label="Menu">☰</button>
-<nav class="top-nav" aria-label="Menu"><a href="index.html">Accueil</a><a href="guide.html">Guide</a><a href="officers.html" aria-current="page">Officiers</a><a href="help.html">Aide</a><a href="news.html">Nouveautés</a><a class="lang" href="../en/officers.html" hreflang="en" lang="en">English</a></nav>
+<nav class="top-nav" aria-label="Menu"><a href="index.html">Accueil</a><a href="quick.html">Guide rapide</a><a href="guide.html">Guide</a><a href="officers.html" aria-current="page">Officiers</a><a href="help.html">Aide</a><a href="news.html">Nouveautés</a><a class="lang" href="../en/officers.html" hreflang="en" lang="en">English</a></nav>
 </div>
 </header>
 <main id="main">
 <div class="with-side"><aside class="side"><details open><summary>Sur cette page</summary><nav aria-label="Sur cette page"><div class="side-title">Sur cette page</div><a href="#before">Avant de commencer</a><a href="#one-guild">Votre guilde seule</a><a href="#link">Relier des guildes</a><a href="#link-1" class="sub">1. Ajouter les guildes</a><a href="#link-2" class="sub">2. Créer la clé</a><a href="#link-3" class="sub">3. Enregistrer et coller dans les infos de guilde</a><a href="#link-4" class="sub">4. Exporter vers les autres guildes</a><a href="#link-5" class="sub">5. Dans chaque guilde alliée</a><a href="#link-6" class="sub">6. Vérifier</a><a href="#changes">Changer l'alliance plus tard</a><a href="#relay">Relais de guilde</a><a href="#guildunion">Passer de GuildUnion à La Taverne</a><a href="#announce">Annoncer La Taverne à vos membres</a><a href="#troubleshooting">Si ça ne marche pas</a></nav></details></aside><div class="content"><h1>Guide des officiers</h1>
 <p>Ce guide est pour les officiers qui installent La Taverne pour leur guilde. Il se lit en dix minutes, et le travail se fait une fois.</p>
 <div class="note">
-<p><strong>En bref :</strong> dans votre guilde seule, il n'y a <strong>rien à configurer</strong>. Pour relier des guildes, un officier de la première guilde crée l'alliance, l'<strong>exporte</strong> vers un officier de chaque autre guilde, et chacun colle quelques lignes dans les <strong>infos de guilde</strong>. L'addon de chaque membre suit tout seul.</p>
+<p><strong>En bref :</strong> dans votre guilde seule, il n'y a <strong>rien à configurer</strong>. Pour relier des guildes, un officier de la première guilde crée l'alliance, l'<strong>exporte</strong> vers un officier de chaque autre guilde, et chacun colle quelques lignes dans les <strong>infos de guilde</strong>. L'addon de chaque membre suit tout seul.</p>
 </div>
 <h2 id="before">Avant de commencer</h2>
 <ul>
-<li><strong>Qui :</strong> l'onglet <strong>Configuration</strong> n'apparaît que pour les joueurs dont le rang peut <strong>modifier les infos de guilde</strong>. Ce sont eux qui font les étapes de ce guide.</li>
+<li><strong>Qui :</strong> l'onglet <strong>Configuration</strong> n'apparaît que pour les joueurs dont le rang peut <strong>modifier les infos de guilde</strong>. Ce sont eux qui font les étapes de ce guide.</li>
 <li><strong>Tout le monde a besoin de l'addon</strong> pour les groupes, les disponibilités, la carte et les métiers. Donnez-leur le lien de ce site, ou directement celui de <a href="https://www.curseforge.com/wow/addons/la-taverne">CurseForge</a> ou de <a href="https://wowup.io/addons/2798027">WowUp</a>.</li>
-<li><strong>Les membres sans La Taverne</strong> voient quand même le chat des guildes alliées ? Non : ils ne voient que leur propre chat de guilde. Mais leurs lignes à eux sont transmises aux alliés par le <a href="#relay">relais de guilde</a>.</li>
-<li><strong>Où La Taverne garde les réglages de la guilde :</strong> dans les <strong>infos de guilde</strong>, que seuls les officiers peuvent modifier et que tous les membres peuvent lire. La Taverne y ajoute quelques lignes courtes qui commencent par <code>LT:</code>, et ne touche pas au reste.</li>
+<li><strong>Les membres sans La Taverne</strong> voient quand même le chat des guildes alliées ? Non : ils ne voient que leur propre chat de guilde. Mais leurs lignes à eux sont transmises aux alliés par le <a href="#relay">relais de guilde</a>.</li>
+<li><strong>Où La Taverne garde les réglages de la guilde :</strong> dans les <strong>infos de guilde</strong>, que seuls les officiers peuvent modifier et que tous les membres peuvent lire. La Taverne y ajoute quelques lignes courtes qui commencent par <code>LT:</code>, et ne touche pas au reste.</li>
 </ul>
 <figure class="shot"><a class="frame" href="../img/fr/23-setup.webp" data-missing="Capture à venir
-fr/23-setup"><img src="../img/fr/23-setup.webp" alt="L&#x27;onglet Configuration" width="1400" height="1110" loading="lazy"></a><figcaption>L&#x27;onglet Configuration</figcaption></figure>
+fr/23-setup"><img src="../img/fr/23-setup.webp" alt="Onglet Configuration : droits d&#x27;invitation automatique, guildes membres et leurs tags, clé commune, cases du relais et lignes LT: des infos de guilde" width="1400" height="1088" loading="lazy"></a><figcaption>L&#x27;onglet Configuration</figcaption></figure>
 
 <h2 id="one-guild">Votre guilde seule</h2>
-<p>Rien à faire : dès que vos membres installent La Taverne, les groupes, les disponibilités, la carte, les métiers et l'onglet Alliance marchent entre eux.</p>
-<p>Deux réglages pour la guilde, dans <strong>Configuration</strong>, si vous voulez :</p>
+<p>Rien à faire : dès que vos membres installent La Taverne, les groupes, les disponibilités, la carte, les métiers et l'onglet Alliance marchent entre eux.</p>
+<p>Deux réglages pour la guilde, dans <strong>Configuration</strong>, si vous voulez :</p>
 <ul>
-<li><strong>Invitation automatique :</strong> qui peut l'utiliser : tout le monde, certains rangs seulement, ou personne.</li>
-<li><strong>Relais de guilde :</strong> activé par défaut. Voir <a href="#relay">plus bas</a>.</li>
+<li><strong>Invitation automatique :</strong> qui peut l'utiliser : tout le monde, certains rangs seulement, ou personne.</li>
+<li><strong>Relais de guilde :</strong> activé par défaut. Voir <a href="#relay">plus bas</a>.</li>
 </ul>
 <p>Après un changement, <strong>Enregistrer</strong>, puis collez le texte dans les infos de guilde (voir l'étape 3 ci-dessous).</p>
 <h2 id="link">Relier des guildes</h2>
-<p>Une <strong>Alliance de guildes</strong> réunit plusieurs guildes : chat de guilde partagé, groupes, disponibilités, carte, métiers et recrutement entre elles. Elle se fait en deux temps : une guilde la crée, puis chaque autre guilde l'importe.</p>
+<p>Une <strong>Alliance de guildes</strong> réunit plusieurs guildes : chat de guilde partagé, groupes, disponibilités, carte, métiers et recrutement entre elles. Elle se fait en deux temps : une guilde la crée, puis chaque autre guilde l'importe.</p>
 <h3 data-menu="1" id="link-1">1. Ajouter les guildes</h3>
-<p>Dans <strong>Configuration</strong>, partie <strong>Alliance de guildes</strong> :</p>
+<p>Dans <strong>Configuration</strong>, partie <strong>Alliance de guildes</strong> :</p>
 <ul>
-<li>ajoutez <strong>chaque guilde de l'alliance, la vôtre comprise</strong>, avec un <strong>tag</strong> court pour chacune (par exemple <code>NDQ</code>). Le tag s'affiche devant les lignes des alliés dans le chat ;</li>
+<li>ajoutez <strong>chaque guilde de l'alliance, la vôtre comprise</strong>, avec un <strong>tag</strong> court pour chacune (par exemple <code>NDQ</code>). Le tag s'affiche devant les lignes des alliés dans le chat ;</li>
 <li>écrivez le nom de chaque guilde <strong>exactement</strong> comme dans le jeu (majuscules et accents compris).</li>
 </ul>
 <h3 data-menu="1" id="link-2">2. Créer la clé</h3>
 <ul>
 <li><strong>Créez la clé</strong> (le bouton devient ensuite <strong>Changer la clé</strong>). C'est le mot de passe du canal caché par lequel les guildes communiquent.</li>
-<li><strong>Gardez-la pour les officiers</strong> : ne la mettez pas dans un message public ou sur Discord en clair. Les membres n'ont pas besoin de la connaître : leur addon la lit dans les infos de guilde.</li>
+<li><strong>Gardez-la pour les officiers</strong> : ne la mettez pas dans un message public ou sur Discord en clair. Les membres n'ont pas besoin de la connaître : leur addon la lit dans les infos de guilde.</li>
 </ul>
 <h3 data-menu="1" id="link-3">3. Enregistrer et coller dans les infos de guilde</h3>
 <ul>
-<li>Cliquez sur <strong>Enregistrer</strong>. Le jeu ne permet pas aux addons de modifier les infos de guilde : La Taverne affiche donc <strong>le nouveau texte complet</strong> à copier, c'est-à-dire votre texte actuel avec les lignes <code>LT:</code> ajoutées ou mises à jour.</li>
+<li>Cliquez sur <strong>Enregistrer</strong>. Le jeu ne permet pas aux addons de modifier les infos de guilde : La Taverne affiche donc <strong>le nouveau texte complet</strong> à copier, c'est-à-dire votre texte actuel avec les lignes <code>LT:</code> ajoutées ou mises à jour.</li>
 <li><strong>Copiez-le</strong> (Ctrl+A, Ctrl+C), ouvrez la fenêtre de guilde, <strong>Infos de guilde</strong>, remplacez tout le texte par celui-ci (Ctrl+A, Ctrl+V), et acceptez.</li>
-<li>Les infos de guilde sont limitées à <strong>500 caractères</strong> : La Taverne montre la longueur. Si c'est trop long, raccourcissez votre propre texte (pas les lignes <code>LT:</code>).</li>
+<li>Les infos de guilde sont limitées à <strong>500 caractères</strong> : La Taverne montre la longueur. Si c'est trop long, raccourcissez votre propre texte (pas les lignes <code>LT:</code>).</li>
 </ul>
 <figure class="shot"><a class="frame" href="../img/fr/24-setup-guildinfo.webp" data-missing="Capture à venir
-fr/24-setup-guildinfo"><img src="../img/fr/24-setup-guildinfo.webp" alt="Le texte à copier dans les infos de guilde après Enregistrer" width="1400" height="1110" loading="lazy"></a><figcaption>Le texte à copier dans les infos de guilde après Enregistrer</figcaption></figure>
+fr/24-setup-guildinfo"><img src="../img/fr/24-setup-guildinfo.webp" alt="Fenêtre avec quatre étapes numérotées et le texte sélectionné à copier dans les infos de guilde" width="1400" height="1088" loading="lazy"></a><figcaption>Le texte à copier dans les infos de guilde après Enregistrer</figcaption></figure>
 
-<p>Les lignes ressemblent à ceci (vous n'avez pas à les écrire vous-même) :</p>
-<p><code>LT:g:Nation du Québec:NDQ
+<p>Les lignes ressemblent à ceci (vous n'avez pas à les écrire vous-même) :</p>
+<pre><code>LT:g:Nation du Québec:NDQ
 LT:g:Autre Guilde:AG
-LT:k:la-clé-de-l'alliance</code></p>
+LT:k:la-clé-de-l'alliance
+</code></pre>
 <h3 data-menu="1" id="link-4">4. Exporter vers les autres guildes</h3>
 <ul>
-<li>Cliquez sur <strong>Exporter</strong> : La Taverne affiche un texte avec les guildes, les tags et la clé.</li>
+<li>Cliquez sur <strong>Exporter</strong> : La Taverne affiche un texte avec les guildes, les tags et la clé.</li>
 <li>Envoyez-le <strong>en privé</strong> à un officier de chaque guilde alliée (chuchotement, message privé Discord).</li>
 </ul>
 <figure class="shot"><a class="frame" href="../img/fr/25-setup-export.webp" data-missing="Capture à venir
-fr/25-setup-export"><img src="../img/fr/25-setup-export.webp" alt="La fenêtre Exporter" width="1400" height="1110" loading="lazy"></a><figcaption>La fenêtre Exporter</figcaption></figure>
+fr/25-setup-export"><img src="../img/fr/25-setup-export.webp" alt="Fenêtre d&#x27;export : les étapes pour l&#x27;autre officier et le texte sélectionné avec les guildes, les tags et la clé" width="1400" height="1088" loading="lazy"></a><figcaption>La fenêtre Exporter</figcaption></figure>
 
 <h3 data-menu="1" id="link-5">5. Dans chaque guilde alliée</h3>
-<p>Un officier de chaque guilde alliée, avec La Taverne installée :</p>
+<p>Un officier de chaque guilde alliée, avec La Taverne installée :</p>
 <ol>
-<li>ouvre <strong>Configuration</strong>, <strong>Importer</strong>, et colle le texte reçu ;</li>
-<li>vérifie la liste des guildes, puis <strong>Enregistrer</strong> ;</li>
+<li>ouvre <strong>Configuration</strong>, <strong>Importer</strong>, et colle le texte reçu ;</li>
+<li>vérifie la liste des guildes, puis <strong>Enregistrer</strong> ;</li>
 <li>colle le texte affiché dans les <strong>infos de guilde</strong> de sa guilde, comme à l'étape 3.</li>
 </ol>
 <h3 data-menu="1" id="link-6">6. Vérifier</h3>
 <ul>
 <li>L'addon de chaque membre lit les infos de guilde et rejoint l'alliance tout seul. Un membre déjà connecté peut faire <code>/reload</code> pour l'avoir tout de suite.</li>
-<li>Ouvrez l'onglet <strong>Alliance</strong> : une carte par guilde, avec les joueurs en ligne qui ont La Taverne. Écrivez une ligne dans le chat de guilde : les alliés la voient avec votre tag.</li>
-<li>Pas de carte pour une guilde ? Voir <a href="#troubleshooting">Si ça ne marche pas</a>.</li>
+<li>Ouvrez l'onglet <strong>Alliance</strong> : une carte par guilde, avec les joueurs en ligne qui ont La Taverne. Écrivez une ligne dans le chat de guilde : les alliés la voient avec votre tag.</li>
+<li>Pas de carte pour une guilde ? Voir <a href="#troubleshooting">Si ça ne marche pas</a>.</li>
 </ul>
 <h2 id="changes">Changer l'alliance plus tard</h2>
 <ul>
-<li><strong>Ajouter une guilde :</strong> chaque guilde de l'alliance doit la connaître. Un officier l'ajoute dans <strong>Configuration</strong>, <strong>Enregistrer</strong>, colle le texte dans ses infos de guilde, puis <strong>Exporte</strong> vers un officier de chaque guilde (la nouvelle comprise), qui <strong>Importe</strong>, <strong>Enregistre</strong> et colle aussi.</li>
-<li><strong>Retirer une guilde :</strong> même chose sans elle, dans chacune des guildes qui restent. Changez aussi la clé (ci-dessous), sinon la guilde retirée la connaît encore.</li>
-<li><strong>Changer la clé</strong> (si elle a circulé, ou après le départ d'une guilde) : <strong>Configuration</strong>, créer une nouvelle clé, <strong>Enregistrer</strong>, coller, puis <strong>Exporter</strong> vers toutes les guildes. Les addons passent au nouveau canal tout seuls ; l'ancien reste ouvert 10 minutes pour la transition.</li>
-<li><strong>Un membre quitte la guilde :</strong> rien à faire. Il perd l'accès aux infos de guilde, donc à la clé, de lui-même.</li>
+<li><strong>Ajouter une guilde :</strong> chaque guilde de l'alliance doit la connaître. Un officier l'ajoute dans <strong>Configuration</strong>, <strong>Enregistrer</strong>, colle le texte dans ses infos de guilde, puis <strong>Exporte</strong> vers un officier de chaque guilde (la nouvelle comprise), qui <strong>Importe</strong>, <strong>Enregistre</strong> et colle aussi.</li>
+<li><strong>Retirer une guilde :</strong> même chose sans elle, dans chacune des guildes qui restent. Changez aussi la clé (ci-dessous), sinon la guilde retirée la connaît encore.</li>
+<li><strong>Changer la clé</strong> (si elle a circulé, ou après le départ d'une guilde) : <strong>Configuration</strong>, créer une nouvelle clé, <strong>Enregistrer</strong>, coller, puis <strong>Exporter</strong> vers toutes les guildes. Les addons passent au nouveau canal tout seuls ; l'ancien reste ouvert 10 minutes pour la transition.</li>
+<li><strong>Un membre quitte la guilde :</strong> rien à faire. Il perd l'accès aux infos de guilde, donc à la clé, de lui-même.</li>
 </ul>
 <h2 id="relay">Relais de guilde</h2>
 <p>Les membres sans La Taverne ne peuvent pas partager leur chat de guilde eux-mêmes. Un joueur de la guilde qui a La Taverne s'en charge pour eux, choisi tout seul (en ville d'abord, jamais en donjon ou en raid). Il transmet aussi les positions de carte des membres qui les partagent avec OpenMap. Rien n'est écrit dans le vrai chat de guilde.</p>
 <ul>
-<li><strong>Activé par défaut</strong>, en deux cases : <strong>Chat de guilde</strong> et <strong>Positions OpenMap</strong>. Pour en couper un pour toute la guilde : <strong>Configuration</strong>, <strong>Relais de guilde</strong>, décochez-le, <strong>Enregistrer</strong>, puis collez dans les infos de guilde.</li>
+<li><strong>Activé par défaut</strong>, en deux cases : <strong>Chat de guilde</strong> et <strong>Positions OpenMap</strong>. Pour en couper un pour toute la guilde : <strong>Configuration</strong>, <strong>Relais de guilde</strong>, décochez-le, <strong>Enregistrer</strong>, puis collez dans les infos de guilde.</li>
 <li>Chaque joueur peut aussi arrêter d'aider dans ses <strong>Options</strong>.</li>
 <li>L'onglet Alliance montre qui relaie pour chaque guilde.</li>
 </ul>
 <h2 id="guildunion">Passer de GuildUnion à La Taverne</h2>
 <ul>
-<li><strong>Importer &gt; Depuis GuildUnion</strong> reprend les guildes et les tags de GuildUnion (ses lignes <code>GU:</code> dans les infos de guilde). Ajoutez la clé, <strong>Enregistrer</strong>, et collez : les lignes des deux addons tiennent ensemble dans les infos de guilde.</li>
+<li><strong>Importer &gt; Depuis GuildUnion</strong> reprend les guildes et les tags de GuildUnion (ses lignes <code>GU:</code> dans les infos de guilde). Ajoutez la clé, <strong>Enregistrer</strong>, et collez : les lignes des deux addons tiennent ensemble dans les infos de guilde.</li>
 <li><strong>Tant que les deux addons sont installés</strong> chez un joueur, un seul doit partager le chat de guilde, sinon les lignes alliées s'affichent deux fois. Dans La Taverne, l'option est dans les <strong>Options</strong> (elle n'apparaît que quand GuildUnion est chargé).</li>
 <li>Une fois que tout le monde a La Taverne, vos membres peuvent désinstaller GuildUnion, et vous pouvez retirer ses lignes <code>GU:</code> des infos de guilde.</li>
 </ul>
 <h2 id="announce">Annoncer La Taverne à vos membres</h2>
-<p>Un message à copier dans votre Discord ou votre message du jour :</p>
+<p>Un message à copier dans votre Discord ou votre message du jour :</p>
 <div class="panel">
-<p>La guilde utilise maintenant <strong>La Taverne</strong> : chat de guilde partagé avec nos guildes alliées, recherche de groupes, qui est disponible, carte et métiers. Installez-la avec CurseForge ou WowUp, et lisez le guide : https://lataverne.oylex.com</p>
+<p>La guilde utilise maintenant <strong>La Taverne</strong> : chat de guilde partagé avec nos guildes alliées, recherche de groupes, qui est disponible, carte et métiers. Installez-la avec CurseForge ou WowUp, et lisez le guide : https://lataverne.oylex.com</p>
 </div>
 <h2 id="troubleshooting">Si ça ne marche pas</h2>
 <details class="faq panel">
 <summary>Une guilde alliée n'apparaît pas dans l'onglet Alliance</summary>
 <div>
 <ul>
-<li>Ses infos de guilde contiennent-elles les lignes <code>LT:</code> ? Un officier a peut-être oublié de coller le texte après <strong>Enregistrer</strong>.</li>
-<li>Les deux guildes ont-elles <strong>la même clé</strong> et <strong>la même liste de guildes</strong> (chacune s'y liste elle-même) ? Le plus simple : réexporter depuis une guilde et réimporter dans l'autre.</li>
-<li>Le nom de la guilde est-il écrit exactement comme dans le jeu ?</li>
+<li>Ses infos de guilde contiennent-elles les lignes <code>LT:</code> ? Un officier a peut-être oublié de coller le texte après <strong>Enregistrer</strong>.</li>
+<li>Les deux guildes ont-elles <strong>la même clé</strong> et <strong>la même liste de guildes</strong> (chacune s'y liste elle-même) ? Le plus simple : réexporter depuis une guilde et réimporter dans l'autre.</li>
+<li>Le nom de la guilde est-il écrit exactement comme dans le jeu ?</li>
 <li>Il faut au moins un joueur de cette guilde en ligne avec La Taverne.</li>
 </ul>
 </div>
@@ -144,9 +145,9 @@ fr/25-setup-export"><img src="../img/fr/25-setup-export.webp" alt="La fenêtre E
 </div>
 </details>
 <details class="faq panel">
-<summary>Un joueur allié est marqué « (non vérifié) »</summary>
+<summary>Un joueur allié est marqué « (pas encore vérifié) »</summary>
 <div>
-<p>Personne de sa guilde n'est en ligne pour confirmer qu'il en fait partie. Ça se règle tout seul quand un de ses compagnons de guilde se connecte. Pour vérifier tout de suite : onglet Alliance, clic droit sur le joueur, <strong>Vérifier avec /who</strong>.</p>
+<p>Personne de sa guilde n'est en ligne pour confirmer qu'il en fait partie. Ça se règle tout seul quand un de ses compagnons de guilde se connecte. Pour vérifier tout de suite : onglet Alliance, clic droit sur le joueur, <strong>Vérifier avec /who</strong>.</p>
 </div>
 </details>
 <details class="faq panel">
@@ -155,14 +156,14 @@ fr/25-setup-export"><img src="../img/fr/25-setup-export.webp" alt="La fenêtre E
 <p>La limite du jeu est de 500 caractères. Raccourcissez votre propre texte, ou les tags. Les lignes <code>LT:</code> sont déjà courtes.</p>
 </div>
 </details>
-<p>Autre souci ? Voyez l'<a href="help.html">Aide</a>, ou ouvrez une <a href="https://github.com/Oylex/la-taverne/issues">issue sur GitHub</a>.</p></div></div>
+<p>Autre souci ? Voyez l'<a href="help.html">Aide</a>, ou ouvrez une <a href="https://github.com/Oylex/la-taverne/issues">issue sur GitHub</a>.</p></div></div>
 </main>
 <footer class="site-foot">
 <div class="inner">
 <p class="links"><a href="https://www.curseforge.com/wow/addons/la-taverne">CurseForge</a><a href="https://wowup.io/addons/2798027">WowUp</a><a href="https://github.com/Oylex/la-taverne">GitHub</a><a href="../en/officers.html" hreflang="en" class="lang-foot">English</a></p>
-<p>Version actuelle : La Taverne 1.8.0 pour WoW Forever.</p>
+<p>Version actuelle : La Taverne 1.8.0 pour WoW Forever.</p>
 <p>Merci à FlisherOfatale et NuCl34R pour leurs contributions, à Sadance (GuildUnion) pour l'approche du chat allié, et à Jimmy Gilbert (Coach Techno) pour la vidéo.</p>
-<p>Le code de La Taverne est sous licence MIT. Les noms « La Taverne » et « Nation du Québec » et le logo du lynx appartiennent à la guilde Nation du Québec, tous droits réservés.</p>
+<p>Le code de La Taverne est sous licence MIT. Les noms « La Taverne » et « Nation du Québec » et le logo du lynx appartiennent à la guilde Nation du Québec, tous droits réservés.</p>
 <p>World of Warcraft est une marque de Blizzard Entertainment. Ce site n'est pas affilié à Blizzard.</p>
 </div>
 </footer>
