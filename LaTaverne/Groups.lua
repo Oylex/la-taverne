@@ -1617,6 +1617,11 @@ function Groups:Accept(key, role)
     local l = self:GetMine()
     local p = l and l.pending[key]
     if not p or p.status ~= "request" or not self:CanPlay(p, role) then return end
+    -- The party lead went to someone else: no invitation can follow, so they aren't told yes.
+    if not self:IsLeading() then
+        ns.Print(L["You're not the party leader: La Taverne can't invite. Get the lead back, or remove your group."])
+        return
+    end
     -- No room left (an invitation nobody answered yet doesn't count: the first one in has it).
     local n = Count(l.members)
     for _, other in pairs(l.pending) do

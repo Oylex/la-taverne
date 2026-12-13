@@ -1899,15 +1899,19 @@ local function CanRemoveMineFirst()
 end
 
 -- The last step of joining or accepting, once the role and the note are chosen: send(), after
--- asking to remove my group when it's in the way. problem() says why it can't be sent any more
+-- asking to remove my group when it's in the way. l: the group joined.
+-- problem() says why it can't be sent any more
 -- (the group filled up meanwhile...), or nil. Everything is read again at the click on Yes: my
 -- group only goes when send() follows.
-local function SendRemovingMine(question, problem, send)
+local function SendRemovingMine(l, question, problem, send)
     local why = problem()
     if not why and not CanRemoveMineFirst() then why = JoinBlocked() end
     if why then return ns.Print(why) end
     if not CanRemoveMineFirst() then return send() end
     local mineId = ns.Groups:GetMine().id
+    if ns.Groups:IsLeaderAway(l) then
+        question = question .. "\n\n|cffff9900" .. L["That group's leader is offline: nothing happens until they're back."] .. "|r"
+    end
     ns.ConfirmDialog({
         kind = "removeMine",
         text = question .. "\n\n|cffb0b0b0" .. L["The players you invited and those who asked to join see it closed."] .. "|r",
@@ -1932,7 +1936,7 @@ end
 -- most goes first, the leader can move me to another of them. Nothing ticked: ask.
 local function AcceptInvitation(button, l)
     local function Reply(role, offered)
-        SendRemovingMine(L["Remove your group and accept the invitation?"], function()
+        SendRemovingMine(l, L["Remove your group and accept the invitation?"], function()
             return not ns.Groups:IsInvitedTo(l.id) and L["You're no longer invited to that group."] or nil
         end, function() ns.Groups:ReplyInvitation(l.id, true, role, offered) end)
     end
@@ -1953,7 +1957,7 @@ end
 -- Send my request to join l. role: picked just now (it gets ticked at the top), or nil: the
 -- ones ticked there. note: for the leader, or nil.
 local function SendRequest(l, role, note)
-    SendRemovingMine(L["Remove your group and ask to join?"], function()
+    SendRemovingMine(l, L["Remove your group and ask to join?"], function()
         -- (the leader invited me while a window was open: they'd ignore a request)
         if ns.Groups:IsInvitedTo(l.id) then return L["You're invited to that group: answer the invitation instead."] end
         if not ns.Groups:TakesRequests(l.id) then return L["That group isn't looking for players any more."] end
@@ -2126,7 +2130,8 @@ local function InitGroupRow(row, l, invite)
         row.button:SetScript("OnClick", function(button) Join(button, l, IsShiftKeyDown()) end)
         if CanRemoveMineFirst() then
             tip[#tip + 1] = "|cffff9900" .. L["Asks first: your group is removed, then your request is sent."] .. "|r"
-            row.status:SetText("|cffff9900" .. L["Your group will be removed."] .. "|r")
+            row.status:SetText("|cffff9900" .. (ns.Groups:IsLeaderAway(l) and (L["Leader offline"] .. " · ") or "")
+                .. L["Your group will be removed."] .. "|r")
         elseif ns.Groups:GetMine() then
             row.status:SetText("|cffff9900" .. L["Your group will be removed if you're accepted."] .. "|r")
         elseif ns.Groups:IsLeaderAway(l) then

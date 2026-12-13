@@ -143,7 +143,7 @@ Linking guilds is done once by an officer of each guild:
 
 1. **Setup** tab: add the allied guilds and a tag for each, create the key, then **Save**. The game doesn't let addons change the Guild Info, so La Taverne shows the new Guild Info text to copy and paste: your current text with a few short lines starting with `LT:` added, the rest left alone.
 2. **Export**, and send the text to an officer of each allied guild. They paste it with **Import**, then **Save**.
-3. Every member's addon reads the Guild Info and connects on its own. Members who leave the guild lose access by themselves.
+3. Every member's addon reads the Guild Info and connects on its own. Members who leave the guild can't read it any more, but may still have the key: change it (**Setup**, then **Export** again) if one leaves on bad terms.
 
 ### Options
 
@@ -308,7 +308,7 @@ Le lien entre les guildes se fait une fois, par un officier de chaque guilde :
 
 1. Onglet **Configuration** : ajoutez les guildes alliées avec un tag pour chacune, créez la clé, puis **Enregistrer**. Le jeu ne permet pas aux addons de modifier les infos de guilde : La Taverne affiche donc le nouveau texte à copier-coller, c'est-à-dire votre texte actuel avec quelques lignes courtes commençant par `LT:` en plus, le reste tel quel.
 2. **Exporter**, et envoyez le texte à un officier de chaque guilde alliée. Il le colle avec **Importer**, puis **Enregistrer**.
-3. L'addon de chaque membre lit les infos de guilde et se connecte tout seul. Les membres qui quittent la guilde perdent l'accès d'eux-mêmes.
+3. L'addon de chaque membre lit les infos de guilde et se connecte tout seul. Les membres qui quittent la guilde ne peuvent plus les lire, mais peuvent encore avoir la clé : changez-la (**Configuration**, puis **Exporter** à nouveau) si l'un d'eux part en mauvais termes.
 
 ### Options
 

@@ -268,9 +268,10 @@ local function UpdateRequestCard()
             if first then others = others + 1 else first = p end
         end
     end
-    -- (group full or in progress: nothing to accept, the requests wait in My group)
+    -- (group full or in progress, or the party lead passed on: I can't accept, the requests wait in
+    -- My group)
     local mine = ns.Groups:GetMine()
-    if not first or not ns.Groups:IsOpen(mine) or ns.db.requestCard == false or Held() then
+    if not first or not ns.Groups:IsOpen(mine) or not ns.Groups:IsLeading() or ns.db.requestCard == false or Held() then
         if reqCard then reqCard:Hide() end
         return
     end

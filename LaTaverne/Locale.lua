@@ -1792,6 +1792,7 @@ if GetLocale() == "frFR" then
     L["Choose your role: it gets ticked at the top."] = "Choisissez votre rôle : il sera coché en haut."
     L["A note for the leader (optional)"] = "Une note pour le chef (facultatif)"
     L["Your group will be removed."] = "Votre groupe sera retiré."
+    L["That group's leader is offline: nothing happens until they're back."] = "Le chef de ce groupe est hors ligne : rien ne se passe avant son retour."
     L["Remove your group and ask to join?"] = "Retirer votre groupe et demander à rejoindre ?"
     L["Remove your group and accept the invitation?"] = "Retirer votre groupe et accepter l'invitation ?"
     L["Asks first: your group is removed, then your request is sent."] = "Vous confirmez d'abord : votre groupe est retiré, puis votre demande est envoyée."
