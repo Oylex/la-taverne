@@ -4572,7 +4572,7 @@ local function BuildPlannedPanel()
     p.missing = NewLabel(p, "", "GameFontHighlightSmall")
     p.missing:SetPoint("BOTTOMRIGHT", p.rosterHeader.line, "TOPRIGHT", 0, 4)
     p.empty = NewLabel(p, L["Nobody has signed up yet."], "GameFontDisable")
-    p.empty:SetPoint("TOP", 0, -248)
+    p.empty:SetPoint("TOP", 0, -300) -- under the leader's own row (the list: its title, then them)
     p.list = NewScrollList(p, 36, function(row, e)
         if not row.built then
             RowBackground(row)

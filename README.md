@@ -243,7 +243,7 @@ Tout marche tout de suite dans votre guilde. Le lien avec les guildes alliées s
 
 - Les membres qui n'utilisent pas La Taverne ne peuvent pas partager leur chat de guilde eux-mêmes. Un joueur de leur guilde qui utilise La Taverne transmet leurs lignes aux guildes alliées pour eux : le **relais**, choisi tout seul parmi ceux qui aident (les joueurs en ville d'abord, jamais en donjon ou en raid). Rien n'est écrit dans le vrai chat de guilde.
 - Il transmet aussi la position sur la carte des membres qui la partagent avec OpenMap.
-- Les joueurs transmis par un relais sont vérifiés aussi : une ligne transmise par un relais dont vous pouvez vous porter garant confirme son auteur ; d'un relais dont personne ne se porte garant, ils sont marqués « (non vérifié) », et quelqu'un que le jeu montre dans une autre guilde est caché.
+- Les joueurs transmis par un relais sont vérifiés aussi : une ligne transmise par un relais dont vous pouvez vous porter garant confirme son auteur ; d'un relais dont personne ne se porte garant, ils sont marqués « (pas encore vérifié) », et quelqu'un que le jeu montre dans une autre guilde est caché.
 - Chaque joueur avec La Taverne aide par défaut ; pour arrêter : **Options > Chat de guilde partagé > Aider à relayer pour ma guilde**. Les officiers peuvent désactiver le relais pour toute la guilde dans **Configuration**.
 - L'onglet Alliance et l'infobulle du bouton de la minicarte indiquent qui relaie pour chaque guilde.
 
