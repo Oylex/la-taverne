@@ -2,13 +2,13 @@
 (function () {
   "use strict";
 
-  // Remember the language chosen with the switch (used by /index.html).
-  document.querySelectorAll("a.lang").forEach(function (a) {
+  // Remember the language chosen with the switch, top or bottom (used by /index.html). Only a click
+  // counts: opening a link to an English page doesn't change the default.
+  document.querySelectorAll("a.lang, a.lang-foot").forEach(function (a) {
     a.addEventListener("click", function () {
-      try { localStorage.setItem("lt-lang", a.getAttribute("hreflang")); } catch (e) {}
+      try { localStorage.setItem("lt-lang-choice", a.getAttribute("hreflang")); } catch (e) {}
     });
   });
-  try { localStorage.setItem("lt-lang", document.documentElement.lang); } catch (e) {}
 
   // Keep the section when switching language (same anchors in both).
   document.querySelectorAll("a.lang").forEach(function (a) {
