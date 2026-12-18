@@ -283,6 +283,8 @@ local DEFAULTS = {
     },
 }
 
+ns.DEFAULTS = DEFAULTS -- (/taverne test, Saved variables)
+
 local function ApplyDefaults(target, defaults)
     for key, value in pairs(defaults) do
         if target[key] == nil then
@@ -832,25 +834,24 @@ SlashCmdList.LATAVERNE = function(msg)
         ns.Print("v" .. ns.version .. " - commands:")
         ns.Print("/taverne - open or close the window")
         ns.Print("/taverne autoinvite - turn keyword auto-invite on or off")
-        ns.Print("/taverne errors [clear] - error report to send to the author")
+        ns.Print("/taverne debug - everything useful about a problem, errors first, in one text to copy and send")
+        ns.Print("/taverne test - the test window: checks to run, one result to copy")
         ns.Print("/taverne relay - guild relay report: who relays for each guild, and how it goes")
         ns.Print("/taverne roster - guild roster, notes and roster history, as text to copy")
-        ns.Print("/taverne debug - everything useful about a problem, in one text to copy and send")
         ns.Print("/taverne clearcache - forget remembered players (vouching, guild rosters), then reload")
-        -- Testing and diagnostics: listed only in test mode (they still work outside it).
+        -- Testing tools: listed only in test mode (they still work outside it).
         if ns.db and ns.db.dev and ns.db.dev.sandbox then
             ns.Print("Test mode:")
-            ns.Print("/taverne dev - test mode (sandbox) status and settings")
+            ns.Print("/taverne testguild [on | off | status | <setting>] - test guild mode; /taverne testguild help lists the rest")
             ns.Print("/taverne demo - example players and groups, for screenshots (nothing is sent; /reload to leave)")
             ns.Print("/taverne g <text> - fake guild chat")
+            ns.Print("/taverne msglog - the message log window")
             ns.Print("/taverne ally - allied guilds: what was read from the guild info")
             ns.Print("/taverne map - positions on the map: what's shared and shown")
             ns.Print("/taverne recipes [find <text> | ask <id or text> | share | help | save | sweep] - the recipe catalog, my characters' recipes, asking who can make one")
             ns.Print("/taverne recruit [on | off] - recruiting: my flags, and the recruiters and candidates heard")
-            ns.Print("/taverne test [all|env|api|names|guild|chan] - run diagnostics")
             ns.Print("/taverne who <name> - look a name up in the guild roster")
-            ns.Print("/taverne probe - relay measurements (list)")
-            ns.Print("/taverne copy - reopen the output window")
+            ns.Print("/taverne probe - measurements for the plans (list)")
         end
     end
 end

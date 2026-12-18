@@ -1,31 +1,38 @@
--- /taverne dev: sandbox mode, a simulated guild for testing without touching the real one.
+-- /taverne testguild (and /taverne dev): test guild mode, a simulated guild for testing without
+-- touching the real one. /taverne debug: the one report.
 local ADDON, ns = ...
 ns.PerfMark("Dev")
 local L = ns.Log
 
 local function q(v) return "[" .. tostring(v) .. "]" end
 
-local function Status()
+-- Test guild mode's state, as lines (the debug report's Test guild section, /taverne testguild status).
+function ns.TestGuildStatusLines()
     local dev = ns.db.dev
-    wipe(ns.log)
-    L("LaTaverne", ns.version, "dev status", date("%Y-%m-%d %H:%M:%S"))
-    L("me", q(ns.FullName("player")))
+    local lines = { "me " .. q(ns.FullName("player")) }
     if dev.sandbox then
-        L("sandbox: ON (nothing is sent to the real guild)")
-        L("test channel", ns.Comm:GetChannelName(), "ready", ns.Comm:IsReady() and "yes" or "no",
-            ns.Comm:JoinFailed() and "(join FAILED - wrong password or banned)" or "")
-        L("fake guild", q(dev.guildName))
-        L("fake guild info", q(dev.infoText))
+        lines[#lines + 1] = "test guild: ON (nothing is sent to the real guild)"
+        lines[#lines + 1] = format("test channel %s, ready %s%s", tostring(ns.Comm:GetChannelName()),
+            ns.Comm:IsReady() and "yes" or "no", ns.Comm:JoinFailed() and " (join FAILED - wrong password or banned)" or "")
+        lines[#lines + 1] = "fake guild " .. q(dev.guildName)
+        lines[#lines + 1] = "fake guild info " .. q(dev.infoText)
         local names = {}
         for _, entry in pairs(dev.roster) do names[#names + 1] = entry.name end
         table.sort(names)
-        L("fake roster (me +", #names .. "):", #names > 0 and table.concat(names, ", ") or "nobody else")
+        lines[#lines + 1] = format("fake roster (me + %d): %s", #names, #names > 0 and table.concat(names, ", ") or "nobody else")
     else
-        L("sandbox: OFF (real guild)")
-        L("guild", q(ns.Guild:GetName()), "roster", ns.Guild:GetRosterCount())
+        lines[#lines + 1] = "test guild: OFF (real guild)"
+        lines[#lines + 1] = format("guild %s, roster %s", q(ns.Guild:GetName()), tostring(ns.Guild:GetRosterCount()))
     end
     local s = ns.Comm.stats
-    L("messages sent", s.sent, "received", s.received, "rejected", s.rejected)
+    lines[#lines + 1] = format("messages sent %d, received %d, rejected %d", s.sent, s.received, s.rejected)
+    return lines
+end
+
+local function Status()
+    wipe(ns.log)
+    L("LaTaverne", ns.version, "test guild status", date("%Y-%m-%d %H:%M:%S"))
+    for _, line in ipairs(ns.TestGuildStatusLines()) do L(line) end
     ns.ShowCopyWindow()
 end
 
@@ -262,25 +269,38 @@ subcommands.group = function(arg)
     end
 end
 
-ns.commands.dev = function(arg)
-    local sub, rest = arg:match("^(%S*)%s*(.-)$")
-    local handler = subcommands[(sub or ""):lower()]
-    if handler then
-        handler(rest or "")
-    else
-        ns.Print("/taverne dev [status] - show test mode settings")
-        ns.Print("/taverne dev on | off - sandbox on or off (off needs 'confirm')")
-        ns.Print("/taverne dev guild <name> - fake guild name")
-        ns.Print("/taverne dev info <text> - fake guild info text (empty to clear), lines separated by ;")
-        ns.Print("/taverne dev add | remove <Firstname Lastname> - fake roster")
-        ns.Print("/taverne dev clear - empty the fake roster")
-        ns.Print("/taverne dev ping [text] - message the other testers, they answer back")
-        ns.Print("/taverne dev say <Firstname Lastname>: <text> - a test guild member without La Taverne says a line (the guild relay passes it on)")
-        ns.Print("/taverne dev walk <Firstname Lastname> - a test guild member without La Taverne shares their place through OpenMap (the guild relay passes it on); again to stop")
-        ns.Print("/taverne dev expiry - show the availability expiry popup now (be available first)")
-        ns.Print("/taverne dev group <size> [title] - a fake open group of that size (2 to 40), with that title if given, in Groups; again, or 0, to remove it")
-    end
+subcommands.toggle = function()
+    SetSandbox(not ns.db.dev.sandbox)
 end
+
+local function Help()
+    ns.Print("/taverne testguild - test guild mode on or off (asks, then reloads); on | off")
+    ns.Print("/taverne testguild status - test guild settings")
+    ns.Print("/taverne testguild guild <name> - fake guild name")
+    ns.Print("/taverne testguild info <text> - fake guild info text (empty to clear), lines separated by ;")
+    ns.Print("/taverne testguild add | remove <Firstname Lastname> - fake roster; clear - empty it")
+    ns.Print("/taverne testguild ping [text] - message the other testers, they answer back")
+    ns.Print("/taverne testguild say <Firstname Lastname>: <text> - a member without La Taverne says a line (the guild relay passes it on)")
+    ns.Print("/taverne testguild walk <Firstname Lastname> - a member without La Taverne shares their place through OpenMap; again to stop")
+    ns.Print("/taverne testguild expiry - the availability expiry popup now (be available first)")
+    ns.Print("/taverne testguild group <size> [title] - a fake open group of that size (2 to 40); again, or 0, to remove it")
+    ns.Print("The same in the test guild window (Test guild button on the main window, in test mode).")
+end
+subcommands.help = Help
+
+-- /taverne testguild (plan 23): the test guild as its own mode. Nothing after it: switch it.
+-- /taverne dev stays as an alias (nothing after it: the status, as before).
+local function TestGuildCommand(arg, bare)
+    local sub, rest = arg:match("^(%S*)%s*(.-)$")
+    sub = (sub or ""):lower()
+    if sub == "" then sub = bare end
+    local handler = subcommands[sub]
+    if handler then handler(rest or "") else Help() end
+end
+
+ns.commands.testguild = function(arg) TestGuildCommand(arg, "toggle") end
+ns.commands.dev = function(arg) TestGuildCommand(arg, "status") end
+ns.TestGuildCommand = function(sub, rest) local h = subcommands[sub] if h then h(rest or "") end end
 
 -- Ping / pong between testers, through the real messaging layer.
 ns.Comm:On("DEV_PING", function(sender, payload, isSelf)
@@ -293,6 +313,7 @@ ns.Comm:On("DEV_PONG", function(sender, payload, isSelf)
     if isSelf or not ns.IsMe(payload.to) then return end
     L("PONG from", q(sender), q(payload.text))
     if ns.MockGuild then ns.MockGuild:AddSystem("PONG from " .. sender) end
+    if ns.OnTestPong then ns.OnTestPong(sender) end -- (/taverne test, Test channel ping)
 end)
 
 -- /taverne clearcache: forget what La Taverne remembers about other players (vouching evidence,
@@ -304,10 +325,17 @@ ns.commands.clearcache = function()
     ReloadUI()
 end
 
--- /taverne debug: everything useful to look into a problem, in one text to copy: version and
--- game, the error report, the alliance (as /taverne ally), the guild relay's report, the message
--- log (if it's recording), and which related addons are loaded. Never the text of chat lines.
-ns.commands.debug = function()
+-- /taverne debug: the one report (plan 23). Everything useful to look into a problem, errors
+-- first, in one text to copy. Never the text of chat lines. Its window also holds the recorders:
+-- the message log (Record messages, Always record: the same settings as /taverne msglog's window)
+-- and the chat watch. Each section in a pcall: one that breaks says so and the rest still comes.
+local function Count(t)
+    local n = 0
+    for _ in pairs(t or {}) do n = n + 1 end
+    return n
+end
+
+local function DebugText()
     local out = {}
     local function Add(text) out[#out + 1] = text end
     local function Section(title)
@@ -321,10 +349,10 @@ ns.commands.debug = function()
     local version, build, _, toc = GetBuildInfo()
     Add(format("La Taverne %s debug report, %s", tostring(ns.version), date("%Y-%m-%d %H:%M:%S")))
     Add(format("Me: %s, guild [%s]%s; game %s (%s, toc %s), %s; gamepad UI %s",
-        tostring(ns.FullName("player")), tostring(ns.Guild:GetName()), ns.Guild:IsSandbox() and " (test mode)" or "",
+        tostring(ns.FullName("player")), tostring(ns.Guild:GetName()), ns.Guild:IsSandbox() and " (test guild)" or "",
         tostring(version), tostring(build), tostring(toc), GetLocale(), ns.GamepadUI() and "on" or "off"))
     local addons = {}
-    for _, name in ipairs({ "GuildUnion", "Chattynator", "OpenMap", "BugSack", "!BugGrabber" }) do
+    for _, name in ipairs({ "GuildUnion", "Chattynator", "OpenMap", "BugSack", "!BugGrabber", "ElvUI", "Prat-3.0" }) do
         local loaded = C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded(name)
         if loaded then
             local v = C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(name, "Version")
@@ -333,12 +361,14 @@ ns.commands.debug = function()
     end
     Add("Related addons loaded: " .. (#addons > 0 and table.concat(addons, ", ") or "none"))
     Add(format("Remembered: vouching %d players, guild rosters %d, allied chat lines %d (not listed)",
-        ns.db.vouchLedger and (function() local n = 0 for _ in pairs(ns.db.vouchLedger) do n = n + 1 end return n end)() or 0,
-        ns.db.rosterSnapshots and (function() local n = 0 for _ in pairs(ns.db.rosterSnapshots) do n = n + 1 end return n end)() or 0,
-        #(ns.db.allyLog or {})))
+        Count(ns.db.vouchLedger), Count(ns.db.rosterSnapshots), #(ns.db.allyLog or {})))
 
     Section("Errors")
     Try(function() Add(ns.Errors:Report()) end)
+    if ns.Guild:IsSandbox() then
+        Section("Test guild")
+        Try(function() for _, line in ipairs(ns.TestGuildStatusLines()) do Add(line) end end)
+    end
     Section("Alliance")
     Try(function()
         ns.Alliance.StatusLines(function(...)
@@ -347,10 +377,40 @@ ns.commands.debug = function()
             Add(table.concat(parts, " "))
         end)
     end)
-    Section("My group and sending")
+    Section("My things")
     Try(function()
         Add(ns.Groups:ListingText())
         Add(ns.Comm:QueueText())
+    end)
+    Try(function()
+        local P = ns.Players
+        Add("Available: " .. (P:IsActive() and format("yes%s, %s left", P:IsPaused() and " (paused)" or "",
+            P:Remaining() and format("%d min", math.floor(P:Remaining() / 60)) or "no end") or "no"))
+    end)
+    Try(function()
+        local c = ns.Calls and ns.Calls:Mine()
+        Add("Zone call: " .. (c and format("%s, %d min left", tostring(c.kind), math.floor((c.ends - GetServerTime()) / 60)) or "none"))
+    end)
+    Try(function()
+        local set = ns.Invites:GetSet()
+        Add(format("Auto-invite: %s%s, keyword set %s", ns.Invites:IsActive() and "on" or "off",
+            ns.Invites:IsActive() and format(" (%s min left)", tostring(ns.Invites:MinutesLeft())) or "",
+            set and format("[%s] (%d keywords)", tostring(set.name), #(set.words or set.keywords or {})) or "none"))
+    end)
+    Try(function()
+        Add(format("Map: sharing my position %s, guild dots %s, allied dots %s", ns.db.allyMap.share and "on" or "off",
+            ns.db.allyMap.showGuild and "on" or "off", ns.db.allyMap.showAllies and "on" or "off"))
+    end)
+    Try(function()
+        local R = ns.Recruit
+        Add(format("Recruiting: recruiting %s, looking for a guild %s, watching %s", R:IsRecruiting() and "yes" or "no",
+            R:GetJoin() and "yes" or "no", R:IsWatching() and "yes" or "no"))
+    end)
+    Section("Planned groups")
+    Try(function()
+        local st = ns.Schedule:Stats()
+        Add(format("Held %d (mine %d, weekly %d, not confirmed %d, cancelled %d); my sign-ups not acknowledged %d",
+            st.held, st.mine, st.weekly or 0, st.unconfirmed, st.cancelled, st.unacked))
     end)
     if ns.Relay and ns.Relay.ReportText then
         Section("Guild relay")
@@ -358,26 +418,69 @@ ns.commands.debug = function()
     end
     Section("Sent")
     Try(function() Add(ns.Comm:SentText()) end)
+    if ns.lastTestRun then
+        Section("Last test run")
+        Add(ns.lastTestRun)
+    end
     Section("Message log")
     Try(function()
         if ns.Comm:IsLogging() then
             Add(ns.Comm:LogText({}, {}))
         else
             Add(ns.Comm:UnusualText())
-            Add("The full log is off. To include it: /taverne msglog, tick Recording, let it run a few minutes, then /taverne debug again.")
+            Add("Not recording. To include the full log: tick Record messages above, let it run a few minutes, then Refresh.")
         end
     end)
+    if ns.chatWatchLines and #ns.chatWatchLines > 0 then
+        Section("Chat watch")
+        for _, line in ipairs(ns.chatWatchLines) do Add(line) end
+    end
+    return table.concat(out, "\n")
+end
 
+ns.commands.debug = function()
+    local T = ns.L
+    local dev = ns.db.dev
     ns.TextDialog({
         kind = "debug",
-        title = ns.L["Debug report"],
+        title = T["Debug report"],
         width = 760,
-        hint = ns.L["Everything La Taverne can tell about a problem (no chat text). Copy selects it all: then Ctrl+C, and send it to the author."],
-        text = table.concat(out, "\n"),
-        button = ns.L["Copy"],
+        hint = T["Everything La Taverne can tell about a problem (no chat text). Copy selects it all: then Ctrl+C, and send it to the author."],
+        text = DebugText(),
+        button = T["Copy"],
         onButton = function()
             ns.SelectTextDialog()
             return false
         end,
+        extra = { text = T["Refresh"], fill = DebugText },
+        checks = {
+            {
+                text = T["Record messages"], checked = ns.Comm:IsLogging(),
+                onClick = function(on)
+                    ns.Comm:SetLogging(on)
+                    ns.commands.debug()
+                end,
+                tooltip = { T["Record messages"],
+                    T["Logs every hidden La Taverne message, sent and received, and what happened to it (delivered, held, rejected...). Never what it says."],
+                    T["Ticked: the log records now (the last 300 lines, in memory). Unticked: stopped; starting it again starts a new log."] },
+            },
+            {
+                text = T["Always record"], checked = dev.msgLogAlways,
+                onClick = function(on)
+                    dev.msgLogAlways = on
+                    if on and not ns.Comm:IsLogging() then ns.Comm:SetLogging(true) end
+                    ns.commands.debug()
+                end,
+                tooltip = { T["Always record"], T["The log starts on its own at every login and after a /reload (this choice is kept). You get the first messages after logging in, and when something goes wrong the log is already there to copy. It only keeps the last 300 lines, in memory: it costs next to nothing."] },
+            },
+            {
+                text = T["Watch chat"], checked = ns.IsChatWatching(),
+                onClick = function(on)
+                    if on ~= ns.IsChatWatching() then ns.commands.chatwatch(true) end
+                    ns.commands.debug()
+                end,
+                tooltip = { T["Watch chat"], T["Logs whether chat messages can be read by addons (never their text)."] },
+            },
+        },
     })
 end

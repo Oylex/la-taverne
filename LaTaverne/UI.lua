@@ -7,7 +7,7 @@
 --             edit the Guild Info)
 -- - Auto-invite: the queue, and its Settings (a button) (Invites.lua)
 -- - Options: keyboard shortcut, minimap button, new group alerts, shared guild chat, errors
--- - Test mode: test mode only (DebugUI.lua)
+-- - Test guild: a tool button in test mode, opening the test guild window (DebugUI.lua)
 -- Every page starts with the same header: title on the left (explanations in a ⓘ tooltip),
 -- main actions on the right.
 local ADDON, ns = ...
@@ -7583,9 +7583,10 @@ local function BuildOptionsPanel()
     -- version (to say which one you have when reporting a problem).
     local errorCount = NewLabel(p, "", "GameFontHighlightSmall")
     errorCount:SetPoint("BOTTOMLEFT", 16, 12)
-    local showErrors = NewButton(p, L["Show the error report"], 180)
+    local showErrors = NewButton(p, L["Debug report"], 160)
     showErrors:SetPoint("LEFT", errorCount, "RIGHT", 12, 0)
-    showErrors:SetScript("OnClick", function() ns.Errors:Show() end)
+    showErrors:SetScript("OnClick", function() ns.commands.debug() end)
+    WithTooltip(showErrors, { L["Debug report"], L["Errors first, then everything La Taverne can tell about a problem (no chat text): one text to copy and send to the author. Also /taverne debug."] })
     local clearErrors = NewButton(p, L["Clear"], 80)
     clearErrors:SetPoint("LEFT", showErrors, "RIGHT", 6, 0)
     clearErrors:SetScript("OnClick", function()
@@ -7685,7 +7686,6 @@ local function BuildOptionsPanel()
         relayUI.state:SetText(active and ns.Relay:MyStateText() or "")
 
         local errors = ns.Errors:Count()
-        showErrors:SetEnabled(errors > 0)
         clearErrors:SetEnabled(errors > 0)
         errorCount:SetText(errors > 0 and L["Errors recorded: %d"]:format(errors) or L["No errors recorded."])
     end
@@ -7767,8 +7767,6 @@ local SECTIONS = {
     { key = "testguild", label = "Test guild", icon = "Interface\\Icons\\INV_BannerPVP_02",
       pages = {}, tool = true, sandboxOnly = true,
       action = function() ns.MockGuild:Toggle() end },
-    { key = "debug", label = "Test mode", icon = "Interface\\Icons\\INV_Misc_Wrench_01",
-      pages = { "debug" }, tool = true },
 }
 
 
@@ -7789,7 +7787,6 @@ local GUILDLESS_PAGES = { recruiting = true, options = true }
 local function PageAllowed(page)
     if not ns.Guild:InGuild() and not GUILDLESS_PAGES[page] then return false end
     if page == "officers" then return ns.Guild:IsOfficer() and true or false end
-    if page == "debug" then return ns.Guild:ShowsSandbox() and true or false end
     -- (its tab hidden in Options: still opened from its chat link, until another page is shown)
     if page == "autoinvite" or page == "autoinviteSettings" then
         return (ns.Invites:IsShown() or (UI.autoInviteAsked and ns.Invites:IsAllowed())) and true or false
@@ -7962,8 +7959,6 @@ local function NewSideTab(section)
         for _, line in ipairs(SectionStatus(section)) do GameTooltip:AddLine(line[1], line[2], line[3], line[4]) end
         if section.key == "testguild" then
             GameTooltip:AddLine(L["Opens the test guild window."], 1, 1, 1, true)
-        elseif section.key == "debug" then
-            GameTooltip:AddLine(L["Test mode only."], 1, 1, 1, true)
         end
         GameTooltip:Show()
     end)
@@ -8119,7 +8114,6 @@ local function CreateMainFrame()
         recruiting = ns.BuildRecruitPanel,
         officers = BuildOfficerPanel,
         options = BuildOptionsPanel,
-        debug = ns.BuildDebugPanel,
     }
 
     -- Pages: one side tab per section; a section's other pages open from a button on its page

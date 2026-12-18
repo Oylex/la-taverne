@@ -39,7 +39,7 @@ local function Record(message, stack)
     while #list > MAX do table.remove(list, 1) end
     if not warned and ns.db then
         warned = true
-        ns.Print("|cffff4040" .. L["An error happened. You can send the error report to the author: Options tab, Error report."] .. "|r")
+        ns.Print("|cffff4040" .. L["An error happened. You can send the debug report to the author: Options tab, Debug report."] .. "|r")
     end
     if ns.UI and ns.UI.Refresh then ns.UI:Refresh() end
 end
@@ -77,15 +77,12 @@ function Errors:Report()
     return table.concat(lines, "\n")
 end
 
+-- The error report is the first part of the debug report (Dev.lua): one window, one copy.
 function Errors:Show()
-    ns.TextDialog({
-        title = L["Error report"],
-        hint = L["Press Ctrl+C to copy the report, then send it to the author of La Taverne."],
-        text = self:Report(),
-        selectAll = true,
-    })
+    ns.commands.debug()
 end
 
+-- (kept for habits: /taverne errors opens the debug report, /taverne errors clear still clears)
 ns.commands.errors = function(arg)
     if (arg or ""):lower() == "clear" then
         Errors:Clear()

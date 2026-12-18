@@ -1,4 +1,5 @@
--- Diagnostics run in-game with /taverne test. Output goes to chat and to a copy window.
+-- Diagnostics: the checks of the test window (TestWindow.lua, /taverne test), the player checks,
+-- the chat watch and the probes. Output goes to chat and to a copy window.
 local ADDON, ns = ...
 ns.PerfMark("Tests")
 local L = ns.Log
@@ -266,22 +267,9 @@ local suites = {
 }
 local order = { "env", "api", "names", "guild", "ui", "chan" }
 
-ns.commands.test = function(arg)
-    arg = (arg or ""):lower()
-    if arg == "" then arg = "all" end
-    if arg ~= "all" and not suites[arg] then
-        ns.Print("unknown test '" .. arg .. "' - use all, env, api, names, guild, ui, chan or lfg")
-        return
-    end
-    wipe(ns.log)
-    L("LaTaverne", ns.version, "test", arg, date("%Y-%m-%d %H:%M:%S"))
-    if arg == "all" then
-        for _, key in ipairs(order) do suites[key]() end
-    else
-        suites[arg]()
-    end
-    ns.ShowCopyWindow()
-end
+-- For the test window (TestWindow.lua). chan waits for its echo: done after 3.5 s.
+ns.TestSuites = suites
+ns.TestOrder = order
 
 ns.commands.ping = function(arg)
     EnsureListener()
@@ -290,6 +278,13 @@ ns.commands.ping = function(arg)
 end
 
 -- /taverne invite Firstname Lastname: checks which name format the invite accepts.
+function ns.TestInvite(arg)
+    L("== invite", q(arg), "==")
+    local ok, err = pcall(C_PartyInfo.InviteUnit, arg)
+    L("C_PartyInfo.InviteUnit", q(arg), "ok", ok, "err", q(err))
+    L("(did the other account get an invite? any error message on screen?)")
+end
+
 ns.commands.invite = function(arg)
     if arg == "" then
         ns.Print("usage: /taverne invite Firstname Lastname")
@@ -297,24 +292,16 @@ ns.commands.invite = function(arg)
     end
     wipe(ns.log)
     L("LaTaverne", ns.version, "invite test", date("%Y-%m-%d %H:%M:%S"))
-    local ok, err = pcall(C_PartyInfo.InviteUnit, arg)
-    L("C_PartyInfo.InviteUnit", q(arg), "ok", ok, "err", q(err))
-    L("(did the other account get an invite? any error message on screen?)")
+    ns.TestInvite(arg)
     ns.ShowCopyWindow()
 end
 
 -- /taverne who Firstname Lastname: looks the name up in the guild roster.
-ns.commands.who = function(arg)
-    if arg == "" then
-        ns.Print("usage: /taverne who Firstname Lastname")
-        return
-    end
-    wipe(ns.log)
-    L("LaTaverne", ns.version, "roster lookup", q(arg), date("%Y-%m-%d %H:%M:%S"))
+function ns.TestWho(arg)
+    L("== roster lookup", q(arg), "==")
     if not IsInGuild() then
         L("not in a guild")
-        ns.ShowCopyWindow()
-        return
+        return false
     end
     local needle = arg:lower()
     local total = GetNumGuildMembers()
@@ -328,6 +315,17 @@ ns.commands.who = function(arg)
         end
     end
     if hits == 0 then L("no match in", total, "members") end
+    return hits > 0
+end
+
+ns.commands.who = function(arg)
+    if arg == "" then
+        ns.Print("usage: /taverne who Firstname Lastname")
+        return
+    end
+    wipe(ns.log)
+    L("LaTaverne", ns.version, "roster lookup", q(arg), date("%Y-%m-%d %H:%M:%S"))
+    ns.TestWho(arg)
     ns.ShowCopyWindow()
 end
 
@@ -340,29 +338,44 @@ local WATCHED = {
     "CHAT_MSG_GUILD", "CHAT_MSG_WHISPER", "CHAT_MSG_CHANNEL",
 }
 
-ns.commands.chatwatch = function()
+-- Its lines are also kept for the debug report (Chat watch section), the last 200 this session.
+-- quiet: from the debug report's Watch chat box (no copy window, no chat lines).
+ns.chatWatchLines = {}
+local WATCH_MAX = 200
+
+local function WatchLine(quiet, ...)
+    local parts = { date("%H:%M:%S") }
+    for i = 1, select("#", ...) do parts[#parts + 1] = tostring((select(i, ...))) end
+    local line = table.concat(parts, " ")
+    local lines = ns.chatWatchLines
+    lines[#lines + 1] = line
+    if #lines > WATCH_MAX then table.remove(lines, 1) end
+    if not quiet then L(...) end
+end
+
+ns.commands.chatwatch = function(quiet)
+    quiet = quiet == true
     if watcher then
         watcher:UnregisterAllEvents()
         watcher = nil
-        L("chat watch OFF")
+        WatchLine(quiet, "chat watch OFF")
         return
     end
-    wipe(ns.log)
-    L("LaTaverne", ns.version, "chat watch ON", date("%Y-%m-%d %H:%M:%S"), "- /taverne chatwatch again to stop")
+    WatchLine(quiet, "LaTaverne", ns.version, "chat watch ON", date("%Y-%m-%d"), "- again to stop")
     watcher = CreateFrame("Frame")
     for _, event in ipairs(WATCHED) do watcher:RegisterEvent(event) end
     watcher:SetScript("OnEvent", function(_, event, msg, sender)
         local msgSecret = issecretvalue and issecretvalue(msg)
         local senderSecret = issecretvalue and issecretvalue(sender)
         local _, instanceType = IsInInstance()
-        L((event:gsub("CHAT_MSG_", "")),
+        WatchLine(quiet, (event:gsub("CHAT_MSG_", "")),
             "text", msgSecret and "SECRET" or ("readable, " .. #msg .. " chars"),
             "sender", senderSecret and "SECRET" or "readable",
             "combat", InCombatLockdown() and "yes" or "no",
             "instance", instanceType or "none",
             "lockdown", Lockdown())
     end)
-    ns.ShowCopyWindow()
+    if not quiet then ns.ShowCopyWindow() end
 end
 
 function ns.IsChatWatching()

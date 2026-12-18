@@ -1,7 +1,7 @@
--- Test mode tools, so testers don't need slash commands:
--- - the "Debug" tab of the main window (only shown in test mode): diagnostics, chat watch,
---   invite and roster checks, leaving test mode;
--- - the test guild window: the simulated guild's name, members, Guild Info and guild chat.
+-- Test guild mode's home (plan 23), so testers don't need slash commands: the test guild window
+-- (Test guild button on the main window, /taverne testguild): the simulated guild's name, members,
+-- Guild Info and guild chat; Settings, Fakes, and Leave test mode. Also the message log window.
+-- (Tests: TestWindow.lua, /taverne test. The report: /taverne debug.)
 -- In test mode everything La Taverne does goes to that test guild, never to the real one.
 -- (The game's own guild chat, /g, still goes to the real guild: use the test guild chat here.)
 local ADDON, ns = ...
@@ -71,7 +71,7 @@ end
 
 local function BuildWindow()
     local f = CreateFrame("Frame", "LaTaverneTestGuildFrame", UIParent, "ButtonFrameTemplate")
-    f:SetSize(1020, 580)
+    f:SetSize(1340, 580)
     f:SetPoint("CENTER", 60, -30)
     f:SetToplevel(true)
     f:SetClampedToScreen(true)
@@ -214,6 +214,112 @@ local function BuildWindow()
     alliesText:SetWidth(400)
     alliesText:SetJustifyH("LEFT")
 
+    -- Third column: settings, fakes, leaving -------------------------------------------------
+    local side = CreateFrame("Frame", nil, p)
+    side:SetPoint("TOPRIGHT", 0, 0)
+    side:SetPoint("BOTTOMRIGHT", 0, 40)
+    side:SetWidth(300)
+    local sy = -4
+    local function SideTitle(text)
+        K.NewLabel(side, text, "GameFontNormal"):SetPoint("TOPLEFT", 4, sy)
+        sy = sy - 20
+    end
+    local function SideCheck(text, onClick)
+        local cb = K.NewCheckbox(side, text, onClick)
+        cb:SetPoint("TOPLEFT", 0, sy)
+        cb.Text:SetWidth(260)
+        cb.Text:SetJustifyH("LEFT")
+        sy = sy - 34
+        return cb
+    end
+    local function SideButton(text, tip, onClick)
+        local b = K.NewButton(side, text, 290, 22)
+        b:SetPoint("TOPLEFT", 4, sy)
+        if tip then K.WithTooltip(b, { text, tip }) end
+        b:SetScript("OnClick", onClick)
+        sy = sy - 26
+        return b
+    end
+    -- An input and its button on one line: run(text) says what happened (nil: nothing).
+    local function SideInput(placeholder, buttonText, tip, run)
+        local box = K.NewInput(side, 190, 80)
+        box:SetPoint("TOPLEFT", 10, sy)
+        K.SetPlaceholder(box, placeholder)
+        local b = K.NewButton(side, buttonText, 88, 22)
+        b:SetPoint("LEFT", box, "RIGHT", 6, 0)
+        if tip then K.WithTooltip(b, { buttonText, tip }) end
+        local function Go()
+            local said, isError = run(strtrim(box:GetText() or ""))
+            if said then Say(said, isError) end
+            box:ClearFocus()
+        end
+        b:SetScript("OnClick", Go)
+        box:SetScript("OnEnterPressed", Go)
+        sy = sy - 28
+        return box
+    end
+
+    SideTitle(L["Settings"])
+    local gameChat = SideCheck(L["Also show the test guild chat in the game's chat windows (only you see it)"], function(self)
+        ns.db.dev.gameChat = self:GetChecked() and true or false
+    end)
+    local lynxFast = SideCheck(L["Lynx: short pauses (to see all its moves quickly)"], function(self)
+        ns.Lynx:SetFast(self:GetChecked())
+    end)
+
+    sy = sy - 6
+    SideTitle(L["Fakes"])
+    local fakeRunners = SideButton("", L["Two made-up players inviting, one on +1 and inv, one on +2 (auto-invite page)."], function()
+        ns.Invites:FakeRunners(not ns.Invites:HasFakeRunners())
+        f:Refresh()
+    end)
+    local fakeInvite = SideButton("", L["A made-up leader's group invites you: the chat line, the sound and the invitation card, as for a real one. No party invite comes. Accepting still does what it does for a real one: your own group is removed if you're alone in it, and your availability ends."], function()
+        ns.Groups:FakeInvitation(not ns.Groups:HasFakeInvitation())
+        f:Refresh()
+    end)
+    SideInput(L["Size [title]"], L["Fake group"], L["A made-up open group of that size (2 to 40), with that title if given. Again with the same size, or 0, removes it."], function(text)
+        local size, title = text:match("^(%d+)%s*(.-)$")
+        local ok, shown = ns.Groups:FakeGroup(tonumber(size), title ~= "" and title or nil)
+        if not ok then return L["Type a size from 2 to 40, then a title if you want."], true end
+        return shown and L["Fake group shown in Groups."] or L["Fake group removed."]
+    end)
+    SideInput(L["Firstname Lastname: text"], L["Say"], L["A test guild member without La Taverne says a line: the guild relay passes it on to the allied test guilds."], function(text)
+        local name, line = text:match("^([^:]+):%s*(.+)$")
+        if not name or not ns.AllyChat:SendFakeMemberLine(name, line) then
+            return L["Type: Firstname Lastname: text (not your own name)."], true
+        end
+    end)
+    SideInput(L["Firstname Lastname"], L["Walk"], L["A test guild member without La Taverne shares their place through OpenMap, walking around you: the guild relay passes it on. Again to stop."], function(text)
+        local ok, started = ns.Relay:FakeWalk(text)
+        if not ok then return L["Type a full name (not yours), outside instances."], true end
+        return (started and L["Walking around you: %s"] or L["Stopped: %s"]):format(text)
+    end)
+    SideButton(L["Availability ends in 5 min"], L["Shows the availability expiry popup within a few seconds (be available first)."], function()
+        if ns.Players:DevExpireSoon() then
+            Say(L["Availability now ends in 5 min: the popup shows within a few seconds."])
+        else
+            Say(L["Become available first, then try again."], true)
+        end
+    end)
+    local plannedSync = SideButton("", nil, function()
+        ns.Schedule:Sync(true)
+        Say(L["Asked for missing planned groups."])
+    end)
+    plannedSync:SetScript("OnEnter", function(self)
+        local st = ns.Schedule:Stats()
+        K.ShowTooltip(self, { L["Planned groups"],
+            L["Held: %d (mine %d, not confirmed %d, cancelled %d). My sign-ups not acknowledged: %d."]:format(
+                st.held, st.mine, st.unconfirmed, st.cancelled, st.unacked),
+            L["Click: send what this character holds; players with a newer or missing planned group answer (the check made 2 min after login)."] })
+    end)
+    plannedSync:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+    local leave = K.NewButton(side, L["Leave test mode"], 160, 24)
+    leave:SetPoint("BOTTOMLEFT", 4, 4)
+    leave:SetScript("OnClick", function() ns.SetSandbox(false) end)
+    local leaveHint = K.NewLabel(side, L["To come back: /taverne testguild"], "GameFontDisableSmall")
+    leaveHint:SetPoint("LEFT", leave, "RIGHT", 8, 0)
+
     -- Right column: guild info and chat ------------------------------------------------------
     local RIGHT = 440
     K.NewLabel(p, L["Guild Info"], "GameFontNormal"):SetPoint("TOPLEFT", RIGHT, -4)
@@ -230,7 +336,7 @@ local function BuildWindow()
     end)
     local allianceText = K.NewLabel(p, "", "GameFontHighlightSmall")
     allianceText:SetPoint("TOPLEFT", RIGHT, -122)
-    allianceText:SetPoint("RIGHT", -4, 0)
+    allianceText:SetPoint("RIGHT", side, "LEFT", -12, 0)
     allianceText:SetJustifyH("LEFT")
 
     -- The test guild's own hidden channel (LT:t line): testers of one test guild share it.
@@ -245,14 +351,15 @@ local function BuildWindow()
     end)
     local testKeyText = K.NewLabel(p, "", "GameFontHighlightSmall")
     testKeyText:SetPoint("LEFT", testKeyButton, "RIGHT", 10, 0)
-    testKeyText:SetPoint("RIGHT", p, "RIGHT", -4, 0)
+    testKeyText:SetPoint("RIGHT", side, "LEFT", -12, 0)
     testKeyText:SetJustifyH("LEFT")
 
     K.NewLabel(p, L["Guild chat"], "GameFontNormal"):SetPoint("TOPLEFT", RIGHT, -172)
     local chatBg = CreateFrame("Frame", nil, p, "BackdropTemplate")
     chatBg:SetPoint("TOPLEFT", RIGHT, -190)
     -- Room under the chat for the input and its 2-line hint, above the status line.
-    chatBg:SetPoint("BOTTOMRIGHT", -4, 96)
+    chatBg:SetPoint("BOTTOM", 0, 96)
+    chatBg:SetPoint("RIGHT", side, "LEFT", -12, 0)
     if chatBg.SetBackdrop then
         chatBg:SetBackdrop({
             bgFile = "Interface\\Buttons\\WHITE8x8",
@@ -297,7 +404,7 @@ local function BuildWindow()
     end)
     local chatHint = K.NewLabel(p, L["Stands in for guild chat: goes to the test guild and the allied test guilds. Your normal /g still goes to your real guild."], "GameFontDisableSmall")
     chatHint:SetPoint("TOPLEFT", chatInput, "BOTTOMLEFT", -6, -4)
-    chatHint:SetPoint("RIGHT", -4, 0)
+    chatHint:SetPoint("RIGHT", side, "LEFT", -12, 0)
     chatHint:SetJustifyH("LEFT")
 
     local statusHolder = CreateFrame("Frame", nil, p)
@@ -318,6 +425,11 @@ local function BuildWindow()
     statusText:SetJustifyH("LEFT")
 
     function f:Refresh()
+        gameChat:SetChecked(ns.db.dev.gameChat)
+        lynxFast:SetChecked(ns.db.dev.lynxFast)
+        fakeRunners:SetText(ns.Invites:HasFakeRunners() and L["Remove the fake inviters"] or L["Fake others inviting"])
+        fakeInvite:SetText(ns.Groups:HasFakeInvitation() and L["Remove the fake invitation"] or L["Fake an invitation"])
+        plannedSync:SetText(L["Ask for missing planned groups (%d held)"]:format(ns.Schedule:Stats().held))
         if not nameBox:HasFocus() then nameBox:SetText(ns.db.dev.guildName or "") end
         if not info.edit:HasFocus() then info.edit:SetText(ns.db.dev.infoText or "") end
 
@@ -482,7 +594,6 @@ function ns.ShowMessageLog()
                 onClick = function(on)
                     ns.Comm:SetLogging(on)
                     ns.ShowMessageLog()
-                    if ns.RefreshDebugPanel then ns.RefreshDebugPanel() end -- (its start/stop button follows)
                 end,
                 tooltip = { L["Recording"], L["Ticked: the log records now (the last 300 lines, in memory). Unticked: stopped; starting it again starts a new log."] },
             },
@@ -492,7 +603,6 @@ function ns.ShowMessageLog()
                     dev.msgLogAlways = on
                     if on and not ns.Comm:IsLogging() then ns.Comm:SetLogging(true) end
                     ns.ShowMessageLog()
-                    if ns.RefreshDebugPanel then ns.RefreshDebugPanel() end
                 end,
                 tooltip = { L["Always record"], L["The log starts on its own at every login and after a /reload (this choice is kept). You get the first messages after logging in, and when something goes wrong the log is already there to copy. It only keeps the last 300 lines, in memory: it costs next to nothing."] },
             },
@@ -505,190 +615,4 @@ function ns.ShowMessageLog()
         },
         autoFill = dev.msgLogAuto and MsgLogText or nil,
     })
-end
-
--- Debug tab ----------------------------------------------------------------------------------
-
-function ns.BuildDebugPanel()
-    K = ns.UIKit
-    local p = K.NewPanel()
-
-    K.NewLabel(p, L["Test mode"], "GameFontNormalLarge"):SetPoint("TOPLEFT", 8, -8)
-    local intro = K.NewLabel(p, L["La Taverne uses the test guild below instead of your real guild: groups, invitations and chat stay between testers. Nothing is sent to your real guild."], "GameFontHighlightSmall")
-    intro:SetPoint("TOPLEFT", 8, -32)
-    intro:SetPoint("RIGHT", -8, 0)
-    intro:SetJustifyH("LEFT")
-
-    local open = K.NewButton(p, L["Open the test guild"], 200, 28)
-    open:SetPoint("TOPLEFT", 8, -64)
-    open:SetScript("OnClick", function() MockGuild:Toggle() end)
-    local guildText = K.NewLabel(p, "", "GameFontHighlight")
-    guildText:SetPoint("LEFT", open, "RIGHT", 12, 0)
-
-    local gameChat = K.NewCheckbox(p, L["Also show the test guild chat in the game's chat windows (only you see it)"], function(self)
-        ns.db.dev.gameChat = self:GetChecked() and true or false
-    end)
-    gameChat:SetPoint("TOPLEFT", 4, -100)
-
-    -- Diagnostics: each button runs a check and opens the output window (Ctrl+A, Ctrl+C to copy).
-    local diagTitle = K.NewLabel(p, L["Diagnostics"], "GameFontNormal")
-    diagTitle:SetPoint("TOPLEFT", 8, -140)
-    local diagHint = K.NewLabel(p, L["Each check opens the output window: copy it with Ctrl+A, Ctrl+C."], "GameFontDisableSmall")
-    diagHint:SetPoint("LEFT", diagTitle, "RIGHT", 12, 0)
-
-    local buttons = {
-        { L["All checks"], function() ns.commands.test("all") end },
-        { L["Game version"], function() ns.commands.test("env") end },
-        { L["Game functions"], function() ns.commands.test("api") end },
-        { L["Names"], function() ns.commands.test("names") end },
-        { L["Real guild"], function() ns.commands.test("guild") end },
-        { L["UI templates"], function() ns.commands.test("ui") end },
-        { L["Hidden channel"], function() ns.commands.test("chan") end },
-        { L["Dungeon names"], function() ns.commands.test("lfg") end },
-        { L["Test mode status"], function() ns.commands.dev("status") end },
-        { L["Guild Alliance status"], function() ns.commands.ally() end },
-        { L["Last output"], function() ns.ShowCopyWindow() end },
-        { L["Make a test error"], function() error("La Taverne test error (Debug tab button)") end },
-    }
-    -- 3 wide columns: the French labels ("État de l'alliance de guildes") don't fit in 4.
-    local COLS, W, H = 3, 236, 24
-    for i, def in ipairs(buttons) do
-        local b = K.NewButton(p, def[1], W, H)
-        local col, row = (i - 1) % COLS, math.floor((i - 1) / COLS)
-        b:SetPoint("TOPLEFT", 8 + col * (W + 8), -164 - row * (H + 6))
-        b:SetScript("OnClick", def[2])
-    end
-
-    -- Fake people inviting (auto-invite page: "2 others are inviting" and its tooltip).
-    local fakeRunners = K.NewButton(p, "", W, 24)
-    fakeRunners:SetPoint("TOPLEFT", 8, -294)
-    -- The guild relay's page (also /taverne relay), at the end of this row.
-    local relay = K.NewButton(p, L["Guild relay"], W, 24)
-    relay:SetPoint("TOPLEFT", 8 + 2 * (W + 8), -294)
-    K.WithTooltip(relay, { L["Guild relay"], L["Every guild's relay, who can relay in your guild, what you send for it and the last events, filled again every 3 seconds (also /taverne relay)."] })
-    relay:SetScript("OnClick", function() ns.Relay:ShowLive() end)
-    K.WithTooltip(fakeRunners, { L["Fake others inviting"], L["Two made-up players inviting, one on +1 and inv, one on +2 (auto-invite page)."] })
-    fakeRunners:SetScript("OnClick", function()
-        ns.Invites:FakeRunners(not ns.Invites:HasFakeRunners())
-        p:Refresh()
-    end)
-    -- A fake group invitation (Groups.lua): the chat line, the sound and the invitation card.
-    local fakeInvite = K.NewButton(p, "", W, 24)
-    fakeInvite:SetPoint("TOPLEFT", 8 + (W + 8), -294)
-    K.WithTooltip(fakeInvite, { L["Fake an invitation"],
-        L["A made-up leader's group invites you: the chat line, the sound and the invitation card, as for a real one. No party invite comes. Accepting still does what it does for a real one: your own group is removed if you're alone in it, and your availability ends."] })
-    fakeInvite:SetScript("OnClick", function()
-        ns.Groups:FakeInvitation(not ns.Groups:HasFakeInvitation())
-        p:Refresh()
-    end)
-
-    -- Chat watch on/off, then the message log on/off and its window. Explained in tooltips.
-    local watch = K.NewButton(p, "", W, 24)
-    watch:SetPoint("TOPLEFT", 8, -324)
-    K.WithTooltip(watch, { L["Chat watch"], L["Logs whether chat messages can be read by addons (never their text)."] })
-    watch:SetScript("OnClick", function()
-        ns.commands.chatwatch()
-        p:Refresh()
-    end)
-    local msgLog = K.NewButton(p, "", W, 24)
-    msgLog:SetPoint("LEFT", watch, "RIGHT", 8, 0)
-    local MSGLOG_TIP = { L["Message log"],
-        L["Logs every hidden La Taverne message, sent and received, and what happened to it (delivered, held, rejected...). Never what it says."],
-        L["Unusual ones are marked !! and counted at the top: copy it into your bug report."],
-        L["Test mode: the test guild and the alliance. Your real guild's messages are only counted."] }
-    K.WithTooltip(msgLog, MSGLOG_TIP)
-    msgLog:SetScript("OnClick", function()
-        ns.Comm:SetLogging(not ns.Comm:IsLogging())
-        p:Refresh()
-        if ns.TextDialogShown("msglog") then ns.ShowMessageLog() end -- (its Recording box follows)
-    end)
-    local showLog = K.NewButton(p, L["Show the message log"], W, 24)
-    showLog:SetPoint("LEFT", msgLog, "RIGHT", 8, 0)
-    K.WithTooltip(showLog, MSGLOG_TIP)
-    showLog:SetScript("OnClick", function() ns.ShowMessageLog() end)
-
-    -- Player checks
-    -- Player checks: name on the first line, the two checks on the second.
-    K.NewLabel(p, L["Player checks"], "GameFontNormal"):SetPoint("TOPLEFT", 8, -366)
-    local playerBox = K.NewInput(p, 230, 60)
-    playerBox:SetPoint("TOPLEFT", 14, -386)
-    local playerHint = K.NewLabel(p, L["Firstname Lastname"], "GameFontDisable")
-    playerHint:SetPoint("LEFT", playerBox, "LEFT", 1, 0)
-    local function UpdateHint() playerHint:SetShown(playerBox:GetText() == "" and not playerBox:HasFocus()) end
-    playerBox:HookScript("OnTextChanged", UpdateHint)
-    playerBox:HookScript("OnEditFocusGained", UpdateHint)
-    playerBox:HookScript("OnEditFocusLost", UpdateHint)
-    local useTarget = K.NewButton(p, L["Fill with my target"], W)
-    useTarget:SetPoint("LEFT", playerBox, "RIGHT", 10, 0)
-    useTarget:SetScript("OnClick", function()
-        if UnitIsPlayer("target") then playerBox:SetText(ns.FullName("target")) end
-    end)
-    local invite = K.NewButton(p, L["Send a group invite"], W)
-    invite:SetPoint("TOPLEFT", 8, -418)
-    invite:SetScript("OnClick", function() ns.commands.invite(strtrim(playerBox:GetText())) end)
-    local lookup = K.NewButton(p, L["Find in the real roster"], W)
-    lookup:SetPoint("LEFT", invite, "RIGHT", 8, 0)
-    lookup:SetScript("OnClick", function() ns.commands.who(strtrim(playerBox:GetText())) end)
-    -- Vouching: ask the allied guilds whether this name is theirs (answer in the Network tab).
-    local ask = K.NewButton(p, L["Ask the allied guilds"], W)
-    ask:SetPoint("LEFT", lookup, "RIGHT", 8, 0)
-    ask:SetScript("OnClick", function()
-        local name = strtrim(playerBox:GetText())
-        if name == "" then return end
-        if ns.Vouch:AskAbout(name) then
-            ns.Print(L["Asked the allied guilds about %s: the answer shows in the Alliance tab."]:format(name))
-        else
-            ns.Print(L["No Guild Alliance: nobody to ask."])
-        end
-    end)
-    ask:SetScript("OnEnter", function(self)
-        K.ShowTooltip(self, { L["Ask the allied guilds"],
-            L["Vouching test: each allied guild is asked whether this player is one of theirs. A member online answers from their roster."] })
-    end)
-    ask:SetScript("OnLeave", function() GameTooltip:Hide() end)
-
-
-    -- The window's lynx: short pauses, to see all its moves without waiting (not faster moves).
-    local lynxFast = K.NewCheckbox(p, L["Lynx: short pauses (to see all its moves quickly)"], function(self)
-        ns.Lynx:SetFast(self:GetChecked())
-    end)
-    lynxFast:SetPoint("TOPLEFT", 4, -456)
-
-    -- Planned groups (Schedule.lua): how many this character holds (details in the tooltip);
-    -- click: ask for the missing ones. Bottom right, beside Leave test mode.
-    local plannedSync = K.NewButton(p, "", 230, 24)
-    plannedSync:SetPoint("BOTTOMRIGHT", -8, 8)
-    plannedSync:SetScript("OnEnter", function(self)
-        local st = ns.Schedule:Stats()
-        K.ShowTooltip(self, { L["Planned groups"],
-            L["Held: %d (mine %d, not confirmed %d, cancelled %d). My sign-ups not acknowledged: %d."]:format(
-                st.held, st.mine, st.unconfirmed, st.cancelled, st.unacked),
-            L["Click: send what this character holds; players with a newer or missing planned group answer (the check made 2 min after login)."] })
-    end)
-    plannedSync:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    plannedSync:SetScript("OnClick", function()
-        ns.Schedule:Sync(true)
-        ns.Print(L["Asked for missing planned groups."])
-    end)
-
-    -- Leaving test mode
-    local leave = K.NewButton(p, L["Leave test mode"], 160, 24)
-    leave:SetPoint("BOTTOMLEFT", 8, 8)
-    leave:SetScript("OnClick", function() ns.SetSandbox(false) end)
-    local leaveHint = K.NewLabel(p, L["To come back: /taverne dev on"], "GameFontDisableSmall")
-    leaveHint:SetPoint("LEFT", leave, "RIGHT", 10, 0)
-
-    function p:Refresh()
-        guildText:SetText(L["Test guild: %s"]:format(ns.db.dev.guildName or "?"))
-        gameChat:SetChecked(ns.db.dev.gameChat)
-        lynxFast:SetChecked(ns.db.dev.lynxFast)
-        watch:SetText(ns.IsChatWatching() and L["Stop the chat watch"] or L["Start the chat watch"])
-        msgLog:SetText(ns.Comm:IsLogging() and L["Stop the message log"] or L["Start the message log"])
-        fakeRunners:SetText(ns.Invites:HasFakeRunners() and L["Remove the fake inviters"] or L["Fake others inviting"])
-        fakeInvite:SetText(ns.Groups:HasFakeInvitation() and L["Remove the fake invitation"] or L["Fake an invitation"])
-        plannedSync:SetText(L["Planned groups: %d"]:format(ns.Schedule:Stats().held))
-    end
-    -- (the message log window's boxes switch the log too: this tab's button follows)
-    ns.RefreshDebugPanel = function() if p:IsShown() then p:Refresh() end end
-    return p
 end

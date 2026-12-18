@@ -279,6 +279,17 @@ function Comm:OnAlly(msgType, fn)
     self:OnScope("ally", msgType, fn)
 end
 
+-- How many handlers each message type has, per scope: { guild = { LIST = 1, ... }, ally = {...} }
+-- (/taverne test, Message handlers: none lost or doubled when code moves).
+function Comm:HandlerCounts()
+    local counts = { guild = {}, ally = {} }
+    for scope, types in pairs(handlers) do
+        counts[scope] = counts[scope] or {}
+        for msgType, list in pairs(types) do counts[scope][msgType] = #list end
+    end
+    return counts
+end
+
 function Comm:OnScope(scope, msgType, fn)
     handlers[scope] = handlers[scope] or {}
     handlers[scope][msgType] = handlers[scope][msgType] or {}
