@@ -1,5 +1,6 @@
 -- Translations. Keys are the English text: a missing translation falls back to English.
 local ADDON, ns = ...
+ns.PerfMark("Locale")
 
 local L = setmetatable({}, { __index = function(_, key) return key end })
 ns.L = L

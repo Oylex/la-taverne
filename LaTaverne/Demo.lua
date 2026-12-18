@@ -1,4 +1,5 @@
 local ADDON, ns = ...
+ns.PerfMark("Demo")
 
 -- Demo mode (/taverne demo): the window fills with made-up players, groups and guilds, to take
 -- screenshots of La Taverne in use. Display only: nothing goes out and nothing that comes in is

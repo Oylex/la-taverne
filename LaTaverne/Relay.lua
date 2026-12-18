@@ -50,6 +50,7 @@
 -- the count of candidates per tier); stability (uptime, holder changes) is counted from the
 -- beacons heard. The relay page (RelayPage.lua; /taverne relay) shows it all, and as text.
 local ADDON, ns = ...
+ns.PerfMark("Relay")
 local Relay = ns.NewModule("Relay")
 local L = ns.L
 

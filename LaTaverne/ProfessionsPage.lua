@@ -12,6 +12,7 @@
 -- - Bottom: share my recipes (answer the questions), available to help.
 -- Nothing is kept: leaving the page forgets the question and its answers.
 local ADDON, ns = ...
+ns.PerfMark("ProfessionsPage")
 local L = ns.L
 
 local function Kit() return ns.UIKit end

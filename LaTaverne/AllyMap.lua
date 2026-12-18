@@ -19,6 +19,7 @@
 -- through OpenMap without La Taverne. Shown like the allied guilds' other dots, a little behind
 -- (every 30 s to 2 min, so they last RELAYED_GONE), never over a player's own position.
 local ADDON, ns = ...
+ns.PerfMark("AllyMap")
 local AllyMap = ns.NewModule("AllyMap")
 local L = ns.L
 

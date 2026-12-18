@@ -9,6 +9,7 @@
 -- The key binding and /taverne call open the form; the map's button, its lynx tab and the minimap
 -- menu open the list (Calls.lua).
 local ADDON, ns = ...
+ns.PerfMark("ZonePage")
 local L = ns.L
 
 local ZonePage = {}

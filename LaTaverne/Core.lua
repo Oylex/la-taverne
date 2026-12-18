@@ -169,6 +169,36 @@ function ns.CompareVersions(a, b)
     return sa < sb and -1 or 1
 end
 
+-- Measuring (/taverne perf, Perf.lua) ----------------------------------------------
+-- Lua memory and time when each file starts loading (ns.PerfMark at the top of every file), and
+-- the cost of each module's OnInit / OnLogin. While /taverne perf measures (perf.live), game
+-- events and messages are timed per file that registered them. Cheap when not measuring.
+ns.perf = { marks = {}, steps = {}, owners = {}, live = nil }
+
+function ns.PerfMark(file)
+    local marks = ns.perf.marks
+    marks[#marks + 1] = { file = file, kb = collectgarbage("count"), ms = debugprofilestop() }
+end
+ns.PerfMark("Core")
+
+-- The La Taverne file that called the function calling this one (not Core.lua or Comm.lua).
+function ns.CallerFile()
+    local stack = debugstack and debugstack(3, 6, 0) or ""
+    for file in stack:gmatch("([%w_]+)%.lua") do
+        if file ~= "Core" and file ~= "Comm" then return file end
+    end
+    return "?"
+end
+
+local function MeasuredStep(kind, module, fn)
+    local kb, ms = collectgarbage("count"), debugprofilestop()
+    fn(module)
+    local step = ns.perf.steps[module.name] or {}
+    ns.perf.steps[module.name] = step
+    step[kind .. "Kb"] = collectgarbage("count") - kb
+    step[kind .. "Ms"] = debugprofilestop() - ms
+end
+
 -- Events and modules -----------------------------------------------------------
 
 local eventFrame = CreateFrame("Frame")
@@ -180,11 +210,12 @@ function ns.On(event, fn)
         eventFrame:RegisterEvent(event)
     end
     table.insert(eventHandlers[event], fn)
+    ns.perf.owners[fn] = ns.CallerFile()
 end
 
 eventFrame:SetScript("OnEvent", function(_, event, ...)
     for _, fn in ipairs(eventHandlers[event]) do
-        fn(...)
+        if ns.perf.live then ns.perf.Timed(fn, "event " .. event, ...) else fn(...) end
     end
 end)
 
@@ -281,6 +312,7 @@ end
 
 ns.On("ADDON_LOADED", function(name)
     if name ~= ADDON then return end
+    ns.PerfMark("(saved variables)") -- (the game loads them between the last file and this event)
     ns.freshInstall = LaTaverneDB == nil -- (WhatsNew.lua: nothing is new on a first install)
     LaTaverneDB = LaTaverneDB or {}
     ApplyDefaults(LaTaverneDB, DEFAULTS)
@@ -299,13 +331,13 @@ ns.On("ADDON_LOADED", function(name)
     if ns.db.cacheVersion ~= nil and ns.db.cacheVersion ~= CACHE_VERSION then ns.ClearCache() end
     ns.db.cacheVersion = CACHE_VERSION
     for _, module in ipairs(ns.modules) do
-        if module.OnInit then module:OnInit() end
+        if module.OnInit then MeasuredStep("init", module, module.OnInit) end
     end
 end)
 
 ns.On("PLAYER_LOGIN", function()
     for _, module in ipairs(ns.modules) do
-        if module.OnLogin then module:OnLogin() end
+        if module.OnLogin then MeasuredStep("login", module, module.OnLogin) end
     end
 end)
 

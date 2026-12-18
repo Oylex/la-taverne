@@ -6,6 +6,7 @@
 --   Outside the alliance: the guilds of the setup borrowed to watch (Alliance.lua), or, with
 --   nothing to borrow, only the request's own guilds, to stop it. No guild: no top part at all.
 local ADDON, ns = ...
+ns.PerfMark("RecruitPage")
 local L = ns.L
 
 local function Kit() return ns.UIKit end

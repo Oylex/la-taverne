@@ -14,6 +14,7 @@
 -- something of mine is on (my group looking for players, available, auto-invite), and a small
 -- speech bubble while I relay my guild's chat for the allied guilds (Relay.lua).
 local ADDON, ns = ...
+ns.PerfMark("Minimap")
 local Minimap = ns.NewModule("Minimap")
 local L = ns.L
 

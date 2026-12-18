@@ -1,5 +1,6 @@
 -- /taverne dev: sandbox mode, a simulated guild for testing without touching the real one.
 local ADDON, ns = ...
+ns.PerfMark("Dev")
 local L = ns.Log
 
 local function q(v) return "[" .. tostring(v) .. "]" end

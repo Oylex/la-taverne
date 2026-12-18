@@ -6,6 +6,7 @@
 -- Why not the game's: a game menu opened or closed by an addon, with the gamepad UI on, makes
 -- the gamepad manager call protected functions from addon code (ADDON_ACTION_FORBIDDEN).
 local ADDON, ns = ...
+ns.PerfMark("Menu")
 
 local ROW_H, PAD = 18, 8
 -- A dropdown with dd.large = true: rows like the dungeon list's (normal font, taller rows).

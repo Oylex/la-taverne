@@ -30,6 +30,7 @@
 -- A zone missing here (a city...) still works where a uiMapID is enough: it has no range, so it
 -- fits any level.
 local ADDON, ns = ...
+ns.PerfMark("Zones")
 
 -- [uiMapID] = { min, max }
 ns.Zones = {

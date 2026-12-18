@@ -1,4 +1,5 @@
 local ADDON, ns = ...
+ns.PerfMark("Schedule")
 
 -- Scheduled groups: groups posted for later (up to a week ahead), with sign-ups. A group can
 -- repeat every week, on one or several weekdays.

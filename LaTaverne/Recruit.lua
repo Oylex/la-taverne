@@ -25,6 +25,7 @@
 --   JOIN_OFF  looking -> that channel               not anymore (for those guilds)
 -- Each one again every HEARTBEAT while on; someone silent for EXPIRE is gone.
 local ADDON, ns = ...
+ns.PerfMark("Recruit")
 local Recruit = ns.NewModule("Recruit")
 local L = ns.L
 

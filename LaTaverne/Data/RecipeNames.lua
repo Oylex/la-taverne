@@ -1,4 +1,5 @@
 local ADDON, ns = ...
+ns.PerfMark("RecipeNames")
 
 -- Recipe names in each language, by recipe ID: made from /taverne recipes dump on each
 -- client. Don't edit by hand: dump and make it again.

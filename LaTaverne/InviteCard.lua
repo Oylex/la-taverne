@@ -12,6 +12,7 @@
 -- It goes when the request is answered, or seen on My group; its [x] puts it away. Its own
 -- Options checkbox. Under the invitation card when both show (until it's dragged elsewhere).
 local ADDON, ns = ...
+ns.PerfMark("InviteCard")
 local L = ns.L
 
 local InviteCard = ns.NewModule("InviteCard")

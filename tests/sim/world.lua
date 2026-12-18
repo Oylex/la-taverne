@@ -327,6 +327,7 @@ local function NewNs(c)
     c.printed = {}
 
     ns.L = setmetatable({}, { __index = function(_, k) return k end })
+    ns.PerfMark = function() end -- (Core.lua: load cost per file, /taverne perf)
     ns.version = "sim"
     -- The player's clock (Clock.lua): realm time at UTC, the sim's time zone.
     ns.Clock = { Fields = function(t) return os.date("!*t", t) end, UsesLocal = function() return false end }

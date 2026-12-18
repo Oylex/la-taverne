@@ -12,6 +12,7 @@
 -- The guild window part follows GuildUnion's BlizzTab.lua (MIT, by Sadance): keep our lines
 -- and put them back, in time order, each time the window rebuilds its chat.
 local ADDON, ns = ...
+ns.PerfMark("AllyChat")
 local AllyChat = ns.NewModule("AllyChat")
 local L = ns.L
 

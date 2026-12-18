@@ -16,6 +16,7 @@
 -- the tab; the key binding (also set in Options) and /taverne call open its form straight away,
 -- or only say why in chat inside a dungeon, raid or battleground.
 local ADDON, ns = ...
+ns.PerfMark("Calls")
 local Calls = ns.NewModule("Calls")
 local L = ns.L
 

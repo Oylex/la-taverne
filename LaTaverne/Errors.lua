@@ -2,6 +2,7 @@
 -- a report and send it to the author. Options tab > Error report, or /taverne errors.
 -- With BugGrabber installed, it owns the game's error handler: we listen to its event instead.
 local ADDON, ns = ...
+ns.PerfMark("Errors")
 local Errors = ns.NewModule("Errors")
 local L = ns.L
 

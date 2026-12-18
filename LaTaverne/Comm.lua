@@ -11,6 +11,7 @@
 --   anyone can send addon messages on a public channel like General, and must not be able to
 --   pose as an allied guild that way.
 local ADDON, ns = ...
+ns.PerfMark("Comm")
 local Comm = ns.NewModule("Comm")
 
 local AceSerializer = LibStub("AceSerializer-3.0")
@@ -282,6 +283,7 @@ function Comm:OnScope(scope, msgType, fn)
     handlers[scope] = handlers[scope] or {}
     handlers[scope][msgType] = handlers[scope][msgType] or {}
     table.insert(handlers[scope][msgType], fn)
+    ns.perf.owners[fn] = ns.CallerFile()
 end
 
 -- via: "ally" for my guild's messages read from the alliance channel (OnAllyMessage), nil
@@ -306,7 +308,13 @@ local function Dispatch(scope, msgType, sender, payload, protocol, size, via)
     for _, fn in ipairs(list) do
         -- One crashing handler: counted (logged when the log is on), still reported, and the
         -- next ones still run.
-        xpcall(function() fn(sender, payload, isSelf, protocol, via) end, function(err)
+        xpcall(function()
+            if ns.perf.live then
+                ns.perf.Timed(fn, "message " .. msgType, sender, payload, isSelf, protocol, via)
+            else
+                fn(sender, payload, isSelf, protocol, via)
+            end
+        end, function(err)
             Comm:LogNote(format("%s handler crashed: %s", msgType, tostring(err)), "handler error (" .. msgType .. ")")
             geterrorhandler()(err)
         end)

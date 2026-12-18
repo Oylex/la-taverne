@@ -11,6 +11,7 @@
 -- Every page starts with the same header: title on the left (explanations in a ⓘ tooltip),
 -- main actions on the right.
 local ADDON, ns = ...
+ns.PerfMark("UI")
 local UI = ns.NewModule("UI")
 -- Planned groups starting soon whose part of Browse I folded by hand: ["id:date"] = true.
 UI.plannedFolded = {}

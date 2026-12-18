@@ -34,6 +34,7 @@
 -- relayed lines are hidden. Kept apart from the players above (this session only): they don't
 -- run La Taverne, and the relay counts who does from GetPlayers.
 local ADDON, ns = ...
+ns.PerfMark("Vouch")
 local Vouch = ns.NewModule("Vouch")
 local L = ns.L
 

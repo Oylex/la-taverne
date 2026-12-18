@@ -5,6 +5,7 @@
 -- In test mode everything La Taverne does goes to that test guild, never to the real one.
 -- (The game's own guild chat, /g, still goes to the real guild: use the test guild chat here.)
 local ADDON, ns = ...
+ns.PerfMark("DebugUI")
 local L = ns.L
 local K -- ns.UIKit, filled when the window is first built
 

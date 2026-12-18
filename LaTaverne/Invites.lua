@@ -13,6 +13,7 @@
 -- Debug mode: listens to the test guild chat only, never the real guild chat, and only invites
 -- test guild members.
 local ADDON, ns = ...
+ns.PerfMark("Invites")
 local Invites = ns.NewModule("Invites")
 local L = ns.L
 

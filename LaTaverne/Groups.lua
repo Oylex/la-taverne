@@ -33,6 +33,7 @@
 --   the alliance channel. Allied senders are checked by vouching (Vouch.lua) before we see them.
 --   Members and pending players carry their allied guild's tag ("tag").
 local ADDON, ns = ...
+ns.PerfMark("Groups")
 local Groups = ns.NewModule("Groups")
 local L = ns.L
 

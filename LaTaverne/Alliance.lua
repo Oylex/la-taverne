@@ -16,6 +16,7 @@
 -- To change it for everybody, an officer edits the LT:k line: every client switches on its own
 -- and stays on the old channel a few minutes so nothing is lost during the switch.
 local ADDON, ns = ...
+ns.PerfMark("Alliance")
 local Alliance = ns.NewModule("Alliance")
 
 local OLD_CHANNEL_GRACE = 600 -- seconds on the previous channel after a key change

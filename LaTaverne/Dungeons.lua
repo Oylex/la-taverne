@@ -4,6 +4,7 @@
 -- bg = true: a battleground (a group of 5 at most: the most the game queues together).
 -- faction = "Horde" / "Alliance" for dungeons only one faction can reach: hidden from the other.
 local ADDON, ns = ...
+ns.PerfMark("Dungeons")
 
 ns.Dungeons = {
     -- Names and level ranges as the game's own dungeon finder shows them (frFR client, 2026-11).

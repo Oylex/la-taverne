@@ -1,6 +1,7 @@
 -- Guild membership: the real guild roster, or a simulated guild in sandbox mode.
 -- Everything that asks "is this player one of us?" goes through this module.
 local ADDON, ns = ...
+ns.PerfMark("Guild")
 local Guild = ns.NewModule("Guild")
 
 local roster = {} -- [nameKey] = member

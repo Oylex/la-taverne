@@ -1,4 +1,5 @@
 local ADDON, ns = ...
+ns.PerfMark("Recipes")
 
 -- Profession recipes: the catalog of every recipe in the game, and which ones my characters know.
 -- Nothing here goes on the network: the Professions tab asks the guild and the allied guilds, and

@@ -1,4 +1,5 @@
 local ADDON, ns = ...
+ns.PerfMark("Tutorial")
 
 -- First-time tutorial: a few quick steps the first time the window opens, each a small popup
 -- pointing at one place. Only what players miss on their own (everyone already uses the group

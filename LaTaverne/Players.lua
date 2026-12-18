@@ -25,6 +25,7 @@
 --   WHO        anyone -> guild who runs La Taverne? (Players page open)
 --   HERE       player -> guild me, with class and level
 local ADDON, ns = ...
+ns.PerfMark("Players")
 local Players = ns.NewModule("Players")
 local L = ns.L
 

@@ -9,6 +9,7 @@
 -- Copy report: the same figures as text (Relay:ShowReport), to paste in a message.
 -- Colors: green ok, orange worth a look, grey nobody / off. Tooltips give the details.
 local ADDON, ns = ...
+ns.PerfMark("RelayPage")
 local L = ns.L
 
 local COLORS = { ok = { 0.25, 1, 0.25 }, warn = { 1, 0.6, 0 }, off = { 0.6, 0.6, 0.6 } }

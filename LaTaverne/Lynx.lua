@@ -1,4 +1,5 @@
 local _, ns = ...
+ns.PerfMark("Lynx")
 
 -- The lynx in the band at the top of the window, beside the portrait: a 32 px pixel-art lynx
 -- that lives in the right third of the band. It sits most of the time, now and then turns its

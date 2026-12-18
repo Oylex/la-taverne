@@ -1,4 +1,5 @@
 local ADDON, ns = ...
+ns.PerfMark("WhatsNew")
 
 -- What's new: a small window the first time a player logs in on a version with a big new feature,
 -- with that version's headlines. Not for fixes or small changes: a version gets an entry in

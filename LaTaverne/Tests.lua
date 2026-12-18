@@ -1,5 +1,6 @@
 -- Diagnostics run in-game with /taverne test. Output goes to chat and to a copy window.
 local ADDON, ns = ...
+ns.PerfMark("Tests")
 local L = ns.Log
 
 local TEST_PREFIX = "TaverneT"
