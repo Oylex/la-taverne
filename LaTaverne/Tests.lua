@@ -1108,6 +1108,141 @@ local function SenderRun()
     Note("sender: sent to my guild", ResultName(r))
 end
 
+-- Attunements and raid lockouts (plans 17 and 19) ------------------------------------------------
+-- What this client says about my own character, before any code relies on it. Nothing is sent.
+
+-- Every value a function returns, numbered (1=..., 2=...), to fix the order on this client.
+local function Numbered(...)
+    local parts = {}
+    for i = 1, select("#", ...) do parts[#parts + 1] = i .. "=" .. tostring((select(i, ...))) end
+    return table.concat(parts, " ")
+end
+
+-- attune: the classic IDs of each attunement's quests and key item, to check on Forever. Run it on an
+-- attuned character, one mid-chain, one not started; Horde and Alliance. Extra IDs to check (a
+-- chain's steps, Forever's own quests): /taverne probe attune q1234 i5678.
+local ATTUNE_CHECKS = {
+    { key = "ONYXIA", items = { 16309 }, quests = {
+        { 6502, "Alliance, last: Drakefire Amulet" }, { 6602, "Horde, last: Blood of the Black Dragon Champion" },
+        { 98325, "Horde, Forever's first: Blood and Thunder" } } },
+    { key = "UBRS", items = { 12344 }, quests = { { 4743, "Seal of Ascension" } } },
+    { key = "SCHOLO", items = { 13704 }, quests = {
+        { 5505, "Alliance: The Key to Scholomance" }, { 5511, "Horde: The Key to Scholomance" } } },
+}
+
+local function QuestDone(id)
+    local f = C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted
+    if not f then return "n/a (no IsQuestFlaggedCompleted)" end
+    local ok, done = pcall(f, id)
+    if not ok then return "error: " .. tostring(done) end
+    return done and "DONE" or "not done"
+end
+
+local function ItemLine(id)
+    local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)
+    if not name and C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+    local count = C_Item and C_Item.GetItemCount
+    if not count then return format("item %d %s: n/a (no C_Item.GetItemCount)", id, q(name)) end
+    local okB, bags = pcall(count, id)
+    local okA, all = pcall(count, id, true)
+    return format("item %d %s: bags %s, bags + bank %s", id, q(name or "name not loaded: run again"),
+        okB and tostring(bags) or "error", okA and tostring(all) or "error")
+end
+
+local function AttuneRun(rest)
+    local _, class = UnitClass("player")
+    Note(format("attune: me %s, level %s, %s, %s", q(ns.FullName("player")), tostring(UnitLevel("player")),
+        tostring(class), tostring(UnitFactionGroup and UnitFactionGroup("player"))))
+    for _, check in ipairs(ATTUNE_CHECKS) do
+        Note("attune: " .. check.key)
+        for _, quest in ipairs(check.quests) do
+            Note(format("  quest %d (%s): %s", quest[1], quest[2], QuestDone(quest[1])))
+        end
+        for _, id in ipairs(check.items) do Note("  " .. ItemLine(id)) end
+    end
+    for token in (rest or ""):gmatch("%S+") do
+        local kind, id = token:lower():match("^([qi])(%d+)$")
+        id = tonumber(id)
+        if kind == "q" then
+            Note(format("  extra quest %d: %s", id, QuestDone(id)))
+        elseif kind == "i" then
+            Note("  extra " .. ItemLine(id))
+        else
+            Note("  not an ID (q1234 for a quest, i5678 for an item): " .. q(token))
+        end
+    end
+    Note("attune: bank: open the bank once, then run it again: does 'bags + bank' change?")
+end
+
+-- lockouts: every return of GetSavedInstanceInfo (numbered: fix the order on this client), each boss,
+-- and the instance I'm in (its instance ID, to match a raid in Dungeons.lua). A switch: while on, it
+-- writes again when the game says the lockouts changed, and notes boss kills (and asks the game for
+-- the lockouts 5 s after one: does the progress move?).
+local lockouts = { last = nil }
+
+local function LockoutsDump(why)
+    local lines = {}
+    local n = GetNumSavedInstances and GetNumSavedInstances() or 0
+    lines[#lines + 1] = format("lockouts: %d saved instances", n)
+    for i = 1, n do
+        lines[#lines + 1] = format("  #%d %s", i, Numbered(GetSavedInstanceInfo(i)))
+        local reset, bosses = select(3, GetSavedInstanceInfo(i)), select(11, GetSavedInstanceInfo(i))
+        if type(reset) == "number" then
+            lines[#lines + 1] = "     resets " .. date("%a %Y-%m-%d %H:%M", GetServerTime() + reset) .. " (this PC's clock)"
+        end
+        if GetSavedInstanceEncounterInfo and type(bosses) == "number" then
+            for j = 1, bosses do
+                lines[#lines + 1] = format("     boss %d: %s", j, Numbered(GetSavedInstanceEncounterInfo(i, j)))
+            end
+        end
+    end
+    if GetNumSavedWorldBosses then
+        local w = GetNumSavedWorldBosses()
+        for i = 1, w do lines[#lines + 1] = format("  world boss #%d %s", i, Numbered(GetSavedWorldBossInfo(i))) end
+    end
+    local text = table.concat(lines, "\n")
+    if text == lockouts.last then
+        Note("lockouts: unchanged (" .. why .. ")")
+        return
+    end
+    lockouts.last = text
+    Note("lockouts (" .. why .. "):")
+    for _, line in ipairs(lines) do Raw(line) end
+end
+
+local function LockoutsHere(why)
+    Note("lockouts: here (" .. why .. "): " .. Numbered(GetInstanceInfo()))
+end
+
+local function LockoutsEvent(_, event, ...)
+    if event == "UPDATE_INSTANCE_INFO" then
+        LockoutsDump(event)
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        LockoutsHere("loading screen")
+    else
+        Note("lockouts: " .. event .. " " .. Numbered(...))
+        if event == "BOSS_KILL" or event == "ENCOUNTER_END" then
+            C_Timer.After(5, Safe(function() if probes.lockouts then RequestRaidInfo() end end))
+        end
+    end
+end
+
+local function LockoutsStart()
+    lockouts.last = nil
+    lockouts.frame = lockouts.frame or CreateFrame("Frame")
+    Listen(lockouts.frame, { "UPDATE_INSTANCE_INFO", "PLAYER_ENTERING_WORLD", "BOSS_KILL", "ENCOUNTER_END",
+        "INSTANCE_LOCK_START", "INSTANCE_LOCK_STOP", "INSTANCE_LOCK_WARNING" })
+    lockouts.frame:SetScript("OnEvent", Safe(LockoutsEvent))
+    LockoutsHere("start")
+    LockoutsDump("start, before asking the game")
+    RequestRaidInfo()
+end
+
+local function LockoutsStop()
+    if lockouts.frame then lockouts.frame:UnregisterAllEvents() end
+    Note("lockouts off")
+end
+
 local PROBES = {
     { name = "lines", start = LinesStart, stop = LinesStop,
       about = "guild lines: line and message numbers, fingerprints (two PCs in one guild)" },
@@ -1130,6 +1265,11 @@ local PROBES = {
       about = "whether the guild roster gives offline members too (runs once; vouching)" },
     { name = "sender", run = SenderRun,
       about = "the sender's name on a guild addon message (runs once, 30 s; vouching)" },
+    -- Attunements and raid lockouts (plans 17 and 19)
+    { name = "attune", run = AttuneRun,
+      about = "[q1234 i5678]: attunement quests done and key items carried (runs once)" },
+    { name = "lockouts", start = LockoutsStart, stop = LockoutsStop,
+      about = "my raid lockouts, each boss, the instance I'm in; again after boss kills" },
 }
 
 -- /taverne probe [name [what] | show | stop | clear]
