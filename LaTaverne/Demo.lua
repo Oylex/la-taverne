@@ -612,6 +612,30 @@ local function PatchAll()
         if Cl.DemoCalls then Cl:DemoCalls(data.calls) end
     end
 
+    -- The made-up players in every player tooltip (PlayerTip: the roster, the allies' records):
+    -- guildmates as members, allies as heard from. Real players as before.
+    local byKey = {}
+    for _, u in ipairs(data.guildUsers) do byKey[ns.NameKey(u.name)] = { u = u } end
+    for _, u in ipairs(data.allyUsers) do byKey[ns.NameKey(u.name)] = { u = u, ally = true } end
+    local realMember, realLooks, realGuild = ns.Guild.GetMember, V.Looks, V.GetGuild
+    Patch(ns.Guild, "GetMember", function(self, name)
+        local d = byKey[ns.NameKey(name) or ""]
+        if d and not d.ally then return { name = d.u.name, class = d.u.class, level = d.u.level, online = true } end
+        return realMember(self, name)
+    end)
+    Patch(V, "Looks", function(self, name)
+        local d = byKey[ns.NameKey(name) or ""]
+        if d and d.ally then
+            return { name = d.u.name, guild = d.u.guild, class = d.u.class, level = d.u.level, seen = d.u.seen }
+        end
+        return realLooks(self, name)
+    end)
+    Patch(V, "GetGuild", function(self, name)
+        local d = byKey[ns.NameKey(name) or ""]
+        if d and d.ally then return d.u.guild end
+        return realGuild(self, name)
+    end)
+
     -- The real guild's name shows, not test mode's (whose badge and Debug tab hide: ShowsSandbox).
     -- (IsSandbox stays: messages already waiting still go to the test channel, not the guild.)
     Patch(ns.Guild, "GetName", function() return data.myGuild end)

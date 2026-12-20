@@ -70,8 +70,12 @@ end
 local function CallRow(c, where)
     local member = ns.Guild:GetMember(c.name)
     local p = ns.Presence:Get(c.name)
+    -- (an ally: from what's known of them; else the map's dot)
+    local looks = not member and ns.Vouch:Looks(c.name) or nil
+    local _, _, _, dotClass = ns.AllyMap:Where(c.name)
     return { board = "call", name = c.name, key = c.key or ns.NameKey(c.name), tag = c.tag, call = c,
-        class = (member and member.class) or (p and p.class), level = (member and member.level) or (p and p.level),
+        class = (member and member.class) or (p and p.class) or (looks and looks.class) or dotClass,
+        level = (member and member.level) or (p and p.level) or (looks and looks.level),
         where = where and ns.ZoneName(c.zone) or nil }
 end
 
