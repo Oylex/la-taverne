@@ -731,9 +731,12 @@ local function Broadcast(msgType, payload)
     end
 end
 
+-- When I last sent each group (any reason): a sync answer waits until SYNC_GAP after it.
+local sentAt = {} -- [id] = GetTime()
 local function SendVersion(rec, v)
     v = v or rec.cur
     if not v then return end
+    sentAt[rec.id] = GetTime()
     local leading = Leads(v.d, ns.FullName("player"))
     Broadcast("SCH", { id = rec.id, rev = v.rev, h = v.hash, d = v.raw or v.d, fl = (leading or v.fl) and true or nil })
 end
@@ -1754,6 +1757,13 @@ end
 -- (a sync comes on the guild and the alliance channels both: answered once)
 local syncHeard = {}
 local SYNC_SAME = 10 -- (s)
+-- Several players logging in at once each ask: everyone hears an answer, so one answer covers
+-- every asker still waiting for it. answering[id] = the version an answer is waiting to send. A
+-- group sent less than SYNC_GAP ago: the answer waits for the gap (never dropped: the asker may
+-- have joined after it). Several groups to answer: SYNC_SPREAD apart, not in the same second
+-- (the alliance channel refuses messages past a few a second: code 8).
+local answering = {}
+local SYNC_GAP, SYNC_SPREAD = 10, 1.5 -- (s)
 local function OnSync(sender, p, isSelf)
     if isSelf or type(p) ~= "table" then return end
     local who = ns.NameKey(sender)
@@ -1765,6 +1775,7 @@ local function OnSync(sender, p, isSelf)
     if not w then return end
     local have = ParseHave(p.have)
     ResendTo(ns.NameKey(sender))
+    local spread = 0
     for id, rec in pairs(w.recs) do
         local v = rec.cur
         local theirs = have[id]
@@ -1773,14 +1784,21 @@ local function OnSync(sender, p, isSelf)
         if v and (not theirs or theirs.rev < v.rev
             or (theirs.rev == v.rev and v.conf and theirs.hash < v.hash)) then
             local leading = Leads(v.d, ns.FullName("player"))
-            -- The leader answers first; others wait, and stay quiet once two answers came.
-            local delay = leading and (0.3 + math.random() * 0.7) or (ANSWER_MIN + math.random() * (ANSWER_MAX - ANSWER_MIN))
-            C_Timer.After(delay, function()
-                local now = w.recs[id]
-                if not now or now.cur ~= v then return end
-                if not leading and HeardEnough(now, v, WITNESSES) then return end
-                SendVersion(now, v)
-            end)
+            if answering[id] ~= v then
+                answering[id] = v
+                -- The leader answers first; others wait, and stay quiet once two answers came.
+                local delay = leading and (0.3 + math.random() * 0.7) or (ANSWER_MIN + math.random() * (ANSWER_MAX - ANSWER_MIN))
+                delay = delay + spread
+                spread = spread + SYNC_SPREAD
+                if sentAt[id] then delay = math.max(delay, sentAt[id] + SYNC_GAP - GetTime()) end
+                C_Timer.After(delay, function()
+                    if answering[id] == v then answering[id] = nil end
+                    local now = w.recs[id]
+                    if not now or now.cur ~= v then return end
+                    if not leading and HeardEnough(now, v, WITNESSES) then return end
+                    SendVersion(now, v)
+                end)
+            end
         end
     end
 end

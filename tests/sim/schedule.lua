@@ -505,6 +505,43 @@ S[#S + 1] = { name = "sched: a login that lacks a group gets few answers",
         return fails
     end }
 
+S[#S + 1] = { name = "sched: several logins at once, no burst of answers",
+    about = "three players lacking the leader's two groups ask within a second: everyone hears an "
+        .. "answer, so the leader doesn't answer each asker on its own (the alliance channel refuses a "
+        .. "burst): never the same group twice within 10 s (an asker who came after an answer gets "
+        .. "one after that gap), the groups not in the same second",
+    run = function(seed, opts)
+        local w, p = Setup(seed, opts)
+        for i = 3, 5 do p[i]:Logout() end
+        w:Run(30)
+        local a = Post(p[1], 30)
+        local b = Post(p[1], 50)
+        w:Run(60)
+        local sends = {} -- the leader's SCH: { id, at }
+        local send = w.SendGuild
+        w.SendGuild = function(self, from, msgType, payload)
+            if msgType == "SCH" and from == p[1] then sends[#sends + 1] = { id = payload.id, at = self.now } end
+            return send(self, from, msgType, payload)
+        end
+        for i = 3, 5 do
+            w:After((i - 3) * 0.4, function() p[i]:Login(2) end)
+        end
+        w:Run(60)
+        local fails = Expect({}, w, a, 1, true)
+        Expect(fails, w, b, 1, true)
+        if #sends > 4 then fails[#fails + 1] = #sends .. " SCH from the leader (4 at most)" end
+        for i = 2, #sends do
+            local gap = sends[i].at - sends[i - 1].at
+            if gap < 1 then fails[#fails + 1] = string.format("two SCH %.1f s apart", gap) end
+            for j = 1, i - 1 do
+                if sends[j].id == sends[i].id and sends[i].at - sends[j].at < 9.9 then
+                    fails[#fails + 1] = string.format("a group sent twice %.1f s apart", sends[i].at - sends[j].at)
+                end
+            end
+        end
+        return fails
+    end }
+
 S[#S + 1] = { name = "sched: messages lost, a relog catches up",
     about = "10 % of deliveries lost: a player may miss a change (no timer re-sends it), and gets it "
         .. "back at their next login (two syncs: 10 s and 2 min after it)",
