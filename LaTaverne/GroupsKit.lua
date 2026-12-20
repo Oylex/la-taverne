@@ -611,16 +611,33 @@ end
 -- A dungeon's tooltip: its name in the other languages switched on in Options, and a
 -- battleground's size. Nothing when there's neither. head: the first line instead of the dungeon's name
 -- (a group's whole title, which can be cut on screen); then the tooltip always shows.
-local function DungeonTip(owner, d, head)
+-- extra: more lines after an empty line (a group's: GroupLines).
+local function DungeonTip(owner, d, head, extra)
     if type(d) == "string" then d = ns.DungeonByKey(ns.DungeonKey(d)) end
     local others = d and ns.DungeonOtherNames(d) or {}
     -- A battleground: its size, and the group's (5 at most).
     local bg = d and d.bg and d.players
-    if not head and #others == 0 and not bg then return end
-    local lines = { head or ns.DungeonLabel(d) }
+    if not head and #others == 0 and not bg and not (extra and #extra > 0) then return end
+    local lines = { head or ns.DungeonLabel(d), spaced = true }
     for _, line in ipairs(others) do lines[#lines + 1] = line end
     if bg then lines[#lines + 1] = format(L["%d against %d. The game queues a group of 5 at most."], d.players, d.players) end
+    if extra and #extra > 0 then
+        lines[#lines + 1] = ""
+        for _, line in ipairs(extra) do lines[#lines + 1] = line end
+    end
     ShowTooltip(owner, lines)
+end
+
+-- A group's own lines, in its title's tooltip: its note, what it says (new players welcome...),
+-- a planned group's start and who's coming.
+local function GroupLines(l)
+    local out = {}
+    if l.note and l.note ~= "" then out[#out + 1] = "|cffffd100" .. L["Note"] .. ":|r " .. l.note end
+    for _, line in ipairs(FlagLines(l)) do out[#out + 1] = line end
+    if l.scheduled then
+        for _, line in ipairs(Planned.PlannedLines(l)) do out[#out + 1] = line end
+    end
+    return out
 end
 
 -- A hover area over a text that starts with a dungeon's name (titles): as wide as the text.
@@ -633,7 +650,7 @@ local function NewDungeonHover(parent, fontString)
     hit:EnableMouse(true)
     hit:SetScript("OnEnter", function(self)
         local full = self.listing and DungeonTitle(self.listing)
-        if self.dungeon or full then DungeonTip(self, self.dungeon, full) end
+        if self.dungeon or full then DungeonTip(self, self.dungeon, full, self.listing and GroupLines(self.listing)) end
     end)
     hit:SetScript("OnLeave", function() GameTooltip:Hide() end)
     function hit:Fit()
@@ -1158,6 +1175,36 @@ local function BuildListingRow(row, rightMargin)
     row.leaderHit:EnableMouse(true)
     row.leaderHit:SetScript("OnEnter", function(self) ShowTooltip(self, self.tooltip) end)
     row.leaderHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- (right-click: favorite, whisper, as on any player's name)
+    row.leaderHit:SetScript("OnMouseUp", function(self, button)
+        if button == "RightButton" and self.name and not ns.IsMe(self.name) then
+            GameTooltip:Hide()
+            ns.PlayerTip.Menu(self, self.name)
+        end
+    end)
+    -- The group's time, its note and its icons after the leader: the group's tooltip, as its title.
+    local function GroupHover()
+        local hit = CreateFrame("Frame", nil, row)
+        hit:EnableMouse(true)
+        hit:SetScript("OnEnter", function(self)
+            local l = row.titleHit.listing
+            if l then DungeonTip(self, l.dungeon, DungeonTitle(l), GroupLines(l)) end
+        end)
+        hit:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        return hit
+    end
+    row.whenHit, row.noteHit, row.flagsHit = GroupHover(), GroupHover(), GroupHover()
+end
+
+-- A hover area over a label's text (not the empty end of its line).
+local function FitHit(hit, label, show)
+    hit:ClearAllPoints()
+    hit:SetShown(show and true or false)
+    if not show then return end
+    hit:SetPoint("TOPLEFT", label, "TOPLEFT")
+    hit:SetPoint("BOTTOMLEFT", label, "BOTTOMLEFT")
+    local textWidth, lineWidth = label:GetStringWidth() or 0, label:GetWidth() or 0
+    hit:SetWidth(math.max(20, (lineWidth > 0 and math.min(textWidth, lineWidth)) or textWidth))
 end
 
 -- A group with more spots than a row can draw (MAX_SLOTS), or a planned group: one count per
@@ -1256,31 +1303,36 @@ local function FillListingRow(row, l)
     row.note:SetShown(hasNote and true or false)
     row.note:SetText(hasNote and ("|cffb0b0b0\194\171 " .. l.note:gsub("\n", " ") .. " \194\187|r") or "")
     local icons = FlagIcons(l)
+    -- (the name and crown alone first: the leader's hover area ends there, the icons' starts)
+    row.leader:SetText(NameText(l.leader, LeaderClass(l), l.tag) .. " " .. CROWN)
+    local nameWidth = row.leader:GetStringWidth() or 0
     row.leader:SetText(NameText(l.leader, LeaderClass(l), l.tag) .. " " .. CROWN
         .. (icons ~= "" and ("  " .. icons) or ""))
     local leaderMember = l.members[ns.NameKey(l.leader)]
     local tip = ns.PlayerTip.Lines(l.leader, { class = LeaderClass(l), level = leaderMember and leaderMember.level,
         tag = l.tag, crown = true })
     -- (not checked yet, with no state of its own yet: said here, the group's guild known)
-    local own = {}
     if vouch == "unverified" and not ns.Vouch:Describe(l.leader) then
-        own[#own + 1] = format(L["Not checked yet: nobody from [%s] was online to confirm this player is a member."], l.tag)
+        ns.PlayerTip.Block(tip, { format(L["Not checked yet: nobody from [%s] was online to confirm this player is a member."], l.tag) })
     end
-    if l.note and l.note ~= "" then own[#own + 1] = "|cffffd100" .. L["Note"] .. ":|r " .. l.note end
-    for _, line in ipairs(FlagLines(l)) do own[#own + 1] = line end
-    if l.scheduled then
-        for _, line in ipairs(Planned.PlannedLines(l)) do own[#own + 1] = line end
-    end
-    ns.PlayerTip.Block(tip, own)
+    if not ns.IsMe(l.leader) then ns.PlayerTip.Hint(tip, L["Right-click: favorite, whisper."]) end
     row.leaderHit.tooltip = tip
-    -- Down to the note's line when there's one (cut short there: the whole note is in the tooltip),
-    -- as wide as the wider text (cut at the line's width).
+    row.leaderHit.name = l.leader
+    -- The leader's: over the name and crown. The group's: the icons after them, the time, the note.
+    local lineWidth = row.leader:GetWidth() or 0
+    local fullWidth = row.leader:GetStringWidth() or 0
+    if lineWidth > 0 then nameWidth, fullWidth = math.min(nameWidth, lineWidth), math.min(fullWidth, lineWidth) end
     row.leaderHit:ClearAllPoints()
     row.leaderHit:SetPoint("TOPLEFT", row.leader, "TOPLEFT")
-    row.leaderHit:SetPoint("BOTTOMLEFT", hasNote and row.note or row.leader, "BOTTOMLEFT")
-    local textWidth = math.max(row.leader:GetStringWidth() or 0, hasNote and row.note:GetStringWidth() or 0)
-    local lineWidth = row.leader:GetWidth() or 0
-    row.leaderHit:SetWidth(math.max(20, (lineWidth > 0 and math.min(textWidth, lineWidth)) or textWidth))
+    row.leaderHit:SetPoint("BOTTOMLEFT", row.leader, "BOTTOMLEFT")
+    row.leaderHit:SetWidth(math.max(20, nameWidth))
+    row.flagsHit:ClearAllPoints()
+    row.flagsHit:SetShown(icons ~= "" and fullWidth > nameWidth + 4)
+    row.flagsHit:SetPoint("TOPLEFT", row.leaderHit, "TOPRIGHT")
+    row.flagsHit:SetPoint("BOTTOMLEFT", row.leaderHit, "BOTTOMRIGHT")
+    row.flagsHit:SetWidth(math.max(1, fullWidth - nameWidth))
+    FitHit(row.whenHit, row.when, l.scheduled ~= nil)
+    FitHit(row.noteHit, row.note, hasNote)
 end
 
 local LISTING_ROW_HEIGHT = 58
