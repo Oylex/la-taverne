@@ -78,16 +78,27 @@ function PlayerTip.Lines(name, info)
     return lines
 end
 
+-- A line with colour codes only (a state with no text): shows as one more empty line, left out.
+local function Blank(line)
+    return line ~= "" and (line:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) == ""
+end
+
 -- A block of a place's own lines after the others, an empty line before it (none when empty).
 function PlayerTip.Block(lines, block)
-    if block and #block > 0 then
+    local any = false
+    for _, line in ipairs(block or {}) do
+        if line ~= "" and not Blank(line) then any = true break end
+    end
+    if any then
         lines[#lines + 1] = ""
         for i, line in ipairs(block) do
-            lines[#lines + 1] = line
-            -- (block.nowrap[i]: on one line, never cut in two)
-            if block.nowrap and block.nowrap[i] then
-                lines.nowrap = lines.nowrap or {}
-                lines.nowrap[#lines] = true
+            if not Blank(line) then
+                lines[#lines + 1] = line
+                -- (block.nowrap[i]: on one line, never cut in two)
+                if block.nowrap and block.nowrap[i] then
+                    lines.nowrap = lines.nowrap or {}
+                    lines.nowrap[#lines] = true
+                end
             end
         end
     end
