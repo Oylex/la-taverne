@@ -727,7 +727,9 @@ local function Broadcast(msgType, payload)
         -- (each scope gets its own table: Comm adds fields to it)
         local copy = {}
         for k, v in pairs(payload) do copy[k] = v end
-        ns.Comm:SendAlly(msgType, copy)
+        -- Sent once more if the alliance channel's throttle refuses it (a login sends a burst
+        -- there): a group's version, a sign-up, an ack are state, an old copy is ignored.
+        ns.Comm:SendAlly(msgType, copy, nil, nil, nil, true)
     end
 end
 
