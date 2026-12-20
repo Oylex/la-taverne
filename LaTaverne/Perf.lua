@@ -23,6 +23,7 @@ local MODULE_OF = {
     AllyChat = "shared chat", RelayChat = "shared chat",
     Dungeons = "group finder", Groups = "group finder", Schedule = "group finder", Players = "group finder",
     InviteCard = "group finder", Calls = "group finder", ZonePage = "group finder",
+    GroupsKit = "group finder", GroupsPage = "group finder", AvailabilityPage = "group finder",
     AllyMap = "map", RelayMap = "map",
     Recipes = "professions", RecipeNames = "professions", ProfessionsPage = "professions",
     Recruit = "recruiting", RecruitPage = "recruiting",

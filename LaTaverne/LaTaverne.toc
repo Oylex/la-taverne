@@ -46,6 +46,9 @@ Lynx.lua
 Demo.lua
 
 UI.lua
+GroupsKit.lua
+GroupsPage.lua
+AvailabilityPage.lua
 RelayPage.lua
 ProfessionsPage.lua
 ZonePage.lua
