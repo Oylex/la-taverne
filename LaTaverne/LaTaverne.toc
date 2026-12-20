@@ -22,6 +22,7 @@ Menu.lua
 Errors.lua
 Guild.lua
 Comm.lua
+Presence.lua
 Data\Zones.lua
 Data\RecipeNames.lua
 Dungeons.lua
@@ -35,6 +36,8 @@ AllyMap.lua
 Calls.lua
 Recipes.lua
 Relay.lua
+RelayChat.lua
+RelayMap.lua
 
 Invites.lua
 Players.lua

@@ -1185,7 +1185,7 @@ local function HelloPayload(answer)
     local payload = { r = answer or nil, afk = afk,
         c = (not IsSecret(class) and type(class) == "string") and class or nil,
         l = (not IsSecret(level) and type(level) == "number") and level or nil }
-    if ns.Relay and ns.Relay.HelloFields then ns.Relay:HelloFields(payload) end
+    ns.FillFields("HI", payload)
     return payload
 end
 

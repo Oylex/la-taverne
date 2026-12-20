@@ -1260,7 +1260,7 @@ local function OnGuildReceive(prefix, text, distribution, sender)
     end
     Comm.stats.received = Comm.stats.received + 1
     ns.Guild:NoteSeen(sender)
-    if ns.Players then ns.Players:NoteAddon(sender) end -- they run La Taverne
+    if ns.Presence then ns.Presence:NoteAddon(sender) end -- they run La Taverne
     NoteGuildHeard(sender) -- (the alliance channel's health check)
 
     Dispatch("guild", msgType, sender, payload, protocol, #text)
@@ -1544,7 +1544,7 @@ local function OnAllyMessage(text, sender)
             if AlreadySeen(sender, payload.n) then return end
             Comm.stats.received = Comm.stats.received + 1
             ns.Guild:NoteSeen(sender)
-            if ns.Players then ns.Players:NoteAddon(sender) end -- they run La Taverne
+            if ns.Presence then ns.Presence:NoteAddon(sender) end -- they run La Taverne
             Dispatch("guild", msgType, sender, payload, protocol, #text, "ally")
             return
         end

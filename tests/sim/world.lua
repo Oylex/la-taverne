@@ -51,7 +51,7 @@ end
 
 -- opts: addonDir (path to LaTaverne/), seed, latency = { min, max } seconds, loss (0..1, each
 -- delivery on its own), rosterEvery (seconds between two guild roster reads), modules (the addon
--- files each player loads, default { "Relay.lua" }), persist (saved variables kept across logins).
+-- files each player loads, default the relay and its jobs), persist (saved variables kept across logins).
 function World.new(opts)
     local w = setmetatable({}, World)
     w.addonDir = opts.addonDir
@@ -70,7 +70,7 @@ function World.new(opts)
     w.sent = {}        -- messages sent, by type (each scope counts once)
     math.randomseed(opts.seed or 1)
     w.chunks = {}
-    for _, file in ipairs(opts.modules or { "Relay.lua" }) do
+    for _, file in ipairs(opts.modules or { "Relay.lua", "RelayChat.lua", "RelayMap.lua" }) do
         w.chunks[#w.chunks + 1] = assert(loadfile(w.addonDir .. "/" .. file))
     end
     return w
@@ -343,6 +343,21 @@ local function NewNs(c)
         ns[name] = m
         return m
     end
+    -- Fields modules add to others' messages (Core.lua): the relay's in the hellos.
+    local fields = {}
+    function ns.AddFields(msgType, spec)
+        fields[msgType] = fields[msgType] or {}
+        table.insert(fields[msgType], spec)
+    end
+    function ns.FieldSpecs(msgType) return fields[msgType] or {} end
+    function ns.FillFields(msgType, payload, ...)
+        for _, spec in ipairs(fields[msgType] or {}) do if spec.fill then spec.fill(payload, ...) end end
+        return payload
+    end
+    function ns.ReadFields(msgType, payload, into, ...)
+        for _, spec in ipairs(fields[msgType] or {}) do if spec.read then spec.read(payload, into, ...) end end
+        return into
+    end
     function ns.On(event, fn) events[event] = events[event] or {}; table.insert(events[event], fn) end
     function ns.Print(text) c.printed[#c.printed + 1] = text end
     function ns.NameKey(name) return name and Strtrim(name):lower() or nil end
@@ -380,7 +395,7 @@ local function NewNs(c)
     ns.AllyChat = Strict("AllyChat", { Enabled = function() return true end, stats = {},
         TextKey = function(text) return text end })
     ns.AllyMap = Strict("AllyMap", { stats = {}, Here = function() return nil end })
-    ns.Players = Strict("Players", {
+    ns.Presence = Strict("Presence", {
         RunsAddon = function(_, name) return w.clients[ns.NameKey(name)] ~= nil end,
         GetGuildHellos = function() return {} end,
         HellosComplete = function() return true end,

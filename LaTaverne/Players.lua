@@ -11,8 +11,7 @@
 -- AFK players stay listed but marked (the time keeps running); in a dungeon it's paused.
 -- Shared with the guild and the allied guilds (allied guilds count as the guild).
 --
--- Presence: who in the guild runs La Taverne. The Players page asks ("WHO"), clients answer
--- ("HERE") after a short random delay; any guild message counts too.
+-- Who in the guild runs La Taverne: Presence.lua.
 --
 -- Messages:
 --   AVAIL      player -> all   I'm available: roles, k (the kinds I want any of, after 1.6.1),
@@ -22,8 +21,6 @@
 --                              dungeons only for 1.6.1, which knows no raid nor battleground:
 --                              left out), note, afk
 --   AVAIL_OFF  player -> all   not available anymore (or paused)
---   WHO        anyone -> guild who runs La Taverne? (Players page open)
---   HERE       player -> guild me, with class and level
 local ADDON, ns = ...
 ns.PerfMark("Players")
 local Players = ns.NewModule("Players")
@@ -32,10 +29,6 @@ local L = ns.L
 local HEARTBEAT = 60
 local EXPIRE = 150           -- someone else's availability without heartbeat for this long is gone
 local WARN_BEFORE = 300      -- popup this long before the end
-local PRESENCE_AGE = 20 * 60 -- "has La Taverne": heard from in the last 20 minutes
-local WHO_WAIT = 20           -- after asking who's there: online members who didn't answer
-local WHO_EVERY = 60          -- nobody asks again this soon after a question (anyone's)
-local WHO_SPREAD_MIN, WHO_SPREAD_MAX = 1, 10 -- answers come this many seconds after a question
 local NOTE_MAX = 80
 local ZONES_MAX = 5 -- zones for the activities (Players.ZONES_MAX)
 
@@ -44,7 +37,6 @@ Players.DEFAULT_DURATION = 3600
 Players.ZONES_MAX = ZONES_MAX
 
 local available = {} -- others: [key] = { name, class, level, roles, dungeons, zones, note, afk, seen, scope, tag }
-local present = {}   -- others running La Taverne: [key] = { name, class, level, seen }
 local state = { active = false, expires = nil, warned = false, paused = false, sent = false }
 local callbacks = {}
 
@@ -239,6 +231,9 @@ local function MyPayload()
     }
 end
 
+-- My availability, with the fields modules add (ns.AddFields).
+local function FullPayload() return ns.FillFields("AVAIL", MyPayload()) end
+
 local function SendOff(alsoAlly)
     ns.Comm:Send("AVAIL_OFF", {})
     if alsoAlly and ns.Alliance:IsActive() then ns.Comm:SendAlly("AVAIL_OFF", {}) end
@@ -259,10 +254,10 @@ function Players:Broadcast()
             if state.sent then SendOff(state.sentAlly) state.sent = false end
             return
         end
-        ns.Comm:Send("AVAIL", MyPayload())
+        ns.Comm:Send("AVAIL", FullPayload())
         -- Allied guilds: when shared, and once more after unsharing (with vis = nil they drop it).
         if ns.Alliance:IsActive() and (Shared() or state.sentAlly) then
-            ns.Comm:SendAlly("AVAIL", MyPayload())
+            ns.Comm:SendAlly("AVAIL", FullPayload())
             state.sentAlly = Shared()
         end
         state.sent = true
@@ -485,14 +480,13 @@ end
 -- alliance channel (tier "addon"), with their tag.
 function Players:GetOnline()
     local out, seen = {}, {}
-    local now = GetServerTime()
     for _, m in ipairs(ns.Guild:GetOnline()) do
         local key = ns.NameKey(m.name)
         if not ns.IsMe(m.name) then
             seen[key] = true
             local a = available[key]
-            local p = present[key]
-            local tier = a and "available" or ((p and now - p.seen < PRESENCE_AGE) and "addon" or "none")
+            local p = ns.Presence:Get(m.name)
+            local tier = a and "available" or (ns.Presence:HeardLately(m.name) and "addon" or "none")
             out[#out + 1] = { key = key, name = m.name, class = m.class or (p and p.class), level = m.level or (p and p.level),
                 tier = tier, avail = a }
         end
@@ -521,108 +515,6 @@ function Players:GetOnline()
         local ob = order[b.tier] + ((b.avail and b.avail.afk) and 0.5 or 0)
         if oa ~= ob then return oa < ob end
         return a.name < b.name
-    end)
-    return out
-end
-
--- Any guild message from a player: they run La Taverne.
--- Guild members seen with La Taverne, saved so the Alliance page lists them while they're
--- offline too. Per guild of mine (test guilds apart): [nameKey] = { name, class, level, seen }.
-local function Memory() return ns.SeenMemory("guildSeen") end
-
-function Players:NoteAddon(name, class, level)
-    if not name or ns.IsMe(name) then return end
-    local key = ns.NameKey(name)
-    local p = present[key] or { name = name }
-    present[key] = p
-    p.seen = GetServerTime()
-    if type(class) == "string" then p.class = class end
-    if tonumber(level) then p.level = tonumber(level) end
-    local memory = Memory()
-    if memory then
-        local item = memory[key]
-        if item then
-            item.name, item.class, item.level, item.seen = name, p.class, p.level, p.seen
-            item.missed = nil
-        else
-            memory[key] = { name = name, class = p.class, level = p.level, seen = p.seen }
-        end
-    end
-end
-
--- After asking who's there: forget the remembered members who left the guild, and the ones
--- online when asked and still online (the roster says so) who didn't answer: they don't run
--- La Taverne any more. onlineThen: who was online when the question went out (someone who
--- logged in after it never heard it). Silent twice in a row, not once: a busy guild can hold an
--- answer back past the wait.
-local function ForgetSilent(asked, onlineThen)
-    local memory = Memory()
-    if not memory or ns.Guild:GetRosterCount() == 0 then return end
-    local changed = false
-    for key, item in pairs(memory) do
-        local member = ns.Guild:GetMember(item.name)
-        if not member then
-            memory[key] = nil
-            changed = true
-        elseif member.online and onlineThen[key] and (item.seen or 0) < asked then
-            item.missed = (item.missed or 0) + 1
-            ns.Comm:LogNote(format("who's there: no answer from %s (%d in a row)", item.name, item.missed),
-                item.missed >= 2 and "guildmate forgotten" or nil)
-            if item.missed >= 2 then
-                memory[key] = nil
-                changed = true
-            end
-        end
-    end
-    if changed then Changed() end
-end
-
--- The last question, mine or someone else's: everyone hears the answers, so nobody asks again
--- for a minute (a big guild answers each question with one message per player).
-local lastWho = 0
-local function WatchAnswers()
-    lastWho = GetTime()
-    local asked = GetServerTime()
-    local onlineThen = {}
-    for _, m in ipairs(ns.Guild:GetOnline()) do onlineThen[ns.NameKey(m.name)] = true end
-    C_Timer.After(WHO_WAIT, function() ForgetSilent(asked, onlineThen) end)
-end
-
-function Players:AskWho()
-    if GetTime() - lastWho < WHO_EVERY then return end
-    -- The sweep counts on the answers: only when the question went out now (not just queued).
-    if not ns.Comm:Send("WHO", {}) then
-        lastWho = GetTime()
-        return
-    end
-    WatchAnswers()
-end
-
--- Guild members with La Taverne, online first then most recent: { name, class, level, seen,
--- online }. Online: in the roster as online and heard from lately.
-function Players:GetGuildAddonUsers()
-    local out, now = {}, GetServerTime()
-    local memory = Memory() or {}
-    -- Heard from before my guild's name was known (just after login): not saved yet.
-    for key, p in pairs(present) do
-        if not memory[key] and ns.Guild:IsMember(p.name) then
-            local member = ns.Guild:GetMember(p.name)
-            out[#out + 1] = { name = p.name, class = member.class or p.class, level = member.level or p.level,
-                seen = p.seen, online = member.online and now - p.seen < PRESENCE_AGE or false }
-        end
-    end
-    for key, item in pairs(memory) do
-        local member = ns.Guild:GetMember(item.name)
-        if member then
-            local p = present[key]
-            local seen = math.max(item.seen or 0, p and p.seen or 0)
-            out[#out + 1] = { name = item.name, class = member.class or item.class, level = member.level or item.level,
-                seen = seen, online = member.online and now - seen < PRESENCE_AGE or false }
-        end
-    end
-    table.sort(out, function(a, b)
-        if a.online ~= b.online then return a.online end
-        return (a.seen or 0) > (b.seen or 0)
     end)
     return out
 end
@@ -679,7 +571,8 @@ OnBoth("AVAIL", function(sender, p, isSelf, scope)
         tag = scope == "ally" and ns.Alliance:GetTag(p.g) or nil,
     }
     available[key] = a
-    if scope == "guild" then Players:NoteAddon(sender, a.class, a.level) end
+    ns.ReadFields("AVAIL", p, a, scope)
+    if scope == "guild" then ns.Presence:NoteAddon(sender, a.class, a.level) end
     -- A leader with an open group hears about a player who just became available and fits.
     local mine = ns.Groups:GetMine()
     if not previous and not a.afk and mine and Players:FitsGroup(a, mine) then
@@ -697,118 +590,6 @@ OnBoth("AVAIL_OFF", function(sender, _, isSelf)
         Changed()
     end
 end)
-
-ns.Comm:On("WHO", function(_, _, isSelf)
-    if isSelf then return end
-    -- Someone else asked: I hear the answers too.
-    if GetTime() - lastWho >= WHO_EVERY then WatchAnswers() end
-    -- Spread out, so a big guild's answers don't all arrive in the same second.
-    C_Timer.After(WHO_SPREAD_MIN + math.random() * (WHO_SPREAD_MAX - WHO_SPREAD_MIN), function()
-        local _, class = UnitClass("player")
-        ns.Comm:Send("HERE", { class = class, level = UnitLevel("player") })
-    end)
-end)
-
-ns.Comm:On("HERE", function(sender, p, isSelf)
-    if isSelf then return end
-    Players:NoteAddon(sender, p.class, p.level)
-    Changed()
-end)
-
--- My guildmates' hellos on the alliance channel (Vouch.lua: when they join it, when they answer
--- an allied hello, every 4-4.5 minutes, and when something they say changes). Comm.lua already
--- counted them as running La Taverne; this keeps what they say about themselves: away (afk), and
--- the relay fields (Relay.lua): rl = relay switch on, cap = jobs they can do, rp = relay protocol,
--- tr = their tier for the chat job (0-3, or "x" can't, then tw = why: a short code).
--- Only while there's an alliance: no alliance channel, no hellos.
-ns.Comm:On("HI", function(sender, p, isSelf)
-    if isSelf then return end
-    local key = ns.NameKey(sender)
-    local entry = present[key]
-    if not entry then return end -- (Comm.lua noted them just before)
-    local old = entry.hello
-    local now = GetServerTime()
-    entry.hello = {
-        t = now,
-        afk = p.afk and true or nil,
-        rl = (p.rl == 1 or p.rl == true) or nil,
-        cap = type(p.cap) == "string" and #p.cap <= 64 and p.cap or nil,
-        rp = tonumber(p.rp),
-        tr = (p.tr == "x" or tonumber(p.tr)) and p.tr or nil,
-        tw = type(p.tw) == "string" and #p.tw <= 16 and p.tw or nil,
-    }
-    -- Saved too: after my next login, what they said last stands in until they say it again.
-    local item = (Memory() or {})[key]
-    if item then item.rl, item.cap = entry.hello.rl, entry.hello.cap end
-    -- The Players page only cares about someone new, or someone going away or coming back.
-    if not old or now - old.t >= PRESENCE_AGE or (old.afk or false) ~= (entry.hello.afk or false) then
-        Changed()
-    end
-end)
-
--- Right after I join the alliance channel, the guildmates already online haven't said hello yet
--- (they do every 4-4.5 min, 5 at most). For those first minutes, one seen with La Taverne before
--- (the saved memory) and online in the roster counts as running it, and what their last hello
--- said as what it says now. After that, every guildmate who runs it has said hello: only what
--- was heard counts, so a wrong guess never lasts more than 5 minutes.
-local HELLO_ROUND = 300
-local allyReadyAt -- GetTime() my alliance channel got ready
-ns.Comm:OnReady(function(role)
-    if role == "ally" then allyReadyAt = GetTime() end
-end)
-
--- Has every guildmate running La Taverne said hello since I joined the alliance channel?
-function Players:HellosComplete()
-    return allyReadyAt ~= nil and GetTime() - allyReadyAt >= HELLO_ROUND
-end
-
--- Seen with La Taverne before, online now, and not heard yet: the saved memory's entry, during
--- my first minutes on the alliance channel only.
-local function Remembered(key, name)
-    if Players:HellosComplete() then return nil end
-    local item = (Memory() or {})[key]
-    local member = item and ns.Guild:GetMember(name or item.name)
-    return member and member.online and item or nil
-end
-
--- Does this guildmate run La Taverne (heard from in the last 20 minutes, or remembered while
--- the hellos aren't all in)? Then they share their own guild lines with the allied guilds
--- (AllyChat.lua): the relay only covers for them. A wrong guess costs little: their line 5 s
--- late (the relay waits for their own copy first), or one extra copy, dropped by receivers.
-function Players:RunsAddon(name)
-    local key = name and ns.NameKey(name)
-    if not key then return false end
-    local p = present[key]
-    if p and p.seen and GetServerTime() - p.seen < PRESENCE_AGE then return true end
-    return Remembered(key, name) ~= nil
-end
-
--- Guildmates whose hello I heard in the last maxAge seconds (online in the roster):
--- { name, t, afk, rl, cap, rp, tr, tw }. For Relay.lua (who else can relay right now). While the hellos
--- aren't all in, also those remembered from last time and not heard yet: { name, rl, cap,
--- probable = true }.
-function Players:GetGuildHellos(maxAge)
-    local out, now = {}, GetServerTime()
-    local listed = {}
-    for key, entry in pairs(present) do
-        local h = entry.hello
-        local member = h and now - h.t < maxAge and ns.Guild:GetMember(entry.name)
-        if member and member.online then
-            out[#out + 1] = { name = entry.name, t = h.t, afk = h.afk, rl = h.rl, cap = h.cap, rp = h.rp,
-                tr = h.tr, tw = h.tw }
-            listed[key] = true
-        end
-    end
-    if not self:HellosComplete() then
-        for key, item in pairs(Memory() or {}) do
-            if not listed[key] and type(item) == "table" and item.name and not ns.IsMe(item.name)
-                and Remembered(key, item.name) then
-                out[#out + 1] = { name = item.name, rl = item.rl, cap = item.cap, probable = true }
-            end
-        end
-    end
-    return out
-end
 
 -- Expiry popup ---------------------------------------------------------------------------------
 -- A confirmation window at the top of the screen like a ready check (ns.ConfirmDialog, not the

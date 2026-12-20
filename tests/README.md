@@ -20,7 +20,7 @@ fails. GitHub runs it on every push and pull request.
 
 - `sim/world.lua`: a simulated clock and timers, the guild channel and the alliance channel (with
   latency, and losses when a scenario asks for them), and the players. Each player loads the real
-  `Relay.lua`, in its own environment: the game's API and the other La Taverne modules are small
+  `Relay.lua` and its jobs (`RelayChat.lua`, `RelayMap.lua`), in its own environment: the game's API and the other La Taverne modules are small
   fakes. A fake that's missing (the relay now calls something new) stops the run with
   `simulator: ... has no fake`: add it there.
 - `sim/scenarios.lua`: what happens (logins, logouts, disconnects, fights, dungeons), and what must

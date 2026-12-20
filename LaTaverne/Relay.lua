@@ -5,7 +5,8 @@
 -- Relayed lines are shown exactly like other allied lines, and never posted in real guild chat.
 -- (Design and reasons: .plans/guild-relay.md, not in the addon.)
 --
--- Jobs: each job (chat, map positions) has its own relay per guild. Every La Taverne
+-- Jobs: each job (chat, map positions) has its own relay per guild. The election is here; each
+-- job is registered by the file that does it (Relay:RegisterJob, at the end of this file). Every La Taverne
 -- player is a candidate unless they turned it off (Options) or their officers did (LT:r line,
 -- Alliance.lua). Each client ranks itself (tier) from what it's doing, nothing to broadcast:
 --   0 city   resting (city or inn), not in a raid group, no fight for 5 min
@@ -32,14 +33,14 @@
 --          gives every job up, joins its alliance channel again, and doesn't claim for a while
 -- Two holders (they missed each other's claims): when one hears the other, the worse stops.
 --
--- Chat job: every candidate keeps the guild lines of the last minute (three in a fight). The
+-- Chat job (RelayChat.lua): every candidate keeps the guild lines of the last minute (three in a fight). The
 -- holder sends each line from its own queue (RCHAT), at most 8 at once then 1 a second; for an
 -- author who runs La Taverne it waits 5 s for their own copy first. A line still owed 8 s later
 -- while the holder isn't heard: the job is free, and the new holder sends the owed lines
 -- (replay). A line the holder missed while relaying others: one of the others sends it (gap
 -- fill). Receivers drop copies (AllyChat.lua).
 --
--- Map job: every candidate keeps the latest place of each guildmate who shares it through
+-- Map job (RelayMap.lua): every candidate keeps the latest place of each guildmate who shares it through
 -- OpenMap and doesn't run La Taverne (OpenMap's own messages to the guild). The holder passes
 -- them on in batches (RMAP, own prefix): a player at most every 30 s while moving, 2 min while
 -- still, everyone every 3 min; slower when busy, then handed over. Only for the allied guilds:
@@ -58,7 +59,6 @@ Relay.RP = 1 -- relay protocol: raised only for a change older relays can't foll
 local RP = Relay.RP
 local PREFIX = ns.Comm.RELAY_PREFIX
 local MAP_PREFIX = ns.Comm.MAP_PREFIX
-local OPENMAP_PREFIX = "OpenMapLoc" -- OpenMap's positions (Map/Friends.lua), heard on the guild channel
 
 -- Timings (seconds) ---------------------------------------------------------------------------
 local TICK = 1
@@ -79,15 +79,7 @@ local LONG_AWAY = 1200        -- away this long: tier 3, before the game's idle 
 local PREV = 120              -- "held it lately": wins ties
 local TAKEOVER_GAP = 2        -- a challenger must be this many tiers better than the holder...
 local TAKEOVER_AFTER = 120    -- ...for this long
-local OWN_COPY_WAIT = 5       -- the author runs La Taverne: wait this long for their own copy
-local STALL_OWED = 8          -- a line owed this long...
-local HOLDER_SILENT = 5       -- ...while the holder wasn't heard for this long: stalled
-local GAP_FILL = 15           -- a line owed this long while the holder relays others: missed
-local BUFFER_AGE, BUFFER_MAX = 60, 40             -- guild lines kept
-local BUFFER_AGE_FIGHT, BUFFER_MAX_FIGHT = 180, 100 -- in or just after my fight: lines wait longer
-local COPY_WINDOW = 10        -- two copies of one line: their times differ by this much at most
-local EARLY_COPY_KEEP = 30    -- a copy heard before the guild line itself: kept this long
-local BURST, REFILL = 8, 1    -- my own budget on the relay prefix: 8 at once, then 1 a second
+local HOLDER_SILENT = 5       -- the holder not heard this long: may be gone (with a reason: offline, a line owed)
 local BUDGET_WARN = 70        -- messages a minute on the relay prefix, % of the game's 1 a second...
 local BUDGET_WARN_FOR = 120   -- ...held this long: a warning (see WatchBudget)
 local SLOW_PART = 1           -- a part held back this long before going out: counted as throttled
@@ -100,24 +92,11 @@ local UNSEEN = {
     repeat_ = 300, -- a holder the allies don't hear: told again this often at most
     spread = 5,   -- told after a random wait up to this: one guildmate says it, the others hear it
 }
--- Map job
-local MAP_BATCH = 10          -- a batch at most this often (the steps below say who's in it)
-local MAP_MOVING = 30         -- a player passed on at most this often while moving...
-local MAP_STILL = 120         -- ...and while standing still
-local MAP_FULL = 180          -- everyone again, with class and level
-local MAP_MOVED = 0.01        -- moved less than this (1 % of the map) since the last place passed on: still
-local MAP_GONE = 150          -- no word from their OpenMap this long: gone (OpenMap's own wait)
-local MAP_CAP = 20            -- players in one batch, most recently moved first (and as many stops)
-local MAP_STALL = 90          -- the holder not heard this long (it beacons every 60 s) while places come in
-local MAP_SLOW_BELOW = 50     -- slowed down (steps doubled): back to normal under this % of the budget
 
--- Jobs: name, what HI says I can do (cap), claim delay offset, prefix (the game limits messages
--- per prefix: each job has its own, and its own busy watch, WatchBudget).
-local JOBS = {
-    chat = { name = "chat", cap = "c1", offset = 0, prefix = PREFIX },
-    map = { name = "map", cap = "m1", offset = 5, prefix = MAP_PREFIX },
-}
-local JOB_ORDER = { "chat", "map" }
+-- Jobs, registered by the modules that do them (Relay:RegisterJob, at the end of this file):
+-- RelayChat.lua (chat), RelayMap.lua (map). [name] = the job's spec; JOB_ORDER: in the order
+-- registered (the TOC's), which is the order of cap in my hellos.
+local JOBS, JOB_ORDER = {}, {}
 
 local function IsSecret(v) return issecretvalue ~= nil and issecretvalue(v) end
 
@@ -133,8 +112,6 @@ Relay.stats = {
     -- the relay: batches, positions and stops passed on
     mapHeard = 0, mapSkipped = 0, mapBad = 0, mapBatches = 0, mapSent = 0, mapOffs = 0,
 }
--- The players behind those messages (OpenMap sends one every 10 s while moving): [key] = true.
-local mapHeardFrom, mapSkippedFrom = {}, {}
 local stats = Relay.stats
 
 -- State --------------------------------------------------------------------------------------
@@ -163,10 +140,6 @@ local unseenUntil -- my guildmates said the allied guilds don't hear me (op unse
 --   unseenSaid: [holder key] = GetTime() a guildmate (me too) last said the allies don't hear it
 local jobs = {}
 local function NewReport() return { sent = 0, maxq = 0, b = 0, p = 0, th = 0 } end
-for _, job in ipairs(JOB_ORDER) do
-    jobs[job] = { claims = {}, lastBeacon = 0, lastAnswer = 0, lastBeaconAgain = 0, challenged = 0,
-        report = NewReport(), unseenSaid = {} }
-end
 
 -- Every guild's relays, as heard from beacons and releases (mine too):
 -- [guild lowercase] = { [job] = { name, tier, since, rp, heard (server time), sent, maxq, b, p, th }
@@ -240,7 +213,9 @@ local function CantReason(job)
     -- Ready, but the health check says messages don't get through (Comm.lua): the allies wouldn't
     -- get what I relay. Someone else, until the channel is joined again.
     if ns.Comm:AllyLooksBroken() then return "broken" end
-    if job == "chat" and not ns.AllyChat.Enabled() then return "chat" end
+    -- (the job's own reason: chat turned off...)
+    local own = JOBS[job].canDo and JOBS[job].canDo()
+    if own then return own end
     if not ns.Alliance:IsInfoKnown() then return "info" end
     if not ns.Alliance:RelayAllows(job) then return "officers" end
     if newerRp then
@@ -338,21 +313,17 @@ end
 -- everything I sent (coordination share); parts held back SLOW_PART or more before going out
 -- (held) or refused (failed, and failCodes: [the game's result code] = count); budget warnings.
 -- prefix: [prefix] = ring of seconds, the same per prefix (the game's limit is per prefix).
-local meter = { sec = {}, min = {}, prefix = {}, peak = 0, items = 0, parts = 0, maxParts = 0, rly = 0, all = 0,
+local meter = { sec = {}, min = {}, prefix = { [PREFIX] = {} }, peak = 0, items = 0, parts = 0, maxParts = 0, rly = 0, all = 0,
     held = 0, failed = 0, failCodes = {}, failKinds = {}, resent = {}, hitLines = 0, lostAgain = 0, warnings = 0, thJobs = {}, failBy = {} }
 -- Per job, since login (the window): thJobs[job] parts held back or refused; failBy[job][kind]
 -- [code] parts refused, by message type and the game's result code.
-for _, job in ipairs(JOB_ORDER) do
-    meter.prefix[JOBS[job].prefix] = {}
-    meter.thJobs[job], meter.failBy[job] = 0, {}
-end
 
 -- resend: a message sent again (Comm.lua), counted in the sending but not as one more message.
 local function Measure(kind, job, parts, bytes, resend)
     local now = math.floor(GetTime())
     local s = Slot(meter.sec, now)
     s.m, s.b = s.m + parts, s.b + bytes
-    local ps = Slot(meter.prefix[JOBS[job or "chat"].prefix], now)
+    local ps = Slot(meter.prefix[JOBS[job] and JOBS[job].prefix or PREFIX], now)
     ps.m, ps.b = ps.m + parts, ps.b + bytes
     local m = Slot(meter.min, math.floor(now / 60))
     m.m, m.b = m.m + parts, m.b + bytes
@@ -380,7 +351,7 @@ end
 -- sending is measured like the first one. Per message rather than per part (a line can be up
 -- to 3): hitLines, lines with a part refused the first time; lostAgain, lines sent again and
 -- refused again (gone for the allied guilds: not sent a third time).
-for _, job in ipairs(JOB_ORDER) do
+local function WatchJobParts(job)
     ns.Comm:WatchParts(JOBS[job].prefix, function(didSend, waited, result, msg)
         if didSend and waited < SLOW_PART then return end
         if didSend then
@@ -574,8 +545,6 @@ end
 
 -- Elections -------------------------------------------------------------------------------------
 
-local JobHooks = {} -- [job] = { onTake = fn, onRelease = fn, watch = fn(job, st, tier) }
-
 local function CloseElection(job)
     local st = jobs[job]
     st.free, st.stall, st.quiet = false, false, false
@@ -634,12 +603,7 @@ local function Take(job)
     -- Now, or (sending paused) as soon as it can: the tick beacons once lastBeacon is old.
     st.lastBeacon, st.beaconTier = 0, nil
     Beacon(job)
-    if not ns.db.relay.told and job == "chat" then
-        ns.db.relay.told = true
-        ns.Print(L["You're relaying your guild's chat to the allied guilds, for the members without La Taverne. You can turn this off in Options."])
-    end
-    local hooks = JobHooks[job]
-    if hooks and hooks.onTake then hooks.onTake() end
+    if JOBS[job].onTake then JOBS[job].onTake() end
     Changed()
 end
 
@@ -652,8 +616,7 @@ local function Release(job, why, silent)
     if why == "busy" then st.restUntil = GetTime() + BUSY_REST end
     stats.released = stats.released + 1
     Note("I give %s up (%s)", job, tostring(why))
-    local hooks = JobHooks[job]
-    if hooks and hooks.onRelease then hooks.onRelease() end
+    if JOBS[job].onRelease then JOBS[job].onRelease() end
     if silent then
         Changed()
         return
@@ -935,7 +898,6 @@ end
 -- figures say nothing about the next one.
 local beaconVia = {}
 local allyReadyAt -- my alliance channel ready since (Comm:OnReady): nothing came on it before
-for _, job in ipairs(JOB_ORDER) do beaconVia[job] = {} end
 
 local function NoteBeaconVia(t, u, via)
     local now = GetTime()
@@ -1009,569 +971,34 @@ ns.Comm:On("HI", function(_, p, isSelf)
     if not isSelf then Relay:NoteProtocol(p.rp, true) end
 end)
 
--- What my hello says about relaying (Vouch.lua): switch on (rl), jobs I can do (cap), protocol,
--- and my tier for the chat job (tr: 0-3, or "x" can't and tw why), for my guildmates' count of
--- candidates per tier (the relay page). Only in the hellos sent anyway (every 4-4.5 min, and
--- when being away or the switch changes): a tier changing (fights) never sends one.
-function Relay:HelloFields(payload)
-    payload.rl = ns.db.relay.help and 1 or nil
-    local caps = {}
-    for _, job in ipairs(JOB_ORDER) do caps[#caps + 1] = JOBS[job].cap end
-    payload.cap = table.concat(caps, ",")
-    payload.rp = RP
-    local tier, why = Tier("chat")
-    payload.tr = tier or "x"
-    payload.tw = not tier and why or nil
-end
-
--- Chat job ----------------------------------------------------------------------------------------
--- buffer: my guild's lines, oldest first (not mine: AllyChat.lua sends those):
---   { author, akey, key (AllyChat.TextKey), text, class, guid, t (server time), seen, due
---     (GetTime when the holder owes it), runs (the author has La Taverne), covered, by, queued }
--- earlyCopies: copies heard before the guild line itself (the author's own copy is sent as they
--- type, so it often comes first): { akey, key, t, at, by }
--- queue: the lines I still have to send, as the holder.
-local buffer, earlyCopies, queue = {}, {}, {}
-local tokens, lastRefill = BURST, 0
-
--- A copy of this line: the same author, about then, my text or the text of the copy that already
--- covered it (copyKey, when it differed: UseLeftovers), so its other copies stay with it.
-local function Matches(e, akey, key, t)
-    return e.akey == akey and (e.key == key or e.copyKey == key) and math.abs((t or e.t) - e.t) <= COPY_WINDOW
-end
-
--- The same author at about the same time, whatever the text: a copy's text can differ from
--- mine (the game's profanity filter changes the lines I get, not what the author typed). Only
--- when no line matches the text.
-local function Near(e, akey, t)
-    return e.akey == akey and math.abs((t or e.t) - e.t) <= COPY_WINDOW
-end
-
-local function CountCovered(e)
-    if e.by == "author" then
-        stats.byAuthor = stats.byAuthor + 1
-    elseif not e.runs then
-        if e.covered - e.due <= STALL_OWED then stats.onTime = stats.onTime + 1 else stats.late = stats.late + 1 end
-    end
-end
-
--- A copy of one of my guild's lines went out (the author's own, or a relay's): covered.
-local function Cover(author, text, t, by)
-    if IsSecret(author) or IsSecret(text) or type(author) ~= "string" or type(text) ~= "string" then return end
-    local akey, key = ns.NameKey(author), ns.AllyChat.TextKey(text)
-    if not key then return end
-    t = tonumber(t)
-    for _, e in ipairs(buffer) do
-        if Matches(e, akey, key, t) then
-            if not e.covered then
-                e.covered, e.by = GetTime(), by
-                CountCovered(e)
-                return
-            end
+-- What my hello says about relaying (Vouch.lua's HI, through ns.AddFields): switch on (rl), jobs
+-- I can do (cap), protocol, and my tier for the chat job (tr: 0-3, or "x" can't and tw why), for my
+-- guildmates' count of candidates per tier (the relay page). Only in the hellos sent anyway
+-- (every 4-4.5 min, and when being away or the switch changes): a tier changing (fights) never
+-- sends one. Read back from my guildmates' hellos (Presence.lua), rl and cap kept between sessions.
+ns.AddFields("HI", {
+    keep = { "rl", "cap" },
+    fill = function(payload)
+        payload.rl = ns.db.relay.help and 1 or nil
+        local caps = {}
+        for _, job in ipairs(JOB_ORDER) do caps[#caps + 1] = JOBS[job].cap end
+        payload.cap = table.concat(caps, ",")
+        payload.rp = RP
+        -- (no chat job here, chat module off: no tier said, as from a version before tr)
+        if JOBS.chat then
+            local tier, why = Tier("chat")
+            payload.tr = tier or "x"
+            payload.tw = not tier and why or nil
         end
-    end
-    for _, e in ipairs(buffer) do
-        if Matches(e, akey, key, t) then return end -- a second copy of a covered line
-    end
-    -- No line with this text (yet): kept. Its own line usually comes a moment later
-    -- (TakeEarlyCopy); a copy still unmatched after that covers another line (UseLeftovers).
-    earlyCopies[#earlyCopies + 1] = { akey = akey, key = key, t = t, at = GetTime(), by = by }
-end
-
--- The guild line a copy was waiting for: only the same text. (Another text from the same author
--- may be a different line, typed just before; see UseLeftovers.)
-local function TakeEarlyCopy(e)
-    for i, c in ipairs(earlyCopies) do
-        if Matches(e, c.akey, c.key, c.t) then
-            table.remove(earlyCopies, i)
-            return c.by
-        end
-    end
-    return nil
-end
-
--- A copy no guild line matched for LEFTOVER_AFTER: its text differs from mine (the game's
--- profanity filter changes the lines I get, not what the author typed). It covers the author's
--- oldest line still owed from about then. Only once it had time to meet its own line: earlier,
--- it could cover a different line of the same author (one whose own copy was lost) and that
--- line would never be passed on.
-local LEFTOVER_AFTER = 2
-local function UseLeftovers(now)
-    local i = 1
-    while i <= #earlyCopies do
-        local c, used = earlyCopies[i], false
-        if now - c.at >= LEFTOVER_AFTER then
-            -- Another copy of a line a leftover already covered (the relay's and a gap fill, the
-            -- author's and a relay's): it stays with that line, never covers the next one.
-            for _, e in ipairs(buffer) do
-                if Matches(e, c.akey, c.key, c.t) then
-                    if not e.covered then
-                        e.covered, e.by = now, c.by
-                        CountCovered(e)
-                    end
-                    used = true
-                    break
-                end
-            end
-            if not used then
-                for _, e in ipairs(buffer) do
-                    if not e.covered and Near(e, c.akey, c.t) then
-                        e.covered, e.by, e.copyKey = now, c.by, c.key
-                        CountCovered(e)
-                        used = true
-                        break
-                    end
-                end
-            end
-        end
-        if used then table.remove(earlyCopies, i) else i = i + 1 end
-    end
-end
-
-local function Prune()
-    local now = GetTime()
-    local inFight = Fighting() or (lastFight and now - lastFight < BUFFER_AGE_FIGHT)
-    local age, max = inFight and BUFFER_AGE_FIGHT or BUFFER_AGE, inFight and BUFFER_MAX_FIGHT or BUFFER_MAX
-    UseLeftovers(now)
-    while #buffer > 0 and (#buffer > max or now - buffer[1].seen > age) do
-        local e = table.remove(buffer, 1)
-        -- (Still in my queue as the relay: not lost yet, Pump sends it or counts it.)
-        if not e.covered and not e.runs and not e.queued then stats.lost = stats.lost + 1 end
-    end
-    while #earlyCopies > 0 and now - earlyCopies[1].at > EARLY_COPY_KEEP do table.remove(earlyCopies, 1) end
-end
-
-local function QueueDue()
-    local now = GetTime()
-    for _, e in ipairs(buffer) do
-        if not e.covered and not e.queued and e.due <= now then
-            e.queued = true
-            queue[#queue + 1] = e
-        end
-    end
-    if #queue > stats.maxQueue then stats.maxQueue = #queue end
-    local report = jobs.chat.report
-    if #queue > report.maxq then report.maxq = #queue end
-end
-
-local function Refill()
-    local now = GetTime()
-    tokens = math.min(BURST, tokens + (now - lastRefill) * REFILL)
-    lastRefill = now
-end
-
--- Messages a line costs: about 140 bytes go with any text (names, fields), and a message holds
--- 240 (Comm.lua's parts): a longer line is two.
-local function Cost(e)
-    return #e.text > 90 and 2 or 1
-end
-
--- One line to the allied guilds. waiting: lines still in my queue after it (q). gapFill: I'm
--- not the holder, it missed this one.
-local function SendLine(e, waiting, gapFill)
-    local payload = { a = e.author, m = e.text, c = e.class, id = e.guid, t = e.t, q = waiting or 0, rp = RP,
-        gf = gapFill and 1 or nil }
-    if not ns.Comm:SendAlly("RCHAT", payload, "ALERT", true, PREFIX, true) then return false end
-    Measure("RCHAT", "chat", ns.Comm.lastSend.parts, ns.Comm.lastSend.bytes)
-    local now = GetTime()
-    if not e.covered then
-        e.covered, e.by = now, "me"
-        CountCovered(e)
-    end
-    stats.sent = stats.sent + 1
-    if gapFill then stats.gapFills = stats.gapFills + 1 end
-    local wait = math.max(0, now - e.due)
-    stats.waitTotal = stats.waitTotal + wait
-    if wait > stats.waitMax then stats.waitMax = wait end
-    -- The beacon's report: what I sent as the relay (not a gap fill for another one).
-    if jobs.chat.holding then
-        local report = jobs.chat.report
-        report.sent = report.sent + 1
-    end
-    return true
-end
-
--- Send what's owed, as the holder, within my budget. Nothing during the lockdown: the lines wait.
-local function Pump()
-    if not jobs.chat.holding then
-        for _, e in ipairs(queue) do e.queued = nil end
-        wipe(queue)
-        return
-    end
-    QueueDue()
-    if #queue == 0 or SendingPaused() or not ns.Comm:IsAllyReady() then return end
-    Refill()
-    local now = GetTime()
-    while #queue > 0 and tokens >= Cost(queue[1]) do
-        local e = table.remove(queue, 1)
-        e.queued = nil
-        -- Still owed (someone else may have covered it meanwhile), and not too old.
-        if not e.covered and now - e.seen <= BUFFER_AGE_FIGHT then
-            if not SendLine(e, #queue) then
-                e.queued = true
-                table.insert(queue, 1, e)
-                break
-            end
-            tokens = tokens - Cost(e)
-        elseif not e.covered and not e.runs then
-            stats.lost = stats.lost + 1
-        end
-    end
-end
-
--- A line in my guild's chat (CHAT_MSG_GUILD; test mode: the test guild's chat).
-function Relay:GuildLine(author, text, class, guid)
-    if IsSecret(author) or IsSecret(text) or type(author) ~= "string" or type(text) ~= "string" then return end
-    if text == "" or ns.IsMe(author) or not ns.Alliance:IsActive() then return end
-    -- A |K...|k code (a Discord line the check below missed): only my client can draw it as words.
-    -- (A "|" typed by a player comes as "||": not a code.)
-    if text:gsub("||", ""):find("|K", 1, true) then return end
-    if IsSecret(guid) or type(guid) ~= "string" then guid = nil end
-    local key = ns.AllyChat.TextKey(text)
-    if not key then return end
-    if type(class) ~= "string" then
-        local member = ns.Guild:GetMember(author)
-        class = member and member.class or nil
-    end
-    local now = GetTime()
-    local runs = ns.Players:RunsAddon(author)
-    local e = { author = author, akey = ns.NameKey(author), key = key, text = text, class = class, guid = guid,
-        t = GetServerTime(), seen = now, due = now + (runs and OWN_COPY_WAIT or 0), runs = runs }
-    local by = TakeEarlyCopy(e)
-    if by then
-        e.covered, e.by = now, by
-        CountCovered(e)
-    end
-    buffer[#buffer + 1] = e
-    stats.lines = stats.lines + 1
-    if not runs then stats.needed = stats.needed + 1 end
-    Prune()
-    if jobs.chat.holding then Pump() end
-end
-
--- Gap fill: how long a watcher waits past GAP_FILL. By tier, then spread over 6 s by rank: the
--- watchers check once a second, the first one's line must reach the others before their turn.
-local function GapDelay(job, tier)
-    return tier * 3 + (Rank(MyKey(), job) % 1000) / 1000 * 6
-end
-
--- Watching the holder (not me), every second: stalled, or missed a line?
--- - A line still owed while the holder is silent: it may be gone, the job is free (a stall
---   election, void if it's heard again). Once per line: a holder that answers the election but
---   still doesn't send that line only missed it, a new election wouldn't change that.
--- - Missed: the holder has nothing waiting but relays later lines (or answered the stall
---   election), and not this one. One of us sends it, by tier and rank (the others hear it and
---   drop theirs), the holder keeps the job.
--- The holder's own lines are its to share as their author, like anyone's: never owed by the relay.
-local function WatchChat(job, st, tier)
-    local h = st.holder
-    local now = GetTime()
-    for _, e in ipairs(buffer) do
-        if not e.covered and e.akey ~= h.key then
-            local owed = now - e.due
-            if not e.stalled and owed >= STALL_OWED and now - h.heard >= HOLDER_SILENT then
-                e.stalled = true
-                stats.stalls = stats.stalls + 1
-                MarkFree(job, true, format("%s silent with a line owed %d s", h.name, math.floor(owed)))
-                return
-            end
-            if tier and owed >= GAP_FILL + GapDelay(job, tier) and (h.q or 0) == 0
-                and (e.stalled or (h.lastLine and h.lastLine > e.seen)) and not SendingPaused() then
-                Refill()
-                if tokens >= Cost(e) and SendLine(e, 0, true) then
-                    tokens = tokens - Cost(e)
-                    Note("%s missed a line from %s: sent it", h.name, e.author)
-                end
-            end
-        end
-    end
-end
-
-JobHooks.chat = {
-    onTake = function() Pump() end, -- the owed lines first (replay)
-    onRelease = function() Pump() end, -- (empties the queue)
-    watch = WatchChat,
-}
-
--- The authors' own copies and the relay's lines, from my guild: covered.
-ns.Comm:On("CHAT", function(sender, p, isSelf)
-    if isSelf then return end
-    Cover(sender, p.m, p.t, "author")
-end)
-
-ns.Comm:On("RCHAT", function(sender, p, isSelf)
-    if isSelf then return end
-    Relay:NoteProtocol(p.rp, true)
-    HeardFrom("chat", ns.NameKey(sender), p.q, true)
-    if type(p.a) == "string" then Cover(p.a, p.m, p.t, "relay") end
-end)
-
--- Test mode: the test guild's chat stands in for the real guild chat (never read then). as: a
--- test guild member without La Taverne said it (/taverne dev say), the sender only typed it.
-ns.Comm:On("GCHAT", function(sender, p, isSelf)
-    if isSelf or not ns.Guild:IsSandbox() then return end
-    if p.as ~= nil then
-        Relay:GuildLine(p.as, p.m, p.c, nil)
-    else
-        Relay:GuildLine(sender, p.m, p.c, p.id)
-    end
-end)
-
--- A line from the guild's linked Discord (discordInfo, the event's 18th value: a userID other than
--- 0, the game's own test): its text is a |K...|k code that only my guild's players see as words
--- (the game draws them, Lua only gets the code). The allied guilds would see the code itself: not
--- passed on.
-ns.On("CHAT_MSG_GUILD", function(text, author, _, _, _, _, _, _, _, _, _, guid, _, _, _, _, _, discordInfo)
-    if ns.Guild:IsSandbox() then return end
-    -- In a chat lockdown the event's values are hidden: GuildLine would drop the line anyway, and
-    -- reading a hidden discordInfo's field could error (stopping the other guild chat handlers).
-    if IsSecret(text) or IsSecret(discordInfo) then return end
-    if type(discordInfo) == "table" and issecrettable and issecrettable(discordInfo) then return end
-    if type(discordInfo) == "table" and not IsSecret(discordInfo.userID)
-        and discordInfo.userID ~= nil and discordInfo.userID ~= 0 then
-        return
-    end
-    Relay:GuildLine(author, text, nil, guid)
-end)
-
--- Map job ---------------------------------------------------------------------------------------
--- Every candidate keeps the latest place of each guildmate who shares it through OpenMap (its
--- "Share where you are": OpenMapLoc on the guild channel) and doesn't run La Taverne: those who
--- do share their own place (AllyMap.lua). A state job: the holder sends one batch (RMAP) every
--- MAP_BATCH at most, with up to MAP_CAP players, most recently moved first: whoever moved more
--- than MAP_MOVED since the place it last passed on (at most every MAP_MOVING), or stood still
--- (every MAP_STILL), and everyone with class and level every MAP_FULL. Stopped sharing (OpenMap's
--- L0, or no word for MAP_GONE): in the batch's "off" list. Too busy on the map prefix: slower
--- steps (doubled), then the job goes to someone else. For the allied guilds only: my own guild
--- sees OpenMap's own dots (faster), my guild's RMAP is never drawn (Comm.lua reads it as my
--- guild's, only here).
--- places: [key] = { name, m, x, y, c, l, heard, moved (GetTime of its last move), sent = { m, x,
---   y, at } (the last place I passed on), full (class and level owed: new, changed, full refresh) }
--- gone: [key] = name, an "off" owed by the holder.
-local places, gone = {}, {}
-local mapBatchAt, mapFullAt = 0, 0
-local mapSlow, mapBusySince = false, nil
-
-local function MapStep(seconds) return mapSlow and seconds * 2 or seconds end
-
-local function ValidPlace(m, x, y)
-    if type(m) ~= "number" or m < 1 or m > 1000000 or m ~= math.floor(m) then return false end
-    if type(x) ~= "number" or type(y) ~= "number" or not (x >= 0 and x <= 1 and y >= 0 and y <= 1) then return false end
-    local ok, info = pcall(C_Map.GetMapInfo, m)
-    return ok and info ~= nil
-end
-
--- A name that fits in a batch: no separators, codes or link characters.
-local function ValidMapName(name)
-    return type(name) == "string" and not IsSecret(name) and #name <= 48 and name:find("%S") ~= nil
-        and not name:find("[%c|%[%]:,;]")
-end
-
--- A guildmate's place, from their OpenMap (test mode: a walker, /taverne dev walk).
-function Relay:MapPlace(author, m, x, y, class, level)
-    if not ValidMapName(author) or ns.IsMe(author) or not ns.Alliance:IsActive() then return end
-    local key = ns.NameKey(author)
-    if not key then return end
-    -- They run La Taverne: they share their own place (AllyMap.lua), nothing to pass on.
-    if ns.Players:RunsAddon(author) then
-        stats.mapSkipped = stats.mapSkipped + 1
-        mapSkippedFrom[key] = true
-        places[key] = nil
-        return
-    end
-    m, x, y, level = tonumber(m), tonumber(x), tonumber(y), tonumber(level)
-    if not ValidPlace(m, x, y) then
-        stats.mapBad = stats.mapBad + 1
-        return
-    end
-    if type(class) ~= "string" or #class > 20 or not class:match("^%u+$") then class = nil end
-    if not level or level < 1 or level > 200 or level ~= math.floor(level) then level = nil end
-    local now = GetTime()
-    local e = places[key]
-    if not e then
-        e = { name = author, full = true }
-        places[key] = e
-    end
-    if e.m ~= m or math.abs(x - e.x) > 0.002 or math.abs(y - e.y) > 0.002 then e.moved = now end
-    if (class and class ~= e.c) or (level and level ~= e.l) then e.full = true end
-    e.m, e.x, e.y, e.heard = m, x, y, now
-    e.c, e.l = class or e.c, level or e.l
-    gone[key] = nil
-    stats.mapHeard = stats.mapHeard + 1
-    mapHeardFrom[key] = true
-end
-
--- They stopped sharing (OpenMap's L0).
-function Relay:MapStop(author)
-    if not ValidMapName(author) then return end
-    local key = ns.NameKey(author)
-    local e = key and places[key]
-    if not e then return end
-    places[key] = nil
-    gone[key] = e.name
-end
-
-local function PruneMap(now)
-    for key, e in pairs(places) do
-        if now - e.heard > MAP_GONE then
-            places[key] = nil
-            gone[key] = e.name
-        end
-    end
-end
-
--- x or y (0..1) as 3 base-36 digits (1/46655 of the map).
-local B36 = "0123456789abcdefghijklmnopqrstuvwxyz"
-local function Coord(v)
-    local n = math.floor(v * 46655 + 0.5)
-    local a, b, c = math.floor(n / 1296) + 1, math.floor(n / 36) % 36 + 1, n % 36 + 1
-    return B36:sub(a, a) .. B36:sub(b, b) .. B36:sub(c, c)
-end
-
-local function MapDue(e, now)
-    if e.full or not e.sent then return true end
-    local s = e.sent
-    local moved = s.m ~= e.m or math.abs(e.x - s.x) > MAP_MOVED or math.abs(e.y - s.y) > MAP_MOVED
-    return now - s.at >= MapStep(moved and MAP_MOVING or MAP_STILL) - 0.5
-end
-
--- As the holder: the next batch, once it's time and there's something to say. d = "name,map,x,y"
--- (",class,level" added when owed) joined by ";"; o = the names that stopped, joined by ";";
--- q = players still due after this batch.
-local function PumpMap()
-    local now = GetTime()
-    PruneMap(now)
-    local st = jobs.map
-    if not st.holding then
-        wipe(gone)
-        return
-    end
-    if now - mapBatchAt < MapStep(MAP_BATCH) - 0.5 or SendingPaused() or not ns.Comm:IsAllyReady() then return end
-    if now - mapFullAt >= MapStep(MAP_FULL) then
-        mapFullAt = now
-        for _, e in pairs(places) do e.full = true end
-    end
-    local due = {}
-    for _, e in pairs(places) do
-        if MapDue(e, now) then due[#due + 1] = e end
-    end
-    local offs = {}
-    for key in pairs(gone) do
-        if #offs >= MAP_CAP then break end
-        offs[#offs + 1] = key
-    end
-    if #due == 0 and #offs == 0 then return end
-    table.sort(due, function(a, b) return (a.moved or 0) > (b.moved or 0) end)
-    local items, names = {}, {}
-    for i = 1, math.min(#due, MAP_CAP) do
-        local e = due[i]
-        local item = format("%s,%d,%s,%s", e.name, e.m, Coord(e.x), Coord(e.y))
-        if e.full then item = item .. "," .. (e.c or "") .. "," .. (e.l and tostring(e.l) or "") end
-        items[#items + 1] = item
-    end
-    for i, key in ipairs(offs) do names[i] = gone[key] end
-    local waiting = math.max(0, #due - MAP_CAP)
-    local payload = { d = #items > 0 and table.concat(items, ";") or nil,
-        o = #names > 0 and table.concat(names, ";") or nil, q = waiting, rp = RP }
-    if not ns.Comm:SendAlly("RMAP", payload, "BULK", true, MAP_PREFIX) then return end
-    Measure("RMAP", "map", ns.Comm.lastSend.parts, ns.Comm.lastSend.bytes)
-    mapBatchAt = now
-    for i = 1, #items do
-        local e = due[i]
-        e.sent, e.full = { m = e.m, x = e.x, y = e.y, at = now }, nil
-    end
-    for _, key in ipairs(offs) do gone[key] = nil end
-    stats.mapBatches = stats.mapBatches + 1
-    stats.mapSent = stats.mapSent + #items
-    stats.mapOffs = stats.mapOffs + #names
-    local report = st.report
-    report.sent = report.sent + #items
-    if waiting > report.maxq then report.maxq = waiting end
-end
-
--- Watching the holder (not me): silent MAP_STALL while places come in (it beacons every minute,
--- and sends a batch whenever someone moves): it may be gone, the job is free (a stall election,
--- void if it's heard again).
-local function WatchMap(job, st)
-    local h = st.holder
-    local now = GetTime()
-    if now - h.heard < MAP_STALL then return end
-    for _, e in pairs(places) do
-        if now - e.heard < MAP_STALL then
-            stats.stalls = stats.stalls + 1
-            MarkFree(job, true, format("%s silent %d s with places to pass on", h.name, math.floor(now - h.heard)))
-            return
-        end
-    end
-end
-
-JobHooks.map = {
-    onTake = function() mapBatchAt, mapFullAt = 0, 0 end, -- everyone at once (a full refresh)
-    onRelease = function() mapSlow, mapBusySince = false, nil end,
-    watch = WatchMap,
-}
-
--- My guild's map relay's batches: it's still there.
-ns.Comm:On("RMAP", function(sender, p, isSelf)
-    if isSelf then return end
-    Relay:NoteProtocol(p.rp, true)
-    HeardFrom("map", ns.NameKey(sender), p.q)
-end)
-
--- OpenMap's messages to my guild: "L1 map x y class level" (tab-separated), "L0" stopped.
--- OpenMap needn't be installed here (OnLogin registers its prefix). Test mode: never the real
--- guild's (walkers stand in, below).
-ns.On("CHAT_MSG_ADDON", function(prefix, text, channel, sender)
-    if IsSecret(prefix) or IsSecret(text) or IsSecret(channel) or IsSecret(sender) then return end
-    if prefix ~= OPENMAP_PREFIX or channel ~= "GUILD" or ns.Guild:IsSandbox() then return end
-    if type(text) ~= "string" or #text > 120 or type(sender) ~= "string" then return end
-    local kind, m, x, y, class, level = strsplit("\t", text, 6)
-    if kind == "L1" then
-        Relay:MapPlace(sender, m, x, y, class, level)
-    elseif kind == "L0" then
-        Relay:MapStop(sender)
-    end
-end)
-
--- Test mode: a made-up test guild member without La Taverne who shares through OpenMap, walking
--- a circle around where I stood (/taverne dev walk). Every test guild candidate hears it (OMLOC on
--- the test guild's channel), as OpenMap's messages reach a real guild.
-ns.Comm:On("OMLOC", function(sender, p, isSelf)
-    if isSelf or not ns.Guild:IsSandbox() then return end
-    if p.off then Relay:MapStop(p.as) else Relay:MapPlace(p.as, p.m, p.x, p.y, p.c, p.l) end
-end)
-
-local FAKE_CLASSES = { "WARRIOR", "MAGE", "PRIEST", "HUNTER", "ROGUE", "DRUID", "PALADIN", "WARLOCK", "SHAMAN" }
-local walkers = {}
--- Started (true, true), stopped (true, false), or not possible (false: not test mode, a bad name,
--- or the game won't say where I am).
-function Relay:FakeWalk(name)
-    if not ns.Guild:IsSandbox() then return false end
-    name = strtrim(name or "")
-    if not ValidMapName(name) or ns.IsMe(name) then return false end
-    local key = ns.NameKey(name)
-    if walkers[key] then
-        walkers[key]:Cancel()
-        walkers[key] = nil
-        ns.Comm:Send("OMLOC", { as = name, off = true }, "NORMAL")
-        Relay:MapStop(name)
-        return true, false
-    end
-    local m, x, y = ns.AllyMap.Here()
-    if not m then return false end
-    local class = FAKE_CLASSES[Hash(name) % #FAKE_CLASSES + 1]
-    local angle = math.random() * 2 * math.pi
-    local function Step()
-        angle = angle + 0.17 -- (a lap in about 6 minutes, at one place every 10 s like OpenMap)
-        local px = math.min(1, math.max(0, x + math.cos(angle) * 0.03))
-        local py = math.min(1, math.max(0, y + math.sin(angle) * 0.03))
-        ns.Comm:Send("OMLOC", { as = name, m = m, x = px, y = py, c = class, l = 60 }, "BULK", true)
-        Relay:MapPlace(name, m, px, py, class, 60)
-    end
-    Step()
-    walkers[key] = C_Timer.NewTicker(10, Step)
-    return true, true
-end
+    end,
+    read = function(p, h)
+        h.rl = (p.rl == 1 or p.rl == true) or nil
+        h.cap = type(p.cap) == "string" and #p.cap <= 64 and p.cap or nil
+        h.rp = tonumber(p.rp)
+        h.tr = (p.tr == "x" or tonumber(p.tr)) and p.tr or nil
+        h.tw = type(p.tw) == "string" and #p.tw <= 16 and p.tw or nil
+    end,
+})
 
 -- Every second -------------------------------------------------------------------------------
 
@@ -1652,9 +1079,8 @@ local function TickJob(job)
     end
     -- A holder is there. Not during my lockdown: I hear nothing, I'd see stalls that aren't.
     if SendingPaused() then return end
-    local hooks = JobHooks[job]
-    if hooks and hooks.watch then
-        hooks.watch(job, st, tier)
+    if JOBS[job].watch then
+        JOBS[job].watch(job, st, tier)
         if st.free then return end
     end
     -- Challenge: I'd be a much better relay, for a while now.
@@ -1696,24 +1122,10 @@ local function WatchBudget()
             Record("relay busy", "busy: %d%% of the game's limit for %d s", pct, BUDGET_WARN_FOR)
         end
     end
-    if not jobs.map.holding then return end
-    pct = PrefixPct(MAP_PREFIX, now)
-    if pct >= BUDGET_WARN then
-        mapBusySince = mapBusySince or now
-        if not mapSlow then
-            mapSlow = true
-            Note("map: %d%% of the game's limit: slower steps", pct)
-        elseif now - mapBusySince >= BUDGET_WARN_FOR then
-            meter.warnings = meter.warnings + 1
-            Record("relay busy", "map: still %d%% of the game's limit after %d s: handed over", pct, BUDGET_WARN_FOR)
-            Release("map", "busy")
-        end
-    else
-        mapBusySince = nil
-        if mapSlow and pct < MAP_SLOW_BELOW then
-            mapSlow = false
-            Note("map: back to normal steps")
-        end
+    -- A job with its own way of easing off (the map: slower steps, then handed over).
+    for _, job in ipairs(JOB_ORDER) do
+        local spec = JOBS[job]
+        if spec.busy and jobs[job].holding then spec.busy(PrefixPct(spec.prefix, now), now) end
     end
 end
 
@@ -1850,20 +1262,21 @@ local function SelfCheck(job)
 end
 
 local function Tick()
-    Prune()
+    for _, job in ipairs(JOB_ORDER) do
+        if JOBS[job].beforeTick then JOBS[job].beforeTick() end
+    end
     for _, job in ipairs(JOB_ORDER) do TickJob(job) end
     for _, job in ipairs(JOB_ORDER) do SelfCheck(job) end
-    Pump()
-    PumpMap()
+    for _, job in ipairs(JOB_ORDER) do
+        if JOBS[job].tick then JOBS[job].tick() end
+    end
     WatchBudget()
     TrackUptime()
 end
 
 function Relay:OnLogin()
-    lastRefill = GetTime()
-    -- OpenMap's positions reach me even without OpenMap (the map job).
-    if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
-        pcall(C_ChatInfo.RegisterAddonMessagePrefix, OPENMAP_PREFIX)
+    for _, job in ipairs(JOB_ORDER) do
+        if JOBS[job].onLogin then JOBS[job].onLogin() end
     end
     awaySince = ns.IsAway() and GetTime() or nil
     ns.On("PLAYER_REGEN_DISABLED", function()
@@ -1871,7 +1284,9 @@ function Relay:OnLogin()
     end)
     ns.On("PLAYER_REGEN_ENABLED", function()
         fighting, lastFight = false, GetTime()
-        Pump()
+        for _, job in ipairs(JOB_ORDER) do
+            if JOBS[job].fightOver then JOBS[job].fightOver() end
+        end
     end)
     ns.On("PLAYER_FLAGS_CHANGED", function(unit)
         if unit ~= "player" then return end
@@ -1935,7 +1350,7 @@ local HELLO_FRESH = 9 * 60
 function Relay:CountOthers(job)
     local cap = JOBS[job or "chat"].cap
     local count, away, probable = 0, 0, 0
-    for _, h in ipairs(ns.Players:GetGuildHellos(HELLO_FRESH)) do
+    for _, h in ipairs(ns.Presence:GetGuildHellos(HELLO_FRESH)) do
         local can = false
         for c in tostring(h.cap or ""):gmatch("[^,]+") do
             if strtrim(c) == cap then can = true end
@@ -1949,7 +1364,7 @@ function Relay:CountOthers(job)
             end
         end
     end
-    return count, away, ns.Players:HellosComplete(), probable
+    return count, away, ns.Presence:HellosComplete(), probable
 end
 
 -- The lines about the others (Stop popup, Alliance page): who can, who probably can, and that the
@@ -2098,7 +1513,7 @@ local function TierCounts(job)
     end
     local mine, why = Tier(job)
     Add(mine or "x", not mine and why or nil)
-    for _, h in ipairs(ns.Players:GetGuildHellos(HELLO_FRESH)) do
+    for _, h in ipairs(ns.Presence:GetGuildHellos(HELLO_FRESH)) do
         local can = false
         for c in tostring(h.cap or ""):gmatch("[^,]+") do
             if strtrim(c) == cap then can = true end
@@ -2121,6 +1536,18 @@ end
 local CHECK_KINDS = { "state", "beacon", "election", "dual", "hidden" }
 local CHECK_NAMES = { state = "two views at once", beacon = "your beacon late", election = "long election",
     dual = "two holders", hidden = "holder unseen by the allies" }
+
+-- What a job keeps right now (its spec's State: the chat job's lines and queue, the map job's
+-- players), for the report and the page. Zeros for a job that isn't there.
+local function JobState(job)
+    local spec = JOBS[job]
+    local st = spec and spec.State and spec.State() or {}
+    for _, k in ipairs({ "kept", "owed", "queue", "tokens", "burst", "stallOwed", "recent", "stops",
+        "heardFrom", "skippedFrom" }) do
+        st[k] = st[k] or 0
+    end
+    return st
+end
 
 local function ReportText()
     local out = {}
@@ -2261,27 +1688,18 @@ local function ReportText()
     Add("    " .. format(L["messages per line: average %.1f, max %d; coordination %d%% of what you sent; held back 1 s or more %d, refused %d"],
         meter.items > 0 and meter.parts / meter.items or 0, meter.maxParts, Pct(meter.rly, meter.all), meter.held, meter.failed)
         .. (#details > 0 and (" (" .. table.concat(details, "; ") .. ")") or ""))
-    local owed = 0
-    for _, e in ipairs(buffer) do
-        if not e.covered then owed = owed + 1 end
-    end
+    local c, mp = JobState("chat"), JobState("map")
     Add("    " .. format(L["lines kept %d (%d not passed on yet), queue %d, burst left %.1f of %d, sending %s"],
-        #buffer, owed, #queue, tokens, BURST, SendingPaused() and L["paused (boss fight)"] or L["ok"]))
-    local kept, recent, stops = 0, 0, 0
-    for _, e in pairs(places) do
-        kept = kept + 1
-        if now - e.heard < 60 then recent = recent + 1 end
-    end
-    for _ in pairs(gone) do stops = stops + 1 end
+        c.kept, c.owed, c.queue, c.tokens, c.burst, SendingPaused() and L["paused (boss fight)"] or L["ok"]))
     Add("    " .. format(L["map: players kept %d (heard in the last minute %d), stops owed %d, steps %s"],
-        kept, recent, stops, mapSlow and L["slowed (busy)"] or L["normal"]))
+        mp.kept, mp.recent, mp.stops, mp.slow and L["slowed (busy)"] or L["normal"]))
 
     -- Counts since login.
     local s = stats
     Add("")
     Add(L["Since you logged in"])
     Add("    " .. format(L["guild lines %d, needed a relay %d (%d%%), passed on within %d s %d (%d%%), late %d, lost %d, sent by their author %d"],
-        s.lines, s.needed, Pct(s.needed, s.lines), STALL_OWED, s.onTime, Pct(s.onTime, s.needed), s.late, s.lost, s.byAuthor))
+        s.lines, s.needed, Pct(s.needed, s.lines), JobState("chat").stallOwed, s.onTime, Pct(s.onTime, s.needed), s.late, s.lost, s.byAuthor))
     Add("    " .. format(L["as the relay: sent %d (gap fills %d), wait average %.1f s, max %.1f s, max queue %d"],
         s.sent, s.gapFills, s.sent > 0 and s.waitTotal / s.sent or 0, s.waitMax, s.maxQueue))
     Add("    " .. format(L["took it %d, gave it up %d, stalls %d, elections %d, your claims %d"],
@@ -2295,9 +1713,7 @@ local function ReportText()
         or L["self-checks: all passed"]))
     local a = ns.AllyChat.stats
     Add("    " .. format(L["received: relayed lines %d, copies dropped %d, refused %d"], a.relayed or 0, a.copies or 0, a.refused or 0))
-    local heardFrom, skippedFrom = 0, 0
-    for _ in pairs(mapHeardFrom) do heardFrom = heardFrom + 1 end
-    for _ in pairs(mapSkippedFrom) do skippedFrom = skippedFrom + 1 end
+    local heardFrom, skippedFrom = JobState("map").heardFrom, JobState("map").skippedFrom
     Add("    " .. format(L["map, heard from OpenMap: %d positions from %d players without La Taverne (to pass on); skipped %d from %d players with La Taverne (they share their own); refused %d"],
         s.mapHeard, heardFrom, s.mapSkipped, skippedFrom, s.mapBad))
     Add("    " .. format(L["map, sent by you as the relay: %d positions in %d messages, %d players stopped sharing"],
@@ -2555,24 +1971,17 @@ function Relay:WindowData()
     for _, n in pairs(meter.resent) do resent = resent + n end
     Row(send, L["Refused"], format(L["%d messages · chat lines hit %d · sent again %d · refused again %d"],
         meter.failed, meter.hitLines, resent, meter.lostAgain), meter.failed > 0 and "warn" or nil, data.tiles[4].tip)
-    local owed = 0
-    for _, e in ipairs(buffer) do if not e.covered then owed = owed + 1 end end
-    Row(send, L["Lines kept"], format(L["%d (%d not passed on yet) · queue %d · burst left %.1f of %d"], #buffer, owed, #queue, tokens, BURST),
-        owed > 0 and "warn" or nil)
+    local c, mp = JobState("chat"), JobState("map")
+    Row(send, L["Lines kept"], format(L["%d (%d not passed on yet) · queue %d · burst left %.1f of %d"], c.kept, c.owed, c.queue, c.tokens, c.burst),
+        c.owed > 0 and "warn" or nil)
     Row(send, L["Sending"], SendingPaused() and L["paused (boss fight)"] or L["ok"], SendingPaused() and "warn" or "ok")
-    local kept, recent, stops = 0, 0, 0
-    for _, e in pairs(places) do
-        kept = kept + 1
-        if now - e.heard < 60 then recent = recent + 1 end
-    end
-    for _ in pairs(gone) do stops = stops + 1 end
     Row(send, L["Map"], format(L["players kept %d (heard in the last minute %d) · stops owed %d · steps %s"],
-        kept, recent, stops, mapSlow and L["slowed (busy)"] or L["normal"]), mapSlow and "warn" or nil)
+        mp.kept, mp.recent, mp.stops, mp.slow and L["slowed (busy)"] or L["normal"]), mp.slow and "warn" or nil)
     data.sending.sections[#data.sending.sections + 1] = send
 
     local since = { title = L["Since you logged in"], rows = {} }
     Row(since, L["Guild lines"], format(L["%d · needed a relay %d (%d%%) · passed on within %d s %d (%d%%) · late %d · lost %d · sent by their author %d"],
-        s.lines, s.needed, Pct(s.needed, s.lines), STALL_OWED, s.onTime, Pct(s.onTime, s.needed), s.late, s.lost, s.byAuthor),
+        s.lines, s.needed, Pct(s.needed, s.lines), JobState("chat").stallOwed, s.onTime, Pct(s.onTime, s.needed), s.late, s.lost, s.byAuthor),
         (s.lost > 0 or s.late > 0) and "warn" or nil)
     Row(since, L["As the relay"], format(L["sent %d (gap fills %d) · wait average %.1f s, max %.1f s · max queue %d"],
         s.sent, s.gapFills, s.sent > 0 and s.waitTotal / s.sent or 0, s.waitMax, s.maxQueue))
@@ -2580,9 +1989,7 @@ function Relay:WindowData()
         s.took, s.released, s.stalls, s.elections, s.claims), s.stalls > 0 and "warn" or nil)
     Row(since, L["Received"], format(L["relayed lines %d · copies dropped %d · refused %d"], a.relayed or 0, a.copies or 0, a.refused or 0),
         (a.refused or 0) > 0 and "warn" or nil)
-    local heardFrom, skippedFrom = 0, 0
-    for _ in pairs(mapHeardFrom) do heardFrom = heardFrom + 1 end
-    for _ in pairs(mapSkippedFrom) do skippedFrom = skippedFrom + 1 end
+    local heardFrom, skippedFrom = JobState("map").heardFrom, JobState("map").skippedFrom
     Row(since, L["Map, from OpenMap"], format(L["%d positions from %d players without La Taverne · skipped %d from %d players with it · refused %d"],
         s.mapHeard, heardFrom, s.mapSkipped, skippedFrom, s.mapBad))
     Row(since, L["Map, sent as the relay"], format(L["%d positions in %d messages · %d players stopped sharing"], s.mapSent, s.mapBatches, s.mapOffs))
@@ -2641,3 +2048,42 @@ function Relay:ShowReport()
 end
 
 ns.commands.relay = function() Relay:ShowLive() end
+
+-- Jobs ------------------------------------------------------------------------------------------
+-- A module registers the job it does, at load time (before PLAYER_LOGIN). spec:
+--   name    "chat": in RLY's j and the relay page; never renamed (older versions drop a job they
+--           don't know, and players of every version must elect one holder together)
+--   cap     what my hellos say I can do ("c1"), never renamed either
+--   offset  seconds added to my claim delay, so two jobs aren't claimed in the same second
+--   prefix  its own addon message prefix (the game limits messages per prefix)
+--   canDo   fn() -> nil, or a short code why I can't do it now (Relay.WhyText)
+--   onTake, onRelease   fn(): I got the job, I gave it up
+--   watch   fn(job, st, tier): every second while another player holds it (a stall: MarkFree)
+--   beforeTick, tick    fn(): every second, before and after the elections
+--   busy    fn(pct, now): every second while I hold it, its prefix's % of the game's limit
+--   fightOver, onLogin  fn()
+--   State   fn() -> what it keeps now, for the report (JobState)
+function Relay:RegisterJob(spec)
+    assert(type(spec) == "table" and type(spec.name) == "string" and type(spec.cap) == "string"
+        and type(spec.offset) == "number" and type(spec.prefix) == "string", "Relay:RegisterJob: name, cap, offset, prefix")
+    assert(not JOBS[spec.name], "Relay:RegisterJob: " .. spec.name .. " registered twice")
+    local job = spec.name
+    JOBS[job] = spec
+    JOB_ORDER[#JOB_ORDER + 1] = job
+    jobs[job] = { claims = {}, lastBeacon = 0, lastAnswer = 0, lastBeaconAgain = 0, challenged = 0,
+        report = NewReport(), unseenSaid = {} }
+    meter.prefix[spec.prefix] = meter.prefix[spec.prefix] or {}
+    meter.thJobs[job], meter.failBy[job] = 0, {}
+    beaconVia[job] = {}
+    WatchJobParts(job)
+    return jobs[job]
+end
+
+-- For the job files only (RelayChat.lua, RelayMap.lua): the election's state and tools.
+Relay.core = {
+    stats = stats, meter = meter, jobs = jobs, HOLDER_SILENT = HOLDER_SILENT,
+    Measure = Measure, MarkFree = MarkFree, Release = Release, Note = Note, Record = Record,
+    HeardFrom = HeardFrom, SendingPaused = SendingPaused, Fighting = Fighting, Rank = Rank, Hash = Hash,
+    MyKey = MyKey, IsSecret = IsSecret, BUDGET_WARN = BUDGET_WARN, BUDGET_WARN_FOR = BUDGET_WARN_FOR,
+    LastFight = function() return lastFight end,
+}

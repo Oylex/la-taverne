@@ -1139,8 +1139,9 @@ local function SendSign(id, s, fresh)
     -- (when I made this change: the roster keeps it, so my addon, on any PC, knows if the roster
     -- is behind it or ahead of it)
     if fresh or not s.at then s.at = s.sent end
-    Broadcast("SCH_SIGN", { id = id, to = s.leader, op = s.op, roles = s.roles, c = s.c, l = s.l, late = s.late,
-        out = s.out, sn = s.n, tr = s.tr, at = s.at })
+    -- (with the fields modules add: ns.AddFields)
+    Broadcast("SCH_SIGN", ns.FillFields("SCH_SIGN", { id = id, to = s.leader, op = s.op, roles = s.roles, c = s.c,
+        l = s.l, late = s.late, out = s.out, sn = s.n, tr = s.tr, at = s.at }, id, s))
 end
 
 -- My entry on the group's roster, or nil.

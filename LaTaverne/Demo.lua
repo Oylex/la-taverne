@@ -447,8 +447,9 @@ local function PatchAll()
         return out
     end)
     Patch(P, "GetDemand", function() return P.Demand(data.available) end)
-    Patch(P, "GetGuildAddonUsers", function() return data.guildUsers end)
-    for _, name in ipairs({ "Start", "Stop", "Extend", "AskWho", "Broadcast" }) do Patch(P, name, Nothing) end
+    Patch(ns.Presence, "GetGuildAddonUsers", function() return data.guildUsers end)
+    Patch(ns.Presence, "AskWho", Nothing)
+    for _, name in ipairs({ "Start", "Stop", "Extend", "Broadcast" }) do Patch(P, name, Nothing) end
 
     -- Auto-invite: on, with a queue.
     Patch(I, "IsActive", function() return true end)

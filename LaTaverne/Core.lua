@@ -229,6 +229,44 @@ function ns.NewModule(name)
     return module
 end
 
+-- Fields a module adds to messages another one sends (plan 20): my hellos (HI on the alliance
+-- channel, HERE on the guild's), my availability (AVAIL), my sign-ups to planned groups
+-- (SCH_SIGN). Older versions ignore fields they don't know. spec (registered at load time):
+--   fill = fn(payload, ...): sets its fields on what I send
+--   read = fn(payload, into, ...): copies them, checked, into what's kept of the sender
+--   keep = { "rl", ... }: (HI) also saved between sessions, in the guildmates' memory (Presence)
+-- What the ... are, per message: HI none; HERE none; AVAIL (fill) none, (read) scope;
+-- SCH_SIGN (fill) the group's id, my sign-up. SCH_SIGN has no read yet: where the leader keeps
+-- such a field (the roster, which every version syncs, or beside it) is for its first user (plan 19).
+-- One module's error never stops the message nor the others' fields (it goes to the error report).
+local messageFields = {}
+
+function ns.AddFields(msgType, spec)
+    messageFields[msgType] = messageFields[msgType] or {}
+    table.insert(messageFields[msgType], spec)
+end
+
+function ns.FieldSpecs(msgType) return messageFields[msgType] or {} end
+
+local function CallField(fn, ...)
+    local ok, err = pcall(fn, ...)
+    if not ok then geterrorhandler()(err) end
+end
+
+function ns.FillFields(msgType, payload, ...)
+    for _, spec in ipairs(messageFields[msgType] or {}) do
+        if spec.fill then CallField(spec.fill, payload, ...) end
+    end
+    return payload
+end
+
+function ns.ReadFields(msgType, payload, into, ...)
+    for _, spec in ipairs(messageFields[msgType] or {}) do
+        if spec.read then CallField(spec.read, payload, into, ...) end
+    end
+    return into
+end
+
 -- Saved variables ----------------------------------------------------------------
 
 local DEFAULTS = {

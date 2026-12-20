@@ -6825,7 +6825,7 @@ function BuildNetworkPanel()
     p.open = {}
     p.openRelayed = {}
     -- My guild's members with La Taverne: asked once when the page opens.
-    p:SetScript("OnShow", function() ns.Players:AskWho() end)
+    p:SetScript("OnShow", function() ns.Presence:AskWho() end)
 
     -- Under the title: how the players are sorted (kept), and whether offline ones show, mixed in
     -- (greyed), for every guild at once (kept).
@@ -7014,7 +7014,7 @@ function BuildNetworkPanel()
         for i, g in ipairs(guilds) do
             if i > 1 then rows[#rows + 1] = { kind = "gap" } end
             local key = g.name:lower()
-            local seen = g.mine and ns.Players:GetGuildAddonUsers() or byGuild[key] or {}
+            local seen = g.mine and ns.Presence:GetGuildAddonUsers() or byGuild[key] or {}
             local online = {}
             for _, pl in ipairs(seen) do
                 if pl.online then online[#online + 1] = pl end
@@ -8428,6 +8428,7 @@ function UI:OnInit()
         end
     end)
     ns.Players:OnChange(function() UI:Refresh() end)
+    ns.Presence:OnChange(function() UI:Refresh() end)
     -- The Auto-invite side tab shows the queue count.
     ns.Invites:OnChange(function() UI:Refresh() end)
     -- The alliance is read a few seconds after login, and its channel gets ready later still:
