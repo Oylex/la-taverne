@@ -1233,7 +1233,8 @@ end
 -- Every 15 s (the expiry ticker): my group's listing hasn't really gone out for STUCK_AFTER.
 local function WatchListing()
     local l = Groups:GetMine()
-    if not l or not ns.Guild:InGuild() then
+    -- (Demo mode: GetMine is the made-up group, which never goes out.)
+    if not l or not ns.Guild:InGuild() or ns.demo then
         listWatch = nil
         return
     end

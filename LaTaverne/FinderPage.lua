@@ -736,8 +736,11 @@ local function BuildFinderPanel()
         if same then
             for i, e in ipairs(list) do
                 local o = shown[i]
+                -- (e copied first: it can be o itself, an entry the Players list keeps)
+                local copy = {}
+                for field, value in pairs(e) do copy[field] = value end
                 for field in pairs(o) do o[field] = nil end
-                for field, value in pairs(e) do o[field] = value end
+                for field, value in pairs(copy) do o[field] = value end
             end
             self.box:ForEachFrame(function(row, data) InitRow(row, data) end)
         else
