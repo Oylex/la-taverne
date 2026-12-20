@@ -3,7 +3,10 @@ ns.PerfMark("PlayerTip")
 
 -- One tooltip for a player, wherever La Taverne shows one (the Group finder's rows, a group's
 -- leader, My group, zone calls, the Alliance page...): the same first lines everywhere, then what
--- the modules add (ns.RegisterPlayerLines, Core.lua), then the place's own lines.
+-- the modules add (ns.RegisterPlayerLines, Core.lua), then the place's own lines. In blocks, an
+-- empty line between them (lines.spaced: ShowTooltip adds none of its own):
+--   who: name, level and class, guild; La Taverne: version, checked or not, last heard, the
+--   modules' lines; the place's own lines (PlayerTip.Block); the right-click hint (PlayerTip.Hint).
 --   1. name in class colour, allied guild's tag (and the crown for a group's leader);
 --   2. level and class, AFK, offline;
 --   3. the guild: mine in green with the rank, an allied one in blue;
@@ -19,7 +22,8 @@ local PlayerTip = {}
 ns.PlayerTip = PlayerTip
 
 -- info (all optional, what the place knows better): class, level, tag, guild, crown, afk,
--- offline, seen; noState: the place says the checked-or-not line itself (the Alliance page). Returns the lines, the first one the title (as UIKit's ShowTooltip takes them).
+-- offline, seen; noState: no checked-or-not line; stateLines: the place's own lines for it (the
+-- Alliance page). Returns the lines, the first one the title (as UIKit's ShowTooltip takes them).
 function PlayerTip.Lines(name, info)
     info = info or {}
     local K = ns.UIKit
@@ -31,7 +35,7 @@ function PlayerTip.Lines(name, info)
     local level = tonumber(info.level) or (member and member.level) or (heard and heard.level) or (looks and looks.level)
     local guild = not member and (info.guild or (looks and looks.guild) or ns.Vouch:GetGuild(name)) or nil
     local tag = info.tag or (guild and ns.Alliance:GetTag(guild)) or nil
-    local lines = { K.NameText(name, class, tag) .. (info.crown and (" " .. K.CROWN) or "") }
+    local lines = { K.NameText(name, class, tag) .. (info.crown and (" " .. K.CROWN) or ""), spaced = true }
 
     local second = {}
     if level and level > 0 then second[#second + 1] = format(L["Level %d"], level) end
@@ -51,22 +55,42 @@ function PlayerTip.Lines(name, info)
         end
     end
 
+    local tav = {}
     local ver = ns.IsMe(name) and ns.version or ns.Comm:GetVersion(name)
     if ver and ver ~= "?" then
         local old = ns.version ~= "?" and ns.CompareVersions(ver, ns.version) < 0
-        lines[#lines + 1] = "|cff808080La Taverne v" .. ver .. "|r" .. (old and ("  |cffff9900" .. L["(old version)"] .. "|r") or "")
+        tav[#tav + 1] = "|cff808080La Taverne v" .. ver .. "|r" .. (old and ("  |cffff9900" .. L["(old version)"] .. "|r") or "")
     elseif heard or (looks and looks.seen) then
-        lines[#lines + 1] = "|cff808080La Taverne|r"
+        tav[#tav + 1] = "|cff808080La Taverne|r"
     elseif member and member.online then
-        lines[#lines + 1] = "|cff808080" .. L["Doesn't have the La Taverne addon"] .. "|r"
+        tav[#tav + 1] = "|cff808080" .. L["Doesn't have the La Taverne addon"] .. "|r"
     end
-    if guild and not info.noState then
+    if info.stateLines then
+        for _, line in ipairs(info.stateLines) do tav[#tav + 1] = line end
+    elseif guild and not info.noState then
         local state = ns.Vouch:Describe(name)
-        if state then lines[#lines + 1] = state end
+        if state then tav[#tav + 1] = state end
     end
-    if info.seen then lines[#lines + 1] = "|cff808080" .. L["Last heard from:"] .. " " .. K.Ago(info.seen) .. "|r" end
+    if info.seen then tav[#tav + 1] = "|cff808080" .. L["Last heard from:"] .. " " .. K.Ago(info.seen) .. "|r" end
 
-    for _, spec in ipairs(ns.ActiveParts(ns.playerLines)) do spec.lines(name, key, lines, info) end
+    for _, spec in ipairs(ns.ActiveParts(ns.playerLines)) do spec.lines(name, key, tav, info) end
+    PlayerTip.Block(lines, tav)
+    return lines
+end
+
+-- A block of a place's own lines after the others, an empty line before it (none when empty).
+function PlayerTip.Block(lines, block)
+    if block and #block > 0 then
+        lines[#lines + 1] = ""
+        for _, line in ipairs(block) do lines[#lines + 1] = line end
+    end
+    return lines
+end
+
+-- The right-click hint, last, after an empty line.
+function PlayerTip.Hint(lines, text)
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = "|cff808080" .. text .. "|r"
     return lines
 end
 
@@ -75,8 +99,8 @@ end
 function PlayerTip.Show(owner, name, info, extra)
     local lines = PlayerTip.Lines(name, info)
     if type(extra) == "function" then extra = extra() end
-    for _, line in ipairs(extra or {}) do lines[#lines + 1] = line end
-    if not ns.IsMe(name) then lines[#lines + 1] = "|cff808080" .. L["Right-click: favorite, whisper."] .. "|r" end
+    PlayerTip.Block(lines, extra)
+    if not ns.IsMe(name) then PlayerTip.Hint(lines, L["Right-click: favorite, whisper."]) end
     ns.UIKit.ShowTooltip(owner, lines)
 end
 

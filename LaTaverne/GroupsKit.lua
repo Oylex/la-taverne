@@ -1262,14 +1262,16 @@ local function FillListingRow(row, l)
     local tip = ns.PlayerTip.Lines(l.leader, { class = LeaderClass(l), level = leaderMember and leaderMember.level,
         tag = l.tag, crown = true })
     -- (not checked yet, with no state of its own yet: said here, the group's guild known)
+    local own = {}
     if vouch == "unverified" and not ns.Vouch:Describe(l.leader) then
-        tip[#tip + 1] = format(L["Not checked yet: nobody from [%s] was online to confirm this player is a member."], l.tag)
+        own[#own + 1] = format(L["Not checked yet: nobody from [%s] was online to confirm this player is a member."], l.tag)
     end
-    if l.note and l.note ~= "" then tip[#tip + 1] = "|cffffd100" .. L["Note"] .. ":|r " .. l.note end
-    for _, line in ipairs(FlagLines(l)) do tip[#tip + 1] = line end
+    if l.note and l.note ~= "" then own[#own + 1] = "|cffffd100" .. L["Note"] .. ":|r " .. l.note end
+    for _, line in ipairs(FlagLines(l)) do own[#own + 1] = line end
     if l.scheduled then
-        for _, line in ipairs(Planned.PlannedLines(l)) do tip[#tip + 1] = line end
+        for _, line in ipairs(Planned.PlannedLines(l)) do own[#own + 1] = line end
     end
+    ns.PlayerTip.Block(tip, own)
     row.leaderHit.tooltip = tip
     -- Down to the note's line when there's one (cut short there: the whole note is in the tooltip),
     -- as wide as the wider text (cut at the line's width).
@@ -2823,10 +2825,11 @@ function InitPlayerRow(row, e)
         offline = offline or nil, seen = offline and e.seen or nil }
     local nameTip = ns.PlayerTip.Lines(e.name, nameInfo)
     if pk then
+        nameTip[#nameTip + 1] = ""
         nameTip[#nameTip + 1] = "|T" .. pk.icon .. ":14:14|t |cff59bfff" .. pk.text .. "|r  |cffb0b0b0"
             .. (ns.ZoneName(pc.zone) or "") .. ", " .. format(L["%d min left"], math.max(1, math.ceil(((pc.ends or 0) - GetTime()) / 60))) .. "|r"
     end
-    if not ns.IsMe(e.name) then nameTip[#nameTip + 1] = "|cff808080" .. L["Right-click: favorite, whisper."] .. "|r" end
+    if not ns.IsMe(e.name) then ns.PlayerTip.Hint(nameTip, L["Right-click: favorite, whisper."]) end
     row.nameHit.tooltip = nameTip
     row.nameHit.name, row.nameHit.info = e.name, nameInfo
     -- Available: a second line (roles, dungeons, note). The others: one line, the name centered.

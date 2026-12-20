@@ -1110,13 +1110,14 @@ local function InitAllianceRow(row, item)
         row.state:SetText((short and (short[1] .. " |cff" .. short[2] .. label .. "|r")
             or ("|cff808080" .. L["on the map only"] .. "|r"))
             .. ((p.hidden or 0) > 0 and ("  |cffff4040" .. format(L["%d hidden"], p.hidden) .. "|r") or ""))
-        local tip = { p.name .. "  |cff8fb8e8[" .. (p.tag or p.guild or "?") .. "]|r", ns.Vouch.StateText(p),
-            L["Doesn't run La Taverne: their guild chat and map position reach you through their guild's relay."] }
+        local tip = { p.name .. "  |cff8fb8e8[" .. (p.tag or p.guild or "?") .. "]|r", "", ns.Vouch.StateText(p),
+            L["Doesn't run La Taverne: their guild chat and map position reach you through their guild's relay."],
+            spaced = true }
         if (p.hidden or 0) > 0 then tip[#tip + 1] = format(L["%d messages hidden this session."], p.hidden) end
         if p.seen then tip[#tip + 1] = L["Last heard from:"] .. " " .. Ago(p.seen) end
         AddTierLine(tip, p.tierLine)
-        tip[#tip + 1] = "|cff808080" .. ((p.state == "confirmed" or not ns.Vouch:CanWho()) and L["Right-click: whisper, invite."]
-            or L["Right-click: /who, whisper, invite."]) .. "|r"
+        ns.PlayerTip.Hint(tip, (p.state == "confirmed" or not ns.Vouch:CanWho()) and L["Right-click: whisper, invite."]
+            or L["Right-click: /who, whisper, invite."])
         row.hit.tooltip = tip
         row.seen:SetText(p.seen and Ago(p.seen) or "")
     elseif player then
@@ -1145,18 +1146,15 @@ local function InitAllianceRow(row, item)
                     or ("|cff808080" .. (p.state and L["Checking..."] or L["online, not checked yet"]) .. "|r"))
                     .. ((p.hidden or 0) > 0 and ("  |cffff4040" .. format(L["%d hidden"], p.hidden) .. "|r") or ""))
             end
+            local state = { p.remembered and L["Seen before, not heard from since you logged in."] or ns.Vouch.StateText(p) }
+            if (p.hidden or 0) > 0 then state[#state + 1] = format(L["%d messages hidden this session."], p.hidden) end
+            if p.seen then state[#state + 1] = L["Last heard from:"] .. " " .. Ago(p.seen) end
+            if not p.remembered then AddTierLine(state, p.tierLine) end
             row.hit.tooltip = ns.PlayerTip.Lines(p.name, { class = p.class, level = p.level, tag = p.tag,
-                guild = p.guild, offline = not p.online, noState = true })
-            table.insert(row.hit.tooltip, p.remembered and L["Seen before, not heard from since you logged in."] or ns.Vouch.StateText(p))
-            if (p.hidden or 0) > 0 then
-                row.hit.tooltip[#row.hit.tooltip + 1] = format(L["%d messages hidden this session."], p.hidden)
-            end
-            if p.seen then row.hit.tooltip[#row.hit.tooltip + 1] = L["Last heard from:"] .. " " .. Ago(p.seen) end
-            if not p.remembered then AddTierLine(row.hit.tooltip, p.tierLine) end
+                guild = p.guild, offline = not p.online, stateLines = state })
         end
-        row.hit.tooltip[#row.hit.tooltip + 1] = "|cff808080"
-            .. ((item.mine or p.state == "confirmed" or not ns.Vouch:CanWho()) and L["Right-click: whisper, invite."]
-                or L["Right-click: /who, whisper, invite."]) .. "|r"
+        ns.PlayerTip.Hint(row.hit.tooltip, (item.mine or p.state == "confirmed" or not ns.Vouch:CanWho())
+            and L["Right-click: whisper, invite."] or L["Right-click: /who, whisper, invite."])
         row.seen:SetText(p.seen and Ago(p.seen) or "")
     else
         row.note:SetText(item.text)
