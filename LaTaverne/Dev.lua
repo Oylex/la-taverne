@@ -313,7 +313,8 @@ ns.commands.modules = function(arg)
             ns.Print("/taverne modules <" .. table.concat(ns.FEATURES, " | ") .. "> on | off")
             return
         end
-        ns.db.modules[key] = (value == "off") and false or nil
+        -- (off: false, kept; on: nil, the default. Not `value == "off" and false or nil`: always nil)
+        if value == "off" then ns.db.modules[key] = false else ns.db.modules[key] = nil end
         if next(ns.db.modules) == nil then ns.db.modules = nil end
         ns.Print(key .. ": " .. value .. " after /reload")
         return
