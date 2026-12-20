@@ -82,7 +82,14 @@ end
 function PlayerTip.Block(lines, block)
     if block and #block > 0 then
         lines[#lines + 1] = ""
-        for _, line in ipairs(block) do lines[#lines + 1] = line end
+        for i, line in ipairs(block) do
+            lines[#lines + 1] = line
+            -- (block.nowrap[i]: on one line, never cut in two)
+            if block.nowrap and block.nowrap[i] then
+                lines.nowrap = lines.nowrap or {}
+                lines.nowrap[#lines] = true
+            end
+        end
     end
     return lines
 end
@@ -112,8 +119,9 @@ function PlayerTip.AddModuleLines(tooltip, name)
 end
 
 -- A mouse area over a label (a player's name in a row), as wide as its text: hit:Set(name, info,
--- extra) after the label's text is set; hit:Set(nil) for no tooltip.
-function PlayerTip.Hit(parent, label)
+-- extra) after the label's text is set; hit:Set(nil) for no tooltip. under: a second label (the
+-- line under the name), covered too while it has text: one tooltip for both.
+function PlayerTip.Hit(parent, label, under)
     local hit = CreateFrame("Frame", nil, parent)
     hit:SetPoint("TOPLEFT", label, "TOPLEFT", -2, 2)
     hit:SetPoint("BOTTOMLEFT", label, "BOTTOMLEFT", -2, -2)
@@ -128,9 +136,17 @@ function PlayerTip.Hit(parent, label)
     end)
     function hit:Set(name, info, extra)
         self.name, self.info, self.extra = name, info, extra
-        local width = label:GetStringWidth() or 0
-        local room = label:GetWidth() or 0
-        if room > 0 and width > room then width = room end
+        local function Width(l)
+            local width, room = l:GetStringWidth() or 0, l:GetWidth() or 0
+            if room > 0 and width > room then width = room end
+            return width
+        end
+        local width = Width(label)
+        local lower = under and under:IsShown() and (under:GetText() or "") ~= "" and under or nil
+        self:ClearAllPoints()
+        self:SetPoint("TOPLEFT", label, "TOPLEFT", -2, 2)
+        self:SetPoint("BOTTOMLEFT", lower or label, "BOTTOMLEFT", -2, -2)
+        if lower then width = math.max(width, Width(lower)) end
         self:SetWidth(math.max(20, width + 4))
         self:SetShown(name ~= nil)
     end

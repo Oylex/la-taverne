@@ -1195,7 +1195,8 @@ local function BuildListingRow(row, rightMargin)
     row.when:SetPoint("TOPLEFT", row.title, "BOTTOMLEFT", 0, -4)
     row.when:SetJustifyH("LEFT")
     row.when:SetWordWrap(false)
-    row.leader = NewLabel(row, nil, "GameFontHighlightSmall")
+    -- (the same size as the players' names in the other rows)
+    row.leader = NewLabel(row, nil, "GameFontHighlight")
     row.leader:SetJustifyH("LEFT")
     row.leader:SetWordWrap(false)
     row.note = NewLabel(row, nil, "GameFontHighlightSmall")
@@ -2823,28 +2824,15 @@ function InitPlayerRow(row, e)
         row.detail:SetJustifyH("LEFT")
         row.detail:SetWordWrap(false)
         -- Their La Taverne version, in the tooltip of the name.
+        -- (over the name and, for an available player, their second line: one tooltip, it stays
+        -- put while the mouse moves from one to the other)
         row.nameHit = CreateFrame("Frame", nil, row.player)
-        row.nameHit:SetAllPoints(row.name)
         row.nameHit:EnableMouse(true)
         row.nameHit:SetScript("OnEnter", function(self) if self.tooltip then ShowTooltip(self, self.tooltip) end end)
         row.nameHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
         -- Right-click: favorite, whisper (PlayerTip.lua).
         row.nameHit:SetScript("OnMouseUp", function(self, button)
             if button == "RightButton" and self.name then ns.PlayerTip.Menu(self, self.name, self.info) end
-        end)
-        -- The second line is cut short: its tooltip has every dungeon and the whole note.
-        row.detailHit = CreateFrame("Frame", nil, row.player)
-        row.detailHit:SetPoint("TOPLEFT", row.detail, "TOPLEFT")
-        row.detailHit:SetPoint("BOTTOMLEFT", row.detail, "BOTTOMLEFT")
-        row.detailHit:EnableMouse(true)
-        row.detailHit:SetScript("OnEnter", function(self) if self.tooltip then ShowTooltip(self, self.tooltip) end end)
-        row.detailHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        -- (right-click: the player's menu, as on their name: it's the same tooltip)
-        row.detailHit:SetScript("OnMouseUp", function(self, button)
-            if button == "RightButton" and self.name and not ns.IsMe(self.name) then
-                GameTooltip:Hide()
-                ns.PlayerTip.Menu(self, self.name)
-            end
         end)
         row.whisper = NewIconButton(row.player, "whisper", L["Whisper"], 22)
         row.whisper:SetPoint("RIGHT", -12, 0)
@@ -2899,7 +2887,6 @@ function InitPlayerRow(row, e)
 
     local a = e.avail
     local tag = e.tag or (a and a.tag)
-    local level = e.level and (" |cff808080" .. format(L["Level %d"], e.level) .. "|r") or ""
     local afk = a and a.afk and (" |cffff9900" .. L["(AFK)"] .. "|r") or ""
     -- Their La Taverne version: shown only when it's older than mine; always in the tooltip.
     local ver = ns.Comm:GetVersion(e.name)
@@ -2918,7 +2905,7 @@ function InitPlayerRow(row, e)
     local star = ns.Favorites.Is(e.name) and (" " .. ns.Favorites.Star(13)) or ""
     local offline = e.tier == "offline"
     row.name:SetText((offline and ("|cff9d9d9d" .. e.name .. "|r" .. (tag and ("  |cff8fb8e8[" .. tag .. "]|r") or ""))
-        or NameText(e.name, e.class, tag)) .. star .. callMark .. vouchMark .. level .. afk .. verText)
+        or NameText(e.name, e.class, tag)) .. star .. callMark .. vouchMark .. afk .. verText)
     local nameInfo = { class = e.class, level = e.level or (a and a.level), tag = tag, afk = a and a.afk,
         offline = offline or nil, seen = offline and e.seen or nil }
     local nameTip = ns.PlayerTip.Lines(e.name, nameInfo)
@@ -2932,6 +2919,8 @@ function InitPlayerRow(row, e)
     end
     if pk then
         nameTip[#nameTip + 1] = ""
+        nameTip.nowrap = nameTip.nowrap or {}
+        nameTip.nowrap[#nameTip + 1] = true
         nameTip[#nameTip + 1] = "|T" .. pk.icon .. ":14:14|t |cff59bfff" .. pk.text .. "|r  |cffb0b0b0"
             .. (ns.ZoneName(pc.zone) or "") .. ", " .. format(L["%d min left"], math.max(1, math.ceil(((pc.ends or 0) - GetTime()) / 60))) .. "|r"
     end
@@ -2940,23 +2929,26 @@ function InitPlayerRow(row, e)
     row.nameHit.name, row.nameHit.info = e.name, nameInfo
     -- Available: a second line (roles, dungeons, note). The others: one line, the name centered.
     row.name:ClearAllPoints()
-    row.detailHit.name = e.name
     if available then
         row.name:SetPoint("TOPLEFT", 8, -4)
         row.detail:SetText(AvailDetail(a.roles, a.dungeons, ns.Players.AnyOf(a), a.note, a.zones))
-        row.detailHit.tooltip = nameTip
     else
         row.name:SetPoint("LEFT", 8, 0)
         row.detail:SetText("")
-        row.detailHit.tooltip = nil
     end
     row.detail:SetShown(available)
-    row.detailHit:SetShown(available)
     -- (AFK, or without La Taverne: the whole line faded, so they read apart at a glance)
     row.player:SetAlpha((a and a.afk) and 0.5 or (e.tier == "none" and 0.6) or 1)
-    -- The hover area covers the text, not the empty end of the line.
-    local textWidth, lineWidth = row.detail:GetStringWidth() or 0, row.detail:GetWidth() or 0
-    row.detailHit:SetWidth(math.max(20, (lineWidth > 0 and math.min(textWidth, lineWidth)) or textWidth))
+    -- The hover area covers the text, not the empty end of the lines.
+    local width = 20
+    for _, label in ipairs(available and { row.name, row.detail } or { row.name }) do
+        local textWidth, lineWidth = label:GetStringWidth() or 0, label:GetWidth() or 0
+        width = math.max(width, (lineWidth > 0 and math.min(textWidth, lineWidth)) or textWidth)
+    end
+    row.nameHit:ClearAllPoints()
+    row.nameHit:SetPoint("TOPLEFT", row.name, "TOPLEFT", -2, 2)
+    row.nameHit:SetPoint("BOTTOMLEFT", available and row.detail or row.name, "BOTTOMLEFT", -2, -2)
+    row.nameHit:SetWidth(width + 4)
     row.invite:SetShown(e.tier ~= "none" and not offline)
     row.whisper:SetShown(not offline)
     -- (offline: when last seen, in the invite button's place)

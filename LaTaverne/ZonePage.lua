@@ -27,7 +27,6 @@ local function InitRow(row, p)
         row.icon:SetSize(18, 18)
         row.icon:SetPoint("LEFT", 6, 0)
         row.name = K.NewLabel(row, "")
-        row.nameHit = ns.PlayerTip.Hit(row, row.name)
         row.button = K.NewButton(row, L["Whisper"], 86)
         row.button:SetPoint("RIGHT", -4, 0)
         row.button:SetScript("OnClick", function(self)
@@ -41,6 +40,8 @@ local function InitRow(row, p)
         row.call:SetPoint("RIGHT", row.button, "LEFT", -10, 0)
         row.call:SetJustifyH("LEFT")
         row.call:SetWordWrap(false)
+        -- (one tooltip over the name and the call's line)
+        row.nameHit = ns.PlayerTip.Hit(row, row.name, row.call)
     end
     row.person = p
     local k = p.call and ns.Calls.Kind(p.call.kind)
@@ -53,15 +54,8 @@ local function InitRow(row, p)
     row.name:SetJustifyH("LEFT")
     row.name:SetWordWrap(false)
     row.name:SetText((p.mine and ("|cff808080" .. L["You"] .. ":|r ") or "") .. K.ClassColored(p.name, p.class)
-        .. (p.level and ("  |cff808080" .. p.level .. "|r") or "")
         .. (p.tag and ("  |cff8fb8e8[" .. p.tag .. "]|r") or "")
         .. (p.where and ("  |cff808080\194\183 " .. p.where .. "|r") or ""))
-    -- (its tooltip: the player, then the call and its note)
-    row.nameHit:Set(p.name, { class = p.class, level = p.level, tag = p.tag }, k and function()
-        local lines = { "|T" .. k.icon .. ":14:14|t " .. k.text .. "  |cff808080" .. ns.Calls.AgoText(p.call) .. "|r" }
-        if p.call.note then lines[2] = "\"" .. p.call.note .. "\"" end
-        return lines
-    end or nil)
     if k then
         row.call:SetText(format("|cff%02x%02x%02x%s|r  |cff808080%s|r", k.color[1] * 255, k.color[2] * 255,
             k.color[3] * 255, k.text, ns.Calls.AgoText(p.call))
@@ -70,6 +64,14 @@ local function InitRow(row, p)
     else
         row.call:Hide()
     end
+    -- (its tooltip, over the name and the call's line: the player, then the call, on one line,
+    -- and its note)
+    row.nameHit:Set(p.name, { class = p.class, level = p.level, tag = p.tag }, k and function()
+        local lines = { "|T" .. k.icon .. ":14:14|t " .. k.text .. "  |cff808080" .. ns.Calls.AgoText(p.call) .. "|r",
+            nowrap = { true } }
+        if p.call.note then lines[2] = "\"" .. p.call.note .. "\"" end
+        return lines
+    end or nil)
     -- (mine: green Your call, like Your group on the Groups list; it opens its form)
     row.button:SetText(p.mine and ("|cff20ff20" .. L["Your call"] .. "|r") or L["Whisper"])
 end
