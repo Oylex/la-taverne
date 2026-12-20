@@ -141,11 +141,21 @@ function PlayerTip.Row(frame)
         if lines then ns.UIKit.ShowTooltip(self, lines) end
     end)
     frame:SetScript("OnLeave", GameTooltip_Hide)
-    frame:SetScript("OnMouseUp", function(self, button)
+    frame:SetScript("OnMouseDown", function(self, button)
         if button == "RightButton" and self.tipName and not ns.IsMe(self.tipName) then
-            GameTooltip:Hide()
-            PlayerTip.Menu(self, self.tipName, self.tipInfo)
+            local name, info = self.tipName, self.tipInfo
+            PlayerTip.MenuSoon(self, name, info)
         end
+    end)
+end
+
+-- The right-click menu, on the press (the lists are redrawn every few seconds: a redraw between
+-- the press and the release lost the release, and the menu didn't open), a frame later (the
+-- menu closes on any press elsewhere: not on this one).
+function PlayerTip.MenuSoon(owner, name, info)
+    GameTooltip:Hide()
+    C_Timer.After(0, function()
+        if owner:IsVisible() then PlayerTip.Menu(owner, name, info) end
     end)
 end
 
@@ -171,8 +181,8 @@ function PlayerTip.Hit(parent, label, under)
         if self.name then PlayerTip.Show(self, self.name, self.info, self.extra) end
     end)
     hit:SetScript("OnLeave", GameTooltip_Hide)
-    hit:SetScript("OnMouseUp", function(self, button)
-        if button == "RightButton" and self.name then PlayerTip.Menu(self, self.name, self.info) end
+    hit:SetScript("OnMouseDown", function(self, button)
+        if button == "RightButton" and self.name then PlayerTip.MenuSoon(self, self.name, self.info) end
     end)
     function hit:Set(name, info, extra)
         self.name, self.info, self.extra = name, info, extra

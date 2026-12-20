@@ -1114,10 +1114,15 @@ local function InitAllianceRow(row, item)
         row.hit:SetScript("OnEnter", function(self) if self.tooltip then ShowTooltip(self, self.tooltip) end end)
         row.hit:SetScript("OnLeave", function() GameTooltip:Hide() end)
         -- (folding on the press: see InitBrowseRow)
-        row.hit:RegisterForClicks("LeftButtonDown", "RightButtonUp")
+        -- (the right-click on the press too, its menu a frame later: see PlayerTip.MenuSoon)
+        row.hit:RegisterForClicks("LeftButtonDown", "RightButtonDown")
         row.hit:SetScript("OnClick", function(self, button)
             if button == "RightButton" then
-                if self.menu then ns.ContextMenu(self, self.menu) end
+                local menu = self.menu
+                if menu then
+                    GameTooltip:Hide()
+                    C_Timer.After(0, function() if self:IsVisible() then ns.ContextMenu(self, menu) end end)
+                end
             elseif self.onClick then
                 self.onClick()
             end
