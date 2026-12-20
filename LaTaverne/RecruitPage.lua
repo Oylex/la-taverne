@@ -350,3 +350,77 @@ function ns.BuildRecruitPanel()
     p.Refresh = Fill
     return p
 end
+
+-- Its side tab (UI.lua's window), pinned to the bottom above Alliance: between the guilds of an
+-- alliance, or looking from outside it (Recruit.lua). A letter (an application), then a guild
+-- charter.
+ns.RegisterTab({ key = "recruiting", label = "Recruiting", feature = "recruiting", bottom = true, order = 70,
+    icon = { "Interface\\Icons\\INV_Letter_15", "Interface\\Icons\\INV_Misc_Note_02",
+        "Interface\\Icons\\INV_Misc_Note_01" },
+    pages = { "recruiting" },
+    build = { recruiting = ns.BuildRecruitPanel },
+    allowed = function() return ns.Recruit:IsAvailable() end,
+    badge = function() return ns.Recruit:IsRecruiting() and ns.Recruit:CountCandidates() or 0 end,
+    active = function() return ns.Recruit:IsRecruiting() or ns.Recruit:IsJoinSent() end,
+    status = function()
+        local R, lines = ns.Recruit, {}
+        if R:IsRecruiting() then
+            lines[#lines + 1] = { L["Available to recruit"], 1, 1, 1 }
+            local n = R:CountCandidates()
+            if n > 0 then lines[#lines + 1] = { format(L["Looking for a recruiter of your guild: %d"], n), 0.1, 1, 0.1 } end
+        end
+        -- (the guilds it really goes out to, and their recruiters only; not looking: all of them)
+        local sent = R:JoinGuilds()
+        if #sent > 1 then
+            lines[#lines + 1] = { format(L["Looking for a recruiter of %d guilds"], #sent), 1, 1, 1 }
+        elseif #sent == 1 then
+            lines[#lines + 1] = { format(ns.Guild:IsMyGuild(sent[1]) and L["Looking for a recruiter of %s"]
+                or L["Looking to join %s"], R.GuildLabel(sent[1])), 1, 1, 1 }
+        end
+        lines[#lines + 1] = { format(L["Recruiting now: %d"], #sent > 0 and R:CountRecruitersForMe() or #R:GetRecruiters()),
+            0.8, 0.8, 0.8 }
+        return lines
+    end,
+})
+
+-- Its part of the minimap button. Menu (with an alliance, a setup borrowed to watch, or a request
+-- to stop): one who may invite to their allied guild switches recruiting here (the rest is on its
+-- page); anyone else, their request: its page to make one, or (on) the page in green, where it
+-- stops. Shown even with no recruiter online: a request waits. Without a guild too (looking from
+-- outside the alliance).
+ns.RegisterMinimap({ feature = "recruiting", order = 50, guildless = true,
+    menu = function(root, kit)
+        local R = ns.Recruit
+        if not R:IsAvailable() then return end
+        if ns.Guild:InGuild() and R:CanRecruitHere() then
+            root:CreateCheckbox(format(L["Available to recruit for %s"], R.GuildLabel(ns.Guild:GetName())),
+                function() return R:IsRecruiting() end,
+                function() R:SetRecruiting(not R:IsRecruiting(), true) end)
+        elseif R:GetJoin() then
+            root:CreateButton(kit.On(L["Looking for a recruiter"]), function() kit.OpenPage("recruiting") end)
+        else
+            root:CreateButton(L["Looking for a recruiter..."], function() kit.OpenPage("recruiting") end)
+        end
+        kit.Divider(root)
+    end,
+    -- Mine, and how many are on the other side.
+    tooltip = function(tooltip)
+        local R = ns.Recruit
+        if R:IsRecruiting() then
+            local n = R:CountCandidates()
+            tooltip:AddLine(L["Available to recruit"]
+                .. (n > 0 and (", " .. format(L["Looking for a recruiter of your guild: %d"], n)) or ""), 0.1, 1, 0.1)
+        end
+        -- (the guilds it really goes out to: one that left the alliance isn't asked)
+        local sent = R:JoinGuilds()
+        if #sent > 0 then
+            local text = #sent > 1 and format(L["Looking for a recruiter of %d guilds"], #sent)
+                or format(ns.Guild:IsMyGuild(sent[1]) and L["Looking for a recruiter of %s"] or L["Looking to join %s"],
+                    R.GuildLabel(sent[1]))
+            local online = R:CountRecruitersForMe()
+            tooltip:AddLine(text .. (online > 0 and (", " .. format(L["Recruiting now: %d"], online)) or ""), 0.1, 1, 0.1)
+        end
+    end,
+    on = function() return ns.Recruit:IsRecruiting() or ns.Recruit:IsJoinSent() end,
+    listen = function(update) ns.Recruit:OnChange(update) end,
+})

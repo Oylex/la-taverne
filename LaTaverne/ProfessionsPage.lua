@@ -1258,3 +1258,19 @@ function ns.BuildProfessionsPanel()
     end)
     return p
 end
+
+-- Its side tab (UI.lua's window): who can make a recipe. An anvil, then a recipe book.
+ns.RegisterTab({ key = "professions", label = "Professions", feature = "professions", order = 40,
+    icon = { "Interface\\Icons\\Trade_BlackSmithing", "Interface\\Icons\\INV_Misc_Book_11",
+        "Interface\\Icons\\INV_Hammer_20" },
+    pages = { "professions" },
+    build = { professions = ns.BuildProfessionsPanel },
+})
+
+-- Its line in the minimap button's menu: its page (its settings are there).
+ns.RegisterMinimap({ feature = "professions", order = 40,
+    menu = function(root, kit)
+        root:CreateButton(L["Professions"], function() kit.OpenPage("professions") end)
+        kit.Divider(root)
+    end,
+})

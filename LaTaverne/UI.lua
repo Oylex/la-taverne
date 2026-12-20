@@ -7709,74 +7709,185 @@ ns.UIKit = {
 --   Create a group), with Back to return.
 -- Sections and pages a player can't use are hidden, not greyed out.
 
-local SECTIONS = {
-    -- Icons: the first file the client has (see SetFirstTexture). Groups: the dungeon finder's
-    -- eye, like the game's own group finder.
-    { key = "groups", label = "Groups",
-      icon = {
-          -- The eye of the queue button (first picture of its animation sheet, 8 x 4 eyes).
-          { atlas = "groupfinder-eye-single" },
-          { file = "Interface\\LFGFrame\\LFG-Eye", coords = { 0, 0.125, 0, 0.25 } },
-          "Interface\\LFGFrame\\UI-LFG-PORTRAIT",
-          "Interface\\Icons\\INV_Misc_GroupNeedMore",
-      },
-      -- Browse and My group are one page for the player: My group while in a group of the finder.
-      pages = { "browse", "mygroup", "planned" } },
-    -- Availability: my availability and who's available. A pocket watch: it lasts a set time.
-    { key = "availability", label = "Availability",
-      icon = { "Interface\\Icons\\INV_Misc_PocketWatch_01", "Interface\\Icons\\INV_Misc_Note_01" },
-      pages = { "players" } },
-    -- Zone (ZonePage.lua): who's in my zone, the zone calls, my call. Battle Shout: someone
-    -- shouting (the map's call button too).
-    { key = "zone", label = "Zone", icon = "Interface\\Icons\\Ability_Warrior_BattleShout",
-      pages = { "zone" } },
-    -- Professions (ProfessionsPage.lua): who can make a recipe. An anvil, then a recipe book.
-    { key = "professions", label = "Professions",
-      icon = { "Interface\\Icons\\Trade_BlackSmithing", "Interface\\Icons\\INV_Misc_Book_11",
-          "Interface\\Icons\\INV_Hammer_20" },
-      pages = { "professions" } },
-    -- The guild relay (RelayPage.lua): a small tab beside Alliance's, in Advanced mode (Options).
-    -- A flare: a signal passed along.
-    { key = "relay", label = "Guild relay", beside = "network",
-      icon = { "Interface\\Icons\\Spell_Fire_Flare", "Interface\\Icons\\Spell_Holy_MindVision",
-          "Interface\\Icons\\INV_Torch_Lit" },
-      pages = { "relay" } },
-    -- Auto-invite: a horn, calling people in.
-    { key = "autoinvite", label = "Auto-invite",
-      icon = { "Interface\\Icons\\INV_Misc_Horn_01", "Interface\\Icons\\Ability_Warrior_BattleShout" },
-      pages = { "autoinvite", "autoinviteSettings" } },
-    -- Pinned to the bottom of the side bar, last one lowest: Recruiting, Alliance, Setup,
-    -- Options. Setup: players who can edit the Guild Info only; everything La Taverne writes
-    -- there (the alliance, who can use auto-invite).
-    -- Recruiting (RecruitPage.lua): moving between the guilds of the alliance. A letter (an
-    -- application), then a guild charter.
-    { key = "recruiting", label = "Recruiting",
-      icon = { "Interface\\Icons\\INV_Letter_15", "Interface\\Icons\\INV_Misc_Note_02",
-          "Interface\\Icons\\INV_Misc_Note_01" },
-      pages = { "recruiting" }, bottom = true },
-    { key = "network", label = "Alliance", icon = "Interface\\Icons\\INV_Shirt_GuildTabard_01",
-      pages = { "network" }, bottom = true },
-    { key = "setup", label = "Setup",
-      icon = { "Interface\\Icons\\INV_Scroll_03", "Interface\\Icons\\INV_Misc_Note_01" },
-      pages = { "officers" }, bottom = true },
-    { key = "options", label = "Options", icon = "Interface\\Icons\\INV_Misc_Gear_01",
-      pages = { "options" }, bottom = true },
-    -- Not a page: opens (or closes) the test guild window, one click away. Test mode only.
-    -- Test mode tools, set apart: small buttons sitting on top of the window's right corner
-    -- (not side tabs), left to right.
-    { key = "testguild", label = "Test guild", icon = "Interface\\Icons\\INV_BannerPVP_02",
-      pages = {}, tool = true, sandboxOnly = true,
-      action = function() ns.MockGuild:Toggle() end },
-}
+-- The side tabs come from ns.RegisterTab (Core.lua): the group finder's and the core's here, the
+-- others in their own files (ZonePage, ProfessionsPage, RelayPage, Invites, RecruitPage). Only
+-- those whose feature is on (Sections, read when the window is first built).
 
+-- The group finder (the Groups and Availability tabs move to their own files with plan 20 step 1.4).
+ns.RegisterTab({ key = "groups", label = "Groups", feature = "groupfinder", order = 10,
+    -- Icons: the first file the client has (see SetFirstTexture). The dungeon finder's eye, like
+    -- the game's own group finder.
+    icon = {
+        -- The eye of the queue button (first picture of its animation sheet, 8 x 4 eyes).
+        { atlas = "groupfinder-eye-single" },
+        { file = "Interface\\LFGFrame\\LFG-Eye", coords = { 0, 0.125, 0, 0.25 } },
+        "Interface\\LFGFrame\\UI-LFG-PORTRAIT",
+        "Interface\\Icons\\INV_Misc_GroupNeedMore",
+    },
+    -- Browse and My group are one page for the player: My group while in a group of the finder.
+    pages = { "browse", "mygroup", "planned" },
+    build = {
+        browse = function() return BuildGroupsPanel() end,
+        mygroup = function() return BuildMyGroupPanel() end,
+        planned = function() return BuildPlannedPanel() end,
+    },
+    badge = function(page)
+        if page == "browse" then return ns.Groups:CountNewInvitations() end
+        if page == "mygroup" then return ns.Groups:CountRequests() end
+        return 0
+    end,
+    active = function() return (ns.Groups:GetMine() or ns.Groups:GetJoined()) and true or false end,
+    status = function()
+        local G, lines = ns.Groups, {}
+        local mine, joined = G:GetMine(), G:GetJoined()
+        if mine then
+            lines[#lines + 1] = { format(L["Your group: %s"], G:Title(mine)), 1, 1, 1 }
+            local requests = G:CountRequests()
+            if requests > 0 then lines[#lines + 1] = { format(L["%d requests"], requests), 0.1, 1, 0.1 } end
+        elseif joined then
+            lines[#lines + 1] = { format(L["In a group: %s"], G:Title(joined)), 1, 1, 1 }
+        end
+        local invitations = G:CountNewInvitations()
+        if invitations > 0 then lines[#lines + 1] = { format(L["Invitations: %d"], invitations), 0.1, 1, 0.1 } end
+        lines[#lines + 1] = { format(L["Open groups: %d"], G:CountOpen()), 0.8, 0.8, 0.8 }
+        return lines
+    end,
+})
 
-local PAGE_BUILDERS -- filled in CreateMainFrame (some builders live in files loaded after this one)
+-- Availability: my availability and who's available. A pocket watch: it lasts a set time.
+ns.RegisterTab({ key = "availability", label = "Availability", feature = "groupfinder", order = 20,
+    icon = { "Interface\\Icons\\INV_Misc_PocketWatch_01", "Interface\\Icons\\INV_Misc_Note_01" },
+    pages = { "players" },
+    build = { players = function() return BuildPlayersPanel() end },
+    badge = function() return ns.Players:CountFitting() end,
+    active = function() return ns.Players:IsActive() and true or false end,
+    status = function()
+        local P, lines = ns.Players, {}
+        if P:IsActive() then
+            local left = P:Remaining()
+            lines[#lines + 1] = { left and format(L["Available for %d more min"], math.max(1, math.ceil(left / 60)))
+                or L["Available until you log out"], 1, 1, 1 }
+        end
+        local fitting = P:CountFitting()
+        if fitting > 0 then lines[#lines + 1] = { format(L["Players who fit your group: %d"], fitting), 0.1, 1, 0.1 } end
+        lines[#lines + 1] = { format(L["Available players: %d"], P:CountAvailable()), 0.8, 0.8, 0.8 }
+        return lines
+    end,
+})
 
+-- The group finder's part of the minimap button (Minimap.lua): menu, tooltip, dot and glow.
+ns.RegisterMinimap({ feature = "groupfinder", order = 10,
+    menu = function(root, kit)
+        local available = ns.Players:IsActive()
+        local inGroup = ns.Groups:GetMine() or ns.Groups:GetJoined()
+        if inGroup then
+            -- Doing something already: only that.
+            root:CreateButton(kit.On(L["My group"]), function() kit.OpenPage("mygroup") end)
+        elseif available then
+            root:CreateButton(L["Groups"], function() kit.OpenPage("browse") end)
+            root:CreateButton(kit.On(L["Availability"]), function() kit.OpenPage("players") end)
+        else
+            -- Idle: the two ways to start, then the two lists.
+            root:CreateButton(L["Create a group"], function() kit.OpenPage("mygroup") end)
+            local avail = root:CreateButton(L["I'm available..."], function() UI.OpenAvailability() end)
+            if ns.InParty() and avail.SetEnabled then
+                avail:SetEnabled(false)
+                if avail.SetTooltip then
+                    avail:SetTooltip(function(tooltip)
+                        GameTooltip_SetTitle(tooltip, L["I'm available..."])
+                        GameTooltip_AddErrorLine(tooltip, L["You're in a party: post a group for your party instead."])
+                    end)
+                end
+            end
+            kit.Divider(root)
+            root:CreateButton(L["Groups"], function() kit.OpenPage("browse") end)
+            root:CreateButton(L["Availability"], function() kit.OpenPage("players") end)
+        end
+        kit.Divider(root)
+        -- The Zone tab (ZonePage.lua): who's here, the zone calls; in green while my call is on.
+        root:CreateButton(ns.Calls:Mine() and kit.On(L["Zone"]) or L["Zone"], function() ns.Calls:OpenPage() end)
+        kit.Divider(root)
+    end,
+    tooltip = function(tooltip)
+        local G = ns.Groups
+        local mine = G:GetMine()
+        local joined = not mine and G:GetJoined()
+        if mine then
+            local requests = G:CountRequests()
+            tooltip:AddLine(format(L["Your group: %s"], G:Title(mine))
+                .. (requests > 0 and (", " .. format(L["%d requests"], requests)) or ""), 1, 0.82, 0)
+        elseif joined then
+            tooltip:AddLine(format(L["In a group: %s"], G:Title(joined)), 1, 0.82, 0)
+        end
+        local P = ns.Players
+        if P:IsActive() then
+            local left = P:Remaining()
+            tooltip:AddLine(left and format(L["Available for %d more min"], math.max(1, math.ceil(left / 60)))
+                or L["Available until you log out"], 0.1, 1, 0.1)
+        end
+        local invitations = G:CountNewInvitations()
+        if invitations > 0 then
+            tooltip:AddLine(format(L["Invitations: %d"], invitations), 0.1, 1, 0.1)
+        end
+        if ns.Guild:InGuild() then -- (no guild: no groups to hear)
+            tooltip:AddLine(format(L["Open groups: %d"], G:CountOpen()), 1, 1, 1)
+        end
+    end,
+    -- My group posted and not yet running or full, or my availability: others see it.
+    on = function()
+        local mine = ns.Groups:GetMine()
+        if mine then
+            local state = ns.Groups:GetState(mine)
+            if state ~= "running" and state ~= "full" then return true end
+        end
+        return ns.Players:IsActive() and true or false
+    end,
+    glow = function() return ns.Groups:CountUnseen() end,
+    listen = function(update)
+        ns.Groups:OnChange(update)
+        ns.Players:OnChange(update)
+    end,
+})
+
+-- The core's, pinned to the bottom of the side bar, last one lowest: (Recruiting,) Alliance,
+-- Setup, Options. Setup: players who can edit the Guild Info only; everything La Taverne writes
+-- there (the alliance, who can use auto-invite).
+ns.RegisterTab({ key = "network", label = "Alliance", icon = "Interface\\Icons\\INV_Shirt_GuildTabard_01",
+    pages = { "network" }, bottom = true, order = 80,
+    build = { network = function() return BuildNetworkPanel() end } })
+ns.RegisterTab({ key = "setup", label = "Setup",
+    icon = { "Interface\\Icons\\INV_Scroll_03", "Interface\\Icons\\INV_Misc_Note_01" },
+    pages = { "officers" }, bottom = true, order = 90,
+    build = { officers = function() return BuildOfficerPanel() end },
+    allowed = function() return ns.Guild:IsOfficer() and true or false end })
+ns.RegisterTab({ key = "options", label = "Options", icon = "Interface\\Icons\\INV_Misc_Gear_01",
+    pages = { "options" }, bottom = true, order = 100,
+    build = { options = function() return BuildOptionsPanel() end } })
+-- Not a page: opens (or closes) the test guild window, one click away. Test mode only. Test mode
+-- tools, set apart: small buttons sitting on top of the window's right corner (not side tabs).
+ns.RegisterTab({ key = "testguild", label = "Test guild", icon = "Interface\\Icons\\INV_BannerPVP_02",
+    pages = {}, tool = true, sandboxOnly = true, order = 200,
+    action = function() ns.MockGuild:Toggle() end,
+    status = function() return { { L["Opens the test guild window."], 1, 1, 1, true } } end })
+
+local SECTIONS -- the tabs shown (their feature on), by order: Sections()
 local currentPage = "browse"
 local lastPage = {}       -- [sectionKey] = last page shown in that section
 local sectionOf = {}      -- [pageKey] = section
-for _, section in ipairs(SECTIONS) do
-    for _, page in ipairs(section.pages) do sectionOf[page] = section end
+
+local function Sections()
+    if SECTIONS then return SECTIONS end
+    SECTIONS = {}
+    -- (the top tabs first, then the bottom ones: the bar is laid out in that order)
+    for _, bottom in ipairs({ false, true }) do
+        for _, spec in ipairs(ns.ActiveParts(ns.tabs)) do
+            if (spec.bottom and true or false) == bottom then SECTIONS[#SECTIONS + 1] = spec end
+        end
+    end
+    for _, section in ipairs(Sections()) do
+        for _, page in ipairs(section.pages) do sectionOf[page] = section end
+    end
+    return SECTIONS
 end
 
 -- No guild (outside test mode): groups, availability, the alliance, professions and
@@ -7785,18 +7896,11 @@ end
 local GUILDLESS_PAGES = { recruiting = true, options = true }
 
 local function PageAllowed(page)
+    Sections()
+    local section = sectionOf[page]
+    if not section then return false end -- (its feature is off)
     if not ns.Guild:InGuild() and not GUILDLESS_PAGES[page] then return false end
-    if page == "officers" then return ns.Guild:IsOfficer() and true or false end
-    -- (its tab hidden in Options: still opened from its chat link, until another page is shown)
-    if page == "autoinvite" or page == "autoinviteSettings" then
-        return (ns.Invites:IsShown() or (UI.autoInviteAsked and ns.Invites:IsAllowed())) and true or false
-    end
-    -- Advanced mode with an alliance (the relay is for the allied guilds), or opened by
-    -- /taverne relay (until another page is shown).
-    if page == "relay" and ns.demo then return false end -- (a diagnostic page: not in demo mode)
-    if page == "relay" then return ((ns.db.advanced and ns.Alliance:IsActive()) or UI.relayAsked) and true or false end
-    -- Recruiting: between the guilds of an alliance, or looking from outside it (Recruit.lua).
-    if page == "recruiting" then return ns.Recruit:IsAvailable() and true or false end
+    if section.allowed then return section.allowed(page) and true or false end
     return true
 end
 
@@ -7808,88 +7912,21 @@ local function VisiblePages(section)
     return out
 end
 
-local function PageBadge(page)
-    if page == "browse" then return ns.Groups:CountNewInvitations() end
-    if page == "mygroup" then return ns.Groups:CountRequests() end
-    if page == "players" then return ns.Players:CountFitting() end
-    if page == "autoinvite" then return #ns.Invites:GetQueue() end
-    if page == "recruiting" then return ns.Recruit:IsRecruiting() and ns.Recruit:CountCandidates() or 0 end
-    return 0
-end
-
 local function SectionBadge(section)
+    if not section.badge then return 0 end
     local total = 0
-    for _, page in ipairs(VisiblePages(section)) do total = total + (PageBadge(page) or 0) end
+    for _, page in ipairs(VisiblePages(section)) do total = total + (section.badge(page) or 0) end
     return total
 end
 
--- Something of mine running in that section (a green dot on its side tab): my group (posted,
--- or one I'm in), my availability, auto-invite.
+-- Something of mine running in that section (a green dot on its side tab).
 local function SectionActive(section)
-    if section.key == "groups" then return (ns.Groups:GetMine() or ns.Groups:GetJoined()) and true or false end
-    if section.key == "availability" then return ns.Players:IsActive() and true or false end
-    if section.key == "autoinvite" then return ns.Invites:IsActive() and true or false end
-    if section.key == "zone" then return ns.Calls:Mine() ~= nil end
-    if section.key == "relay" then return (ns.Relay:IsHolding("chat") or ns.Relay:IsHolding("map")) and true or false end
-    if section.key == "recruiting" then return (ns.Recruit:IsRecruiting() or ns.Recruit:IsJoinSent()) and true or false end
-    return false
+    return section.active ~= nil and section.active() and true or false
 end
 
 -- The side tab's tooltip: what's going on there (white), what waits for me (green).
 local function SectionStatus(section)
-    local lines = {}
-    local G, P = ns.Groups, ns.Players
-    if section.key == "groups" then
-        local mine, joined = G:GetMine(), G:GetJoined()
-        if mine then
-            lines[#lines + 1] = { format(L["Your group: %s"], ns.Groups:Title(mine)), 1, 1, 1 }
-            local requests = G:CountRequests()
-            if requests > 0 then lines[#lines + 1] = { format(L["%d requests"], requests), 0.1, 1, 0.1 } end
-        elseif joined then
-            lines[#lines + 1] = { format(L["In a group: %s"], ns.Groups:Title(joined)), 1, 1, 1 }
-        end
-        local invitations = G:CountNewInvitations()
-        if invitations > 0 then lines[#lines + 1] = { format(L["Invitations: %d"], invitations), 0.1, 1, 0.1 } end
-        lines[#lines + 1] = { format(L["Open groups: %d"], G:CountOpen()), 0.8, 0.8, 0.8 }
-    elseif section.key == "availability" then
-        if P:IsActive() then
-            local left = P:Remaining()
-            lines[#lines + 1] = { left and format(L["Available for %d more min"], math.max(1, math.ceil(left / 60)))
-                or L["Available until you log out"], 1, 1, 1 }
-        end
-        local fitting = P:CountFitting()
-        if fitting > 0 then lines[#lines + 1] = { format(L["Players who fit your group: %d"], fitting), 0.1, 1, 0.1 } end
-        lines[#lines + 1] = { format(L["Available players: %d"], P:CountAvailable()), 0.8, 0.8, 0.8 }
-    elseif section.key == "recruiting" then
-        local R = ns.Recruit
-        if R:IsRecruiting() then
-            lines[#lines + 1] = { L["Available to recruit"], 1, 1, 1 }
-            local n = R:CountCandidates()
-            if n > 0 then lines[#lines + 1] = { format(L["Looking for a recruiter of your guild: %d"], n), 0.1, 1, 0.1 } end
-        end
-        -- (the guilds it really goes out to, and their recruiters only; not looking: all of them)
-        local sent = R:JoinGuilds()
-        if #sent > 1 then
-            lines[#lines + 1] = { format(L["Looking for a recruiter of %d guilds"], #sent), 1, 1, 1 }
-        elseif #sent == 1 then
-            lines[#lines + 1] = { format(ns.Guild:IsMyGuild(sent[1]) and L["Looking for a recruiter of %s"] or L["Looking to join %s"],
-                R.GuildLabel(sent[1])), 1, 1, 1 }
-        end
-        lines[#lines + 1] = { format(L["Recruiting now: %d"], #sent > 0 and R:CountRecruitersForMe() or #R:GetRecruiters()), 0.8, 0.8, 0.8 }
-    elseif section.key == "zone" then
-        if ns.Calls:Mine() then lines[#lines + 1] = { L["Your zone call is on"], 1, 1, 1 } end
-        local zone = ns.MyZone()
-        if zone then lines[#lines + 1] = { format(L["Calls in your zone: %d"], #ns.Calls:InZone(zone)), 0.8, 0.8, 0.8 } end
-    elseif section.key == "autoinvite" and ns.Invites:IsActive() then
-        lines[#lines + 1] = { format(L["Auto-invite: %d in the queue"], #ns.Invites:GetQueue()), 1, 1, 1 }
-    elseif section.key == "relay" then
-        -- Each guild's relay, per job; then mine.
-        for _, g in ipairs(ns.Alliance:GetGuilds()) do
-            lines[#lines + 1] = { "|cff8fb8e8[" .. (g.tag or "?") .. "]|r " .. ns.Relay:JobsLine(g.name), 1, 1, 1 }
-        end
-        lines[#lines + 1] = { ns.Relay:MyStateText(), 0.8, 0.8, 0.8 }
-    end
-    return lines
+    return section.status and section.status() or {}
 end
 
 -- Side tab: the spellbook's skill line tab look, the section's icon, a count in the corner.
@@ -7956,10 +7993,7 @@ local function NewSideTab(section)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(L[section.label])
-        for _, line in ipairs(SectionStatus(section)) do GameTooltip:AddLine(line[1], line[2], line[3], line[4]) end
-        if section.key == "testguild" then
-            GameTooltip:AddLine(L["Opens the test guild window."], 1, 1, 1, true)
-        end
+        for _, line in ipairs(SectionStatus(section)) do GameTooltip:AddLine(line[1], line[2], line[3], line[4], line[5]) end
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -8026,6 +8060,17 @@ local function LayoutSideTabs()
         shownTools[i]:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", tx, 1)
         tx = tx - TOOL_SIZE - 4
     end
+end
+
+-- A page's panel, built the first time it's needed (shown, or asked for: the tutorial), hidden
+-- until shown. nil: no such page (its feature is off) or no window yet.
+local function BuildPanel(page)
+    if panels[page] then return panels[page] end
+    local section = Sections() and sectionOf[page]
+    local build = section and section.build and section.build[page]
+    if not build or not frame then return nil end
+    panels[page] = build()
+    return panels[page]
 end
 
 local function CreateMainFrame()
@@ -8100,28 +8145,13 @@ local function CreateMainFrame()
     badge:Hide()
     frame.TestBadge = badge
 
-    PAGE_BUILDERS = {
-        browse = BuildGroupsPanel,
-        mygroup = BuildMyGroupPanel,
-        planned = BuildPlannedPanel,
-        players = BuildPlayersPanel,
-        autoinvite = ns.BuildInvitesPanel,
-        autoinviteSettings = ns.BuildInvitesSettingsPanel,
-        network = BuildNetworkPanel,
-        relay = ns.BuildRelayPanel,
-        professions = ns.BuildProfessionsPanel,
-        zone = ns.BuildZonePanel,
-        recruiting = ns.BuildRecruitPanel,
-        officers = BuildOfficerPanel,
-        options = BuildOptionsPanel,
-    }
 
     -- Pages: one side tab per section; a section's other pages open from a button on its page
     -- (Settings, Setup, Create a group), with Back to return. No bottom tabs.
     frame.SideTabs = {}
-    for _, section in ipairs(SECTIONS) do
+    -- (a page's panel is built the first time it's shown: BuildPanel)
+    for _, section in ipairs(Sections()) do
         frame.SideTabs[#frame.SideTabs + 1] = NewSideTab(section)
-        for _, page in ipairs(section.pages) do panels[page] = PAGE_BUILDERS[page]() end
     end
 
     frame:SetScript("OnShow", function() UI:Refresh() end)
@@ -8147,14 +8177,14 @@ local function Fallback(page)
     local visible = section and VisiblePages(section) or {}
     -- A tab beside another (the relay's, Advanced mode turned off): back to that one's page.
     if not visible[1] and section and section.beside then
-        for _, s in ipairs(SECTIONS) do
+        for _, s in ipairs(Sections()) do
             if s.key == section.beside then visible = VisiblePages(s) end
         end
     end
     if visible[1] then return visible[1] end
     if PageAllowed("browse") then return "browse" end
     -- (no guild: the first page left, Recruiting or Options)
-    for _, s in ipairs(SECTIONS) do
+    for _, s in ipairs(Sections()) do
         if not s.tool and VisiblePages(s)[1] then return VisiblePages(s)[1] end
     end
     return "options"
@@ -8203,6 +8233,7 @@ function UI:ShowPage(page)
     if page ~= "mygroup" then self.editPlanned = nil end
     currentPage = page
     lastPage[sectionOf[page].key] = page
+    BuildPanel(page)
     for key, panel in pairs(panels) do
         panel:SetShown(key == page)
     end
@@ -8222,7 +8253,7 @@ function UI:MainFrame() return frame end
 
 function UI:CurrentPage() return currentPage end
 
-function UI:Panel(page) return panels[page] end
+function UI:Panel(page) return BuildPanel(page) end
 
 function UI:SideTab(key)
     for _, tab in ipairs(frame and frame.SideTabs or {}) do
@@ -8230,9 +8261,17 @@ function UI:SideTab(key)
     end
 end
 
+-- A side tab is there (its feature on).
+function UI:HasSection(key)
+    for _, section in ipairs(Sections()) do
+        if section.key == key then return true end
+    end
+    return false
+end
+
 -- A section opens on the page last seen there.
 function UI:ShowSection(key)
-    for _, section in ipairs(SECTIONS) do
+    for _, section in ipairs(Sections()) do
         if section.key == key then
             local page = lastPage[key]
             -- Groups: back on My group while in one (not a Browse look around from before).
@@ -8248,7 +8287,7 @@ end
 -- test mode tools.
 function UI:CycleSection(delta)
     local shown, at = {}, nil
-    for _, section in ipairs(SECTIONS) do
+    for _, section in ipairs(Sections()) do
         if not section.tool and #VisiblePages(section) > 0 then
             shown[#shown + 1] = section
             if section == sectionOf[currentPage] then at = #shown end

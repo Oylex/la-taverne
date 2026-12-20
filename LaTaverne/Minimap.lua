@@ -30,87 +30,17 @@ local function OpenPage(page)
     ns.UI:ShowPage(page)
 end
 
+-- Each part's lines (ns.RegisterMinimap, Core.lua: the group finder's in UI.lua, professions,
+-- recruiting and auto-invite in their own files), in order, then Options. No guild: only the
+-- parts marked guildless (recruiting from outside the alliance), then Options.
+local kit = { On = On, Divider = Divider, OpenPage = OpenPage }
+
 local function QuickMenu(owner)
     ns.ContextMenu(owner, function(_, root)
         root:CreateTitle("La Taverne")
-        -- No guild: nothing of groups, availability, map, professions, auto-invite (all through a
-        -- guild). Recruiting from outside the alliance, then Options.
         local guildless = not ns.Guild:InGuild()
-        local R = ns.Recruit
-        if guildless then
-            if R and R:IsAvailable() then
-                root:CreateButton(R:GetJoin() and On(L["Looking for a recruiter"]) or L["Looking for a recruiter..."],
-                    function() OpenPage("recruiting") end)
-                Divider(root)
-            end
-            root:CreateButton(L["Options"], function() ns.UI:ShowSection("options") ns.UI:Open() end)
-            return
-        end
-        local available = ns.Players:IsActive()
-        local inGroup = ns.Groups:GetMine() or ns.Groups:GetJoined()
-        if inGroup then
-            -- Doing something already: only that.
-            root:CreateButton(On(L["My group"]), function() OpenPage("mygroup") end)
-        elseif available then
-            root:CreateButton(L["Groups"], function() OpenPage("browse") end)
-            root:CreateButton(On(L["Availability"]), function() OpenPage("players") end)
-        else
-            -- Idle: the two ways to start, then the two lists.
-            root:CreateButton(L["Create a group"], function() OpenPage("mygroup") end)
-            local avail = root:CreateButton(L["I'm available..."], function() ns.UI.OpenAvailability() end)
-            if ns.InParty() and avail.SetEnabled then
-                avail:SetEnabled(false)
-                if avail.SetTooltip then
-                    avail:SetTooltip(function(tooltip)
-                        GameTooltip_SetTitle(tooltip, L["I'm available..."])
-                        GameTooltip_AddErrorLine(tooltip, L["You're in a party: post a group for your party instead."])
-                    end)
-                end
-            end
-            Divider(root)
-            root:CreateButton(L["Groups"], function() OpenPage("browse") end)
-            root:CreateButton(L["Availability"], function() OpenPage("players") end)
-        end
-        Divider(root)
-        -- The Zone tab (ZonePage.lua): who's here, the zone calls; in green while my call is on.
-        if ns.Calls then
-            root:CreateButton(ns.Calls:Mine() and On(L["Zone"]) or L["Zone"], function() ns.Calls:OpenPage() end)
-            Divider(root)
-        end
-        -- Professions: its page (its settings are there).
-        if ns.Recipes then
-            root:CreateButton(L["Professions"], function() OpenPage("professions") end)
-            Divider(root)
-        end
-        -- Recruiting (with an alliance, a setup borrowed to watch, or a request to stop): one who
-        -- may invite to their allied guild switches recruiting here (the rest is on its page);
-        -- anyone else, their request: its page to make one, or (on) the page in green, where it
-        -- stops. Shown even with no recruiter online: a request waits.
-        if R and R:IsAvailable() then
-            if R:CanRecruitHere() then
-                root:CreateCheckbox(format(L["Available to recruit for %s"], R.GuildLabel(ns.Guild:GetName())),
-                    function() return R:IsRecruiting() end,
-                    function() R:SetRecruiting(not R:IsRecruiting(), true) end)
-            elseif R:GetJoin() then
-                root:CreateButton(On(L["Looking for a recruiter"]), function() OpenPage("recruiting") end)
-            else
-                root:CreateButton(L["Looking for a recruiter..."], function() OpenPage("recruiting") end)
-            end
-            Divider(root)
-        end
-        -- Auto-invite: start it, or (running) its page, where the Stop button is. Not at all
-        -- when the officers turned it off for my rank, or its tab is off in Options.
-        if not ns.Invites:IsShown() then
-            -- nothing
-        elseif ns.Invites:IsActive() then
-            root:CreateButton(On(L["Auto-invite"]), function() ns.UI:ShowAutoInvite() end)
-            Divider(root)
-        else
-            root:CreateButton(L["Start auto-invite"], function()
-                ns.Invites:Toggle()
-                ns.UI:ShowAutoInvite()
-            end)
-            Divider(root)
+        for _, part in ipairs(ns.ActiveParts(ns.minimapParts)) do
+            if part.menu and (part.guildless or not guildless) then part.menu(root, kit) end
         end
         root:CreateButton(L["Options"], function() ns.UI:ShowSection("options") ns.UI:Open() end)
     end)
@@ -130,48 +60,9 @@ local launcher = LibStub("LibDataBroker-1.1"):NewDataObject(ADDON, {
     OnTooltipShow = function(tooltip)
         tooltip:AddLine("La Taverne")
         tooltip:AddLine("Nation du Québec", 0.83, 0.63, 0.09)
-        local G = ns.Groups
-        -- Me first: my group, the group I'm in, my availability, auto-invite.
-        local mine = G:GetMine()
-        local joined = not mine and G:GetJoined()
-        if mine then
-            local requests = G:CountRequests()
-            tooltip:AddLine(format(L["Your group: %s"], ns.Groups:Title(mine))
-                .. (requests > 0 and (", " .. format(L["%d requests"], requests)) or ""), 1, 0.82, 0)
-        elseif joined then
-            tooltip:AddLine(format(L["In a group: %s"], ns.Groups:Title(joined)), 1, 0.82, 0)
-        end
-        local P = ns.Players
-        if P:IsActive() then
-            local left = P:Remaining()
-            tooltip:AddLine(left and format(L["Available for %d more min"], math.max(1, math.ceil(left / 60)))
-                or L["Available until you log out"], 0.1, 1, 0.1)
-        end
-        if ns.Invites:IsActive() then
-            tooltip:AddLine(format(L["Auto-invite: %d in the queue"], #ns.Invites:GetQueue()), 0.1, 1, 0.1)
-        end
-        -- Recruiting: mine, and how many are on the other side.
-        local R = ns.Recruit
-        if R and R:IsRecruiting() then
-            local n = R:CountCandidates()
-            tooltip:AddLine(L["Available to recruit"]
-                .. (n > 0 and (", " .. format(L["Looking for a recruiter of your guild: %d"], n)) or ""), 0.1, 1, 0.1)
-        end
-        -- (the guilds it really goes out to: one that left the alliance isn't asked)
-        local sent = R and R:JoinGuilds() or {}
-        if #sent > 0 then
-            local text = #sent > 1 and format(L["Looking for a recruiter of %d guilds"], #sent)
-                or format(ns.Guild:IsMyGuild(sent[1]) and L["Looking for a recruiter of %s"] or L["Looking to join %s"],
-                    R.GuildLabel(sent[1]))
-            local online = R:CountRecruitersForMe()
-            tooltip:AddLine(text .. (online > 0 and (", " .. format(L["Recruiting now: %d"], online)) or ""), 0.1, 1, 0.1)
-        end
-        local invitations = G:CountNewInvitations()
-        if invitations > 0 then
-            tooltip:AddLine(format(L["Invitations: %d"], invitations), 0.1, 1, 0.1)
-        end
-        if ns.Guild:InGuild() then -- (no guild: no groups to hear)
-            tooltip:AddLine(format(L["Open groups: %d"], G:CountOpen()), 1, 1, 1)
+        -- Me first, then what's around: each part's lines.
+        for _, part in ipairs(ns.ActiveParts(ns.minimapParts)) do
+            if part.tooltip then part.tooltip(tooltip) end
         end
         -- The allied guilds' channel, when the guild is in an alliance (same as the Alliance page).
         if ns.Alliance:IsActive() then
@@ -191,15 +82,22 @@ local launcher = LibStub("LibDataBroker-1.1"):NewDataObject(ADDON, {
     end,
 })
 
--- Something of mine others can see right now.
+-- Something of mine others can see right now (a part's on()).
 local function SomethingOn()
-    local mine = ns.Groups:GetMine()
-    if mine then
-        local state = ns.Groups:GetState(mine)
-        if state ~= "running" and state ~= "full" then return true end
+    for _, part in ipairs(ns.ActiveParts(ns.minimapParts)) do
+        if part.on and part.on() then return true end
     end
-    return ns.Players:IsActive() or ns.Invites:IsActive()
-        or ns.Recruit:IsRecruiting() or ns.Recruit:IsJoinSent()
+    return false
+end
+
+-- What waits for me (the glow and its count): the parts' glow(), unless turned off in Options.
+local function Waiting()
+    if ns.db.minimapGlow == false then return 0 end
+    local n = 0
+    for _, part in ipairs(ns.ActiveParts(ns.minimapParts)) do
+        if part.glow then n = n + (part.glow() or 0) end
+    end
+    return n
 end
 
 local function Decorate(button)
@@ -274,7 +172,7 @@ local function Decorate(button)
 
     local function Update()
         -- The glow and count can be turned off in Options.
-        local unseen = ns.db.minimapGlow ~= false and ns.Groups:CountUnseen() or 0
+        local unseen = Waiting()
         if unseen > 0 then
             glow:Show()
             count:SetText(unseen)
@@ -289,11 +187,10 @@ local function Decorate(button)
     -- auto-invite, relaying, or the page that shows them opening), plus a slow check in case
     -- something changes without saying so (a group's state with time).
     Minimap.Update = Update
-    ns.Groups:OnChange(Update)
-    ns.Players:OnChange(Update)
-    ns.Invites:OnChange(Update)
+    for _, part in ipairs(ns.ActiveParts(ns.minimapParts)) do
+        if part.listen then part.listen(Update) end
+    end
     ns.Relay:OnChange(Update)
-    ns.Recruit:OnChange(Update)
     C_Timer.NewTicker(10, Update)
     Update()
 end

@@ -261,6 +261,34 @@ function ns.WhenOn(module)
     return { On = Queue("On"), OnAlly = Queue("OnAlly"), Event = Queue("Event") }
 end
 
+-- What the parts of La Taverne add to the window and the minimap button (plan 20), registered at
+-- load, used only while their feature is on (feature nil: the core). Read when the window or the
+-- menu is built, after ADDON_LOADED.
+--   ns.RegisterTab(spec): a side tab (UI.lua). key, label (English: L[label] shown), icon (a file
+--     or a list, the first the client has), pages = { page keys }, build = { [page] = fn() -> the
+--     panel }, order (top to bottom; bottom = true: pinned to the bottom, order among those),
+--     beside (a small tab beside that one), tool + action + sandboxOnly (a test mode button),
+--     allowed(page) -> may it show now, badge(page) -> a count, active() -> my thing running there
+--     (a green dot), status() -> its tooltip's lines { text, r, g, b }.
+--   ns.RegisterMinimap(spec): its part of the minimap button. order, menu(root, kit) (its lines in
+--     the right-click menu; kit.On(text) green, kit.Divider(root), kit.OpenPage(page)), guildless =
+--     true (also shown without a guild), tooltip(tooltip), on() -> something of mine others see
+--     (the green dot), glow() -> a count of what waits for me, listen(update) (calls update when
+--     it changes).
+ns.tabs, ns.minimapParts = {}, {}
+function ns.RegisterTab(spec) table.insert(ns.tabs, spec) end
+function ns.RegisterMinimap(spec) table.insert(ns.minimapParts, spec) end
+
+-- The specs of a list whose feature is on, by order.
+function ns.ActiveParts(list)
+    local out = {}
+    for _, spec in ipairs(list) do
+        if ns.FeatureOn(spec.feature) then out[#out + 1] = spec end
+    end
+    table.sort(out, function(a, b) return (a.order or 0) < (b.order or 0) end)
+    return out
+end
+
 local function Enable(module)
     for _, q in ipairs(module.queue or {}) do
         if q.kind == "On" then

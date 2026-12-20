@@ -987,3 +987,42 @@ function ns.NewAutoInviteRule(parent, onChange)
     end
     return box
 end
+
+-- Its side tab (UI.lua's window). Hidden in Options: still opened from its chat link, until
+-- another page is shown. A horn, calling people in.
+ns.RegisterTab({ key = "autoinvite", label = "Auto-invite", feature = "autoinvite", order = 60,
+    icon = { "Interface\\Icons\\INV_Misc_Horn_01", "Interface\\Icons\\Ability_Warrior_BattleShout" },
+    pages = { "autoinvite", "autoinviteSettings" },
+    build = { autoinvite = ns.BuildInvitesPanel, autoinviteSettings = ns.BuildInvitesSettingsPanel },
+    allowed = function() return Invites:IsShown() or (ns.UI.autoInviteAsked and Invites:IsAllowed()) end,
+    badge = function(page) return page == "autoinvite" and #Invites:GetQueue() or 0 end,
+    active = function() return Invites:IsActive() end,
+    status = function()
+        if not Invites:IsActive() then return {} end
+        return { { format(L["Auto-invite: %d in the queue"], #Invites:GetQueue()), 1, 1, 1 } }
+    end,
+})
+
+-- Its part of the minimap button. Menu: start it, or (running) its page, where the Stop button
+-- is. Not at all when the officers turned it off for my rank, or its tab is off in Options.
+ns.RegisterMinimap({ feature = "autoinvite", order = 60,
+    menu = function(root, kit)
+        if not Invites:IsShown() then return end
+        if Invites:IsActive() then
+            root:CreateButton(kit.On(L["Auto-invite"]), function() ns.UI:ShowAutoInvite() end)
+        else
+            root:CreateButton(L["Start auto-invite"], function()
+                Invites:Toggle()
+                ns.UI:ShowAutoInvite()
+            end)
+        end
+        kit.Divider(root)
+    end,
+    tooltip = function(tooltip)
+        if Invites:IsActive() then
+            tooltip:AddLine(format(L["Auto-invite: %d in the queue"], #Invites:GetQueue()), 0.1, 1, 0.1)
+        end
+    end,
+    on = function() return Invites:IsActive() end,
+    listen = function(update) Invites:OnChange(update) end,
+})

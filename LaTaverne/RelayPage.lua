@@ -413,3 +413,27 @@ function ns.BuildRelayPanel()
     end)
     return p
 end
+
+-- Its side tab (UI.lua's window): a small tab beside Alliance's, in Advanced mode (Options) with
+-- an alliance (the relay is for the allied guilds), or opened by /taverne relay (until another
+-- page is shown). Not in demo mode (a diagnostic page). A flare: a signal passed along.
+ns.RegisterTab({ key = "relay", label = "Guild relay", beside = "network", order = 50,
+    icon = { "Interface\\Icons\\Spell_Fire_Flare", "Interface\\Icons\\Spell_Holy_MindVision",
+        "Interface\\Icons\\INV_Torch_Lit" },
+    pages = { "relay" },
+    build = { relay = ns.BuildRelayPanel },
+    allowed = function()
+        if ns.demo then return false end
+        return (ns.db.advanced and ns.Alliance:IsActive()) or ns.UI.relayAsked
+    end,
+    active = function() return ns.Relay:IsHolding("chat") or ns.Relay:IsHolding("map") end,
+    status = function()
+        -- Each guild's relay, per job; then mine.
+        local lines = {}
+        for _, g in ipairs(ns.Alliance:GetGuilds()) do
+            lines[#lines + 1] = { "|cff8fb8e8[" .. (g.tag or "?") .. "]|r " .. ns.Relay:JobsLine(g.name), 1, 1, 1 }
+        end
+        lines[#lines + 1] = { ns.Relay:MyStateText(), 0.8, 0.8, 0.8 }
+        return lines
+    end,
+})

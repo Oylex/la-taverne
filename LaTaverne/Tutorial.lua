@@ -71,7 +71,8 @@ end
 local function Unseen()
     local seen, list = ns.db.tutorialSeen or {}, {}
     for _, step in ipairs(STEPS) do
-        if not seen[step.id] then list[#list + 1] = step end
+        -- (a step whose tab isn't there, its feature off, is skipped, not marked seen)
+        if not seen[step.id] and ns.UI:HasSection(step.section) then list[#list + 1] = step end
     end
     return list
 end

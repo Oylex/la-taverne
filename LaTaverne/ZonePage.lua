@@ -472,3 +472,19 @@ end
 
 -- My call started or ended: the side tab's green dot, and the page.
 ns.Calls:OnChange(function() ns.UI:Refresh() end)
+
+-- Its side tab (UI.lua's window): who's in my zone, the zone calls, my call. Battle Shout:
+-- someone shouting (the map's call button too).
+ns.RegisterTab({ key = "zone", label = "Zone", feature = "groupfinder", order = 30,
+    icon = "Interface\\Icons\\Ability_Warrior_BattleShout",
+    pages = { "zone" },
+    build = { zone = ns.BuildZonePanel },
+    active = function() return ns.Calls:Mine() ~= nil end,
+    status = function()
+        local lines = {}
+        if ns.Calls:Mine() then lines[#lines + 1] = { L["Your zone call is on"], 1, 1, 1 } end
+        local zone = ns.MyZone()
+        if zone then lines[#lines + 1] = { format(L["Calls in your zone: %d"], #ns.Calls:InZone(zone)), 0.8, 0.8, 0.8 } end
+        return lines
+    end,
+})
