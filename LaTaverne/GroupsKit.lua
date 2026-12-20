@@ -2824,7 +2824,7 @@ function InitPlayerRow(row, e)
     local nameTip = ns.PlayerTip.Lines(e.name, nameInfo)
     if pk then
         nameTip[#nameTip + 1] = "|T" .. pk.icon .. ":14:14|t |cff59bfff" .. pk.text .. "|r  |cffb0b0b0"
-            .. (ns.ZoneName(pc.zone) or "") .. ", " .. format(L["%d min left"], math.max(1, math.ceil(((pc.ends or 0) - GetServerTime()) / 60))) .. "|r"
+            .. (ns.ZoneName(pc.zone) or "") .. ", " .. format(L["%d min left"], math.max(1, math.ceil(((pc.ends or 0) - GetTime()) / 60))) .. "|r"
     end
     if not ns.IsMe(e.name) then nameTip[#nameTip + 1] = "|cff808080" .. L["Right-click: favorite, whisper."] .. "|r" end
     row.nameHit.tooltip = nameTip
