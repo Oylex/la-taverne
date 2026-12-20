@@ -187,6 +187,21 @@ function Guild:GetOnline()
     return out
 end
 
+-- Every member the roster holds, online or not (offline ones only when the game gives them:
+-- Show Offline Members in the Guild window), for the Alliance tab. Test mode: the test guild's.
+function Guild:GetMembers()
+    local out = {}
+    if self:IsSandbox() then
+        for key in pairs(ns.db.dev.roster) do
+            local m = self:GetMember(key)
+            if m then out[#out + 1] = m end
+        end
+    else
+        for _, member in pairs(roster) do out[#out + 1] = member end
+    end
+    return out
+end
+
 -- Officers = players allowed to edit the Guild Info. Everyone counts as one in sandbox (the
 -- officer tools then only change the fake Guild Info).
 function Guild:IsOfficer()

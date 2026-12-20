@@ -448,6 +448,14 @@ local function PatchAll()
     end)
     Patch(P, "GetDemand", function() return P.Demand(data.available) end)
     Patch(ns.Presence, "GetGuildAddonUsers", function() return data.guildUsers end)
+    -- (the Alliance tab's whole roster: the made-up guildmates, not the real guild)
+    Patch(ns.Guild, "GetMembers", function()
+        local out = {}
+        for _, u in ipairs(data.guildUsers) do
+            out[#out + 1] = { name = u.name, class = u.class, level = u.level, online = u.online ~= false }
+        end
+        return out
+    end)
     Patch(ns.Presence, "AskWho", Nothing)
     for _, name in ipairs({ "Start", "Stop", "Extend", "Broadcast" }) do Patch(P, name, Nothing) end
 
