@@ -412,7 +412,7 @@ local function InFinderGroup()
     return (ns.Groups:GetMine() or ns.Groups:GetJoined()) and true or false
 end
 
--- The page the Groups tab opens: My group while in one, Browse otherwise.
+-- The page the Group finder tab opens: My group while in one, the list otherwise.
 local function GroupsHome()
     return InFinderGroup() and "mygroup" or "browse"
 end
@@ -2513,8 +2513,11 @@ function UI:ShowSection(key)
     for _, section in ipairs(Sections()) do
         if section.key == key then
             local page = lastPage[key]
-            -- Groups: back on My group while in one (not a Browse look around from before).
-            if page == "browse" or page == "mygroup" or page == "planned" then page = GroupsHome() end
+            -- Group finder: back on My group while in one (not a look around from before), the
+            -- list otherwise; never a form left open (I'm available, zone call).
+            if page == "browse" or page == "mygroup" or page == "planned" or page == "players" or page == "zone" then
+                page = GroupsHome()
+            end
             if not page or not PageAllowed(page) then page = VisiblePages(section)[1] end
             if page then self:ShowPage(page) end
             return
@@ -2639,8 +2642,8 @@ function UI:ShowZone(form)
     end
     frame:Show()
     frame:Raise()
-    self:ShowPage("zone")
-    if currentPage == "zone" and panels.zone then panels.zone:ShowForm(form) end
+    -- (the call form, or the Group finder: the calls in my zone on top)
+    self:ShowPage(form and "zone" or "browse")
 end
 
 -- The window open but under the world map (opened before the map, not raised over it): not
@@ -2649,10 +2652,9 @@ function UI:IsUnderMap()
     return frame ~= nil and WorldMapFrame ~= nil and WorldMapFrame:IsShown() and not frame.normalStrata
 end
 
--- The Zone tab's list is the page shown (the map button and the menus close it then).
+-- The Group finder is the page shown (the map's call button closes it then).
 function UI:IsZoneListShown()
-    return frame ~= nil and frame:IsShown() and currentPage == "zone" and not self:IsUnderMap()
-        and not (ns.ZonePage and ns.ZonePage.FormShown())
+    return frame ~= nil and frame:IsShown() and currentPage == "browse" and not self:IsUnderMap()
 end
 
 function UI:IsZoneFormShown()

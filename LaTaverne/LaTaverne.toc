@@ -49,6 +49,7 @@ UI.lua
 GroupsKit.lua
 GroupsPage.lua
 AvailabilityPage.lua
+FinderPage.lua
 RelayPage.lua
 ProfessionsPage.lua
 ZonePage.lua

@@ -1078,8 +1078,8 @@ local function ButtonMenu(owner)
         end)
         if not IsInGroup() then flashItem:SetEnabled(false) end
         if ns.Calls and ns.Guild:InGuild() then
-            -- (the Zone tab: who's here, the calls; green while my call is on)
-            root:CreateButton(ns.Calls:Mine() and ("|cff20ff20" .. L["Zone"] .. "|r") or L["Zone"],
+            -- (the Group finder: the calls in my zone on top; green while my call is on)
+            root:CreateButton(ns.Calls:Mine() and ("|cff20ff20" .. L["Group finder"] .. "|r") or L["Group finder"],
                 function() ns.Calls:OpenPage() end)
         end
         root:CreateDivider()

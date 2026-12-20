@@ -1,8 +1,8 @@
 local ADDON, ns = ...
 ns.PerfMark("GroupsPage")
 
--- The group finder's Groups pages: Browse (the group list), the create form, a planned group,
--- My group (manage, or a member's view). Their pieces are in GroupsKit.lua.
+-- The group finder's group pages: the create form, a planned group, My group (manage, or a
+-- member's view), opened from the Group finder (FinderPage.lua). Their pieces are in GroupsKit.lua.
 
 local UI = ns.UI
 local L = ns.L
@@ -10,315 +10,12 @@ local K, G = ns.UIKit, ns.GroupKit
 local BoxBackdrop, CROWN, LeaderClass, MyClass, NameText, NewButton = K.BoxBackdrop, K.CROWN, K.LeaderClass, K.MyClass, K.NameText, K.NewButton
 local NewCheckbox, NewIconButton, NewInfoIcon, NewInput, NewLabel, NewPageTitle = K.NewCheckbox, K.NewIconButton, K.NewInfoIcon, K.NewInput, K.NewLabel, K.NewPageTitle
 local NewPanel, NewScrollList, NewSectionHeader, NewTextArea, PlaceAfterLabel, RoleText = K.NewPanel, K.NewScrollList, K.NewSectionHeader, K.NewTextArea, K.PlaceAfterLabel, K.RoleText
-local RowBackground, SetListData, SetPlaceholder, ShowTooltip, WithTooltip = K.RowBackground, K.SetListData, K.SetPlaceholder, K.ShowTooltip, K.WithTooltip
-local BrowseRowHeight, DungeonTitle, FitMix, FlagIcons, InitBrowseRow, InitPendingRow = G.BrowseRowHeight, G.DungeonTitle, G.FitMix, G.FlagIcons, G.InitBrowseRow, G.InitPendingRow
+local RowBackground, SetListData, SetPlaceholder, ShowTooltip = K.RowBackground, K.SetListData, K.SetPlaceholder, K.ShowTooltip
+local DungeonTitle, FitMix, FlagIcons, InitPendingRow = G.DungeonTitle, G.FitMix, G.FlagIcons, G.InitPendingRow
 local InitPlayerRow, LeaderOffline, MIX_LINE, MemberRowInitializer, MissingFor, MissingLine = G.InitPlayerRow, G.LeaderOffline, G.MIX_LINE, G.MemberRowInitializer, G.MissingFor, G.MissingLine
 local NewDungeonHover, NewDungeonPicker, NewMixRow, NewNameInput, NewRoleButton, NewRoleDropdown = G.NewDungeonHover, G.NewDungeonPicker, G.NewMixRow, G.NewNameInput, G.NewRoleButton, G.NewRoleDropdown
 local NewSwitch, NewZoneInput, Planned, RefreshDropdown, ResizeMix, RoleIcons = G.NewSwitch, G.NewZoneInput, G.Planned, G.RefreshDropdown, G.ResizeMix, G.RoleIcons
 local RoleMenu, SameMix = G.RoleMenu, G.SameMix
-
-local function BuildGroupsPanel()
-    local p = NewPanel()
-    p.header = NewPageTitle(p, "")
-    p.hidden = NewLabel(p, nil, "GameFontDisableSmall")
-    p.hidden:SetPoint("LEFT", p.header, "RIGHT", 10, 0)
-    -- Shortcut to the create form, only when I'm not already in a group of the finder.
-    -- (Groups is for groups; "I'm available" lives on the Availability tab.)
-    p.create = NewButton(p, L["Create a group"], 160)
-    p.create:SetPoint("TOPRIGHT", -2, -4)
-    p.create:SetScript("OnClick", function() UI:ShowPage("mygroup") end)
-    -- In a group of the finder: back to it, top right (where "Create a group" is otherwise),
-    -- green like the minimap menu's entry.
-    p.back = NewButton(p, "|cff20ff20" .. L["My group"] .. "|r", 160)
-    p.back:SetPoint("TOPRIGHT", -2, -4)
-    p.back:SetScript("OnClick", function() UI:ShowPage("mygroup") end)
-
-    -- What I offer, like the game's group finder: every role I can play (the leader picks one
-    -- when accepting), and whether I'm a new player. Saved per character.
-    local bar = CreateFrame("Frame", nil, p, "BackdropTemplate")
-    bar:SetPoint("TOPLEFT", 0, -36)
-    bar:SetPoint("RIGHT", p, "RIGHT", -2, 0)
-    bar:SetHeight(46)
-    if bar.SetBackdrop then
-        bar:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8" })
-        bar:SetBackdropColor(1, 1, 1, 0.04)
-    end
-    NewLabel(bar, L["I can play:"]):SetPoint("LEFT", 10, 0)
-    p.roleButtons = {}
-    for i, role in ipairs(ns.Groups.ROLES) do
-        local button = NewRoleButton(bar, role, 34, function()
-            local mine = ns.Groups:GetMyRoles()
-            ns.Groups:SetMyRole(role, not mine[role])
-        end)
-        button:SetPoint("LEFT", 110 + (i - 1) * 52, 2)
-        p.roleButtons[role] = button
-    end
-    p.newbie = NewCheckbox(bar, ns.NewbieIcon(16) .. " " .. L["I'm a new player"], function(self)
-        ns.Groups:SetNewPlayer(self:GetChecked())
-    end)
-    p.newbie:SetPoint("LEFT", 284, 0)
-    p.newbie:SetScript("OnEnter", function(self)
-        ShowTooltip(self, { L["I'm a new player"], L["Leaders see it with your request."] })
-    end)
-    p.newbie:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    local G = ns.Groups
-
-    -- Filters, always shown under the bar, on two lines. Line 1: all / dungeons / raids /
-    -- battlegrounds / activities (each button as wide as its name), and for the last four one
-    -- dropdown of their dungeons, raids, battlegrounds or types. Line 2: the checkboxes, and
-    -- Reset (with how many filters are on). Reset leaves the bar above alone (it's about me).
-    local fp = CreateFrame("Frame", nil, p, "BackdropTemplate")
-    fp:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -2)
-    fp:SetPoint("RIGHT", p, "RIGHT", -2, 0)
-    fp:SetHeight(64)
-    -- Set apart from the roles bar above and the list below: a gold frame and a warmer tint.
-    BoxBackdrop(fp, { 1, 0.82, 0, 0.12 }, { 1, 0.82, 0, 0.8 })
-    p.filterPanel = fp
-
-    fp.kind = NewSwitch(fp, nil, {
-        { text = L["All"], value = "all" },
-        { text = L["Dungeons"], value = "dungeons" },
-        { text = L["Raids"], value = "raids" },
-        { text = L["Battlegrounds"], value = "battlegrounds" },
-        { text = L["Activities"], value = "activities", tip = L["Groups that aren't dungeons, raids or battlegrounds: quests, world bosses, farming, world PvP..."] },
-    }, function() return G:GetBrowseKind() end, function(kind) G:SetBrowseKind(kind) end)
-    fp.kind:SetPoint("TOPLEFT", 8, -7)
-
-    -- The dungeons, raids or battlegrounds (their kind): one, or all of them.
-    local ALL_TEXT = { raids = L["All raids"], battlegrounds = L["All battlegrounds"] }
-    local function AllText() return ALL_TEXT[G:GetBrowseKind()] or L["All dungeons"] end
-    fp.dungeons = NewDungeonPicker(fp, 280, function()
-        local sub = G:GetSubFilter()
-        return sub and ns.DungeonName(sub) or AllText()
-    end, {
-        withTest = true, noActivities = true,
-        only = function(d) return ns.Groups.KindOf(d.key) == G:GetBrowseKind() end,
-        isSelected = function(key) return G:GetSubFilter() == key end,
-        selected = function() return G:GetSubFilter() end,
-        onPick = function(key) G:SetSubFilter(key) end,
-        clearText = L["All dungeons"],
-        onClear = function() G:SetSubFilter(nil) end,
-    })
-    fp.dungeons:SetPoint("LEFT", fp.kind, "RIGHT", 16, 0)
-    -- The activity types (kind "activities"): one, or all of them. Same place.
-    fp.types = ns.NewDropdown(fp)
-    fp.types.large = true -- (rows like the dungeon list's)
-    fp.types:SetWidth(280)
-    fp.types:SetPoint("LEFT", fp.kind, "RIGHT", 16, 0)
-    fp.types:SetupMenu(function(_, root)
-        root:CreateRadio(L["All types"], function() return G:GetSubFilter() == nil end, function() G:SetSubFilter(nil) end)
-        for _, a in ipairs(ns.Activities) do
-            root:CreateRadio(ns.ActivityIcon(a.key, 18) .. " " .. ns.ActivityName(a.key),
-                function() return G:GetSubFilter() == a.key end, function() G:SetSubFilter(a.key) end)
-        end
-    end)
-
-    local function FilterCheck(text, tip, get, set)
-        local cb = NewCheckbox(fp, text, function(self) set(self:GetChecked()) end)
-        cb:SetScript("OnEnter", function(self) ShowTooltip(self, { text, tip }) end)
-        cb:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        cb.get = get
-        return cb
-    end
-    fp.role = FilterCheck(L["Needs one of my roles"], L["Groups that need a role I can play"],
-        function() return G:GetFilters().role == true end, function(on) G:SetFilter("role", on) end)
-    fp.role:SetPoint("BOTTOMLEFT", 6, 5)
-    fp.level = FilterCheck(L["At my level"], L["Dungeons, and activities in a zone, at my level (a few levels either way). Raids: level 60 only. Battlegrounds: from their first level. An activity without a zone is always shown."],
-        function() return G:GetFilters().level == true end, function(on) G:SetFilter("level", on) end)
-    PlaceAfterLabel(fp.level, fp.role, 24)
-    -- Activities only: shown on the All and Activities tabs.
-    fp.zone = FilterCheck(L["In my zone"], L["Activities in the zone you're in. Dungeons, and activities without a zone, are always shown."],
-        function() return G:GetFilters().zone == true end, function(on) G:SetFilter("zone", on) end)
-    PlaceAfterLabel(fp.zone, fp.level, 24)
-
-    -- Reset: everything back to all. Faded when nothing is on (still clickable).
-    local reset = NewButton(fp, L["Reset"], 140, 22)
-    reset:SetPoint("BOTTOMRIGHT", -8, 7)
-    reset:SetScript("OnClick", function() G:ClearFilters() end)
-    WithTooltip(reset, { L["Reset"], L["Shows every group again: all, no dungeon or type chosen, every box unticked. Your roles and New player stay."] })
-    fp.reset = reset
-
-    function fp:Refresh()
-        self.kind:Update()
-        local kind = G:GetBrowseKind()
-        local list = kind ~= "all" and kind ~= "activities"
-        self.dungeons:SetShown(list)
-        self.types:SetShown(kind == "activities")
-        if list then
-            self.dungeons.opts.clearText = AllText()
-            self.dungeons:Update()
-        end
-        if kind == "activities" then self.types:GenerateMenu() end
-        self.zone:SetShown(not list)
-        for _, cb in ipairs({ self.role, self.level, self.zone }) do cb:SetChecked(cb.get()) end
-        local n = G:CountFilters()
-        self.reset:SetText(n > 0 and format(L["Reset (%d)"], n) or L["Reset"])
-        self.reset:SetAlpha(n > 0 and 1 or 0.5)
-    end
-
-    p.empty = NewLabel(p, L["No open groups right now."], "GameFontDisable")
-    p.empty:SetPoint("CENTER", 0, -10)
-    p.emptyHint = NewLabel(p, L["Post yours: the whole guild sees it here."], "GameFontDisableSmall")
-    p.emptyHint:SetPoint("TOP", p.empty, "BOTTOM", 0, -6)
-    p.box = NewScrollList(p, BrowseRowHeight, InitBrowseRow)
-    p.box:SetPoint("TOPLEFT", fp, "BOTTOMLEFT", 0, -4)
-    p.box:SetPoint("BOTTOMRIGHT", -20, 0)
-
-    -- "(3 hidden)": a click resets the filters, like Reset.
-    local hiddenHit = CreateFrame("Button", nil, p)
-    hiddenHit:SetAllPoints(p.hidden)
-    hiddenHit:SetScript("OnClick", function() G:ClearFilters() end)
-    WithTooltip(hiddenHit, { L["Hidden by the filters"], L["Click: reset the filters."] })
-    p.hiddenHit = hiddenHit
-
-    function p:Refresh()
-        fp:Refresh()
-        local myRoles = ns.Groups:GetMyRoles()
-        local class = MyClass()
-        for role, button in pairs(self.roleButtons) do
-            button:SetAllowed(ns.CanTakeRole(class, role))
-            button:SetChecked(myRoles[role] == true)
-        end
-        self.newbie:SetChecked(ns.Groups:IsNewPlayer())
-
-        -- Invitations first, in a gold frame. Then groups I can join (and mine, and the ones
-        -- I'm in); groups in progress or full after a separator, dimmed: still there to see,
-        -- out of the way. Filters never hide my group, the ones I'm in, or invitations.
-        local invitations = ns.Groups:GetInvitations()
-        local invited = {}
-        for _, l in ipairs(invitations) do invited[l.id] = true end
-        local active, busy, filtered = {}, {}, 0
-        for _, l in ipairs(ns.Groups:GetListings()) do
-            local state = ns.Groups:GetState(l)
-            local mineOrIn = ns.Groups:IsMine(l) or ns.Groups:IsInvolved(l)
-            if invited[l.id] then
-                -- shown at the top
-            elseif mineOrIn then
-                active[#active + 1] = { listing = l }
-            elseif not ns.Groups:PassesFilters(l) and not (UI.focusGroup and UI.focusGroup.id == l.id) then
-                filtered = filtered + 1
-            elseif state ~= "running" and state ~= "full" then
-                active[#active + 1] = { listing = l }
-            else
-                busy[#busy + 1] = { listing = l, dim = true }
-            end
-        end
-        -- Activities after dungeons (mine and the ones I'm in stay first).
-        local function Ordered(entries)
-            local out, later = {}, {}
-            for _, e in ipairs(entries) do
-                local l = e.listing
-                if ns.Groups:IsActivity(l) and not (ns.Groups:IsMine(l) or ns.Groups:IsInvolved(l)) then
-                    later[#later + 1] = e
-                else
-                    out[#out + 1] = e
-                end
-            end
-            for _, e in ipairs(later) do out[#out + 1] = e end
-            return out
-        end
-        active, busy = Ordered(active), Ordered(busy)
-        -- Planned groups (Schedule.lua): mine and the ones I signed up for first, then by start
-        -- time. Cancelled ones only when I'm in them, for 30 min after I first see them cancelled.
-        local planned, withMe = {}, 0
-        local others = {}
-        local nowTime = GetServerTime()
-        for _, rec in ipairs(ns.Schedule:List()) do
-            local l = ns.Schedule:AsListing(rec)
-            local entry = { listing = l, planned = rec, dim = l.cancelled }
-            -- (Started: it's in the open groups now. Not started long after its time: over. A
-            -- weekly group shows its next date.)
-            if ns.Schedule:IsOver(rec, nowTime) or ns.Groups:ForPlan(rec.id) then
-                -- (not listed)
-            elseif ns.Schedule:MyState(rec) then
-                if l.cancelled and not ns.Schedule:CancelShown(rec, nowTime) then
-                    -- (seen cancelled long enough)
-                else
-                    planned[#planned + 1] = entry
-                    withMe = withMe + 1
-                end
-            elseif l.cancelled then
-                -- (nothing to do with it)
-            elseif not ns.Groups:PassesFilters(l) and not (UI.focusGroup and UI.focusGroup.id == l.id) then
-                filtered = filtered + 1
-            else
-                others[#others + 1] = entry
-            end
-        end
-        for _, e in ipairs(others) do planned[#planned + 1] = e end
-        local openCount = #active
-        local list = {}
-        if #invitations > 0 then
-            list[1] = { separator = true, text = L["You're invited"] }
-            for _, l in ipairs(invitations) do list[#list + 1] = { listing = l, invite = true } end
-            if #active > 0 then list[#list + 1] = { separator = true, text = format(L["Open groups (%d)"], openCount) } end
-        end
-        for _, entry in ipairs(active) do list[#list + 1] = entry end
-        -- Planned: folded unless opened (kept), or when it holds the group to show, or while one
-        -- starts within the hour (folding it by hand then wins, until another one is that close).
-        if #planned > 0 then
-            local open = ns.db.showPlanned == true
-            local soon = {}
-            for _, entry in ipairs(planned) do
-                if UI.focusGroup and entry.listing.id == UI.focusGroup.id then open = true end
-                local when = not entry.listing.cancelled and ns.Schedule:When(entry.planned, nowTime)
-                if when and when - nowTime <= 3600 then
-                    local key = entry.planned.id .. ":" .. when
-                    soon[#soon + 1] = key
-                    if not UI.plannedFolded[key] then open = true end
-                end
-            end
-            list[#list + 1] = { separator = true, open = open,
-                text = format(L["Planned (%d)"], #planned)
-                    .. (withMe > 0 and ("  |cff20ff20" .. format(L["(%d with you)"], withMe) .. "|r") or ""),
-                onClick = function()
-                    if open then
-                        ns.db.showPlanned = nil
-                        UI.focusGroup = nil
-                        for _, key in ipairs(soon) do UI.plannedFolded[key] = true end
-                    else
-                        ns.db.showPlanned = true
-                    end
-                    UI:Refresh()
-                end }
-            if open then
-                for _, entry in ipairs(planned) do list[#list + 1] = entry end
-            end
-        end
-        -- In progress or full: folded unless opened (kept), or when a [View] link points in there.
-        if #busy > 0 then
-            local open = ns.db.showBusy == true
-            for _, entry in ipairs(busy) do
-                if UI.focusGroup and entry.listing.id == UI.focusGroup.id then open = true end
-            end
-            list[#list + 1] = { separator = true, text = format(L["In progress or full (%d)"], #busy), open = open,
-                onClick = function()
-                    if open then
-                        ns.db.showBusy = nil
-                        UI.focusGroup = nil -- (a [View] link kept it open)
-                    else
-                        ns.db.showBusy = true
-                    end
-                    UI:Refresh()
-                end }
-            if open then
-                for _, entry in ipairs(busy) do list[#list + 1] = entry end
-            end
-        end
-        self.header:SetText(format(L["Open groups (%d)"], openCount)
-            .. (#planned > 0 and ("  |cffb0b0b0·  " .. format(L["Planned: %d"], #planned) .. "|r") or ""))
-        self.hidden:SetText(filtered > 0 and format(L["(%d hidden)"], filtered) or "")
-        self.hiddenHit:SetShown(filtered > 0)
-        local free = not ns.Groups:GetMine() and not ns.Groups:GetJoined()
-        self.create:SetShown(free and true or false)
-        self.back:SetShown(not free)
-        self.empty:SetShown(#list == 0)
-        self.emptyHint:SetShown(#list == 0 and free and true or false)
-        SetListData(self.box, list)
-    end
-    return p
-end
-
 
 -- My group tab: create form -------------------------------------------------------------
 
@@ -2648,89 +2345,44 @@ function GroupsPage:OnEnable()
     end)
 end
 
--- Its side tab (UI.lua's window). Browse, My group and a planned group: one tab.
-ns.RegisterTab({ key = "groups", label = "Groups", feature = "groupfinder", order = 10,
-    -- Icons: the first file the client has (see SetFirstTexture). The dungeon finder's eye, like
-    -- the game's own group finder.
-    icon = {
-        -- The eye of the queue button (first picture of its animation sheet, 8 x 4 eyes).
-        { atlas = "groupfinder-eye-single" },
-        { file = "Interface\\LFGFrame\\LFG-Eye", coords = { 0, 0.125, 0, 0.25 } },
-        "Interface\\LFGFrame\\UI-LFG-PORTRAIT",
-        "Interface\\Icons\\INV_Misc_GroupNeedMore",
-    },
-    -- Browse and My group are one page for the player: My group while in a group of the finder.
-    pages = { "browse", "mygroup", "planned" },
-    build = {
-        browse = function() return BuildGroupsPanel() end,
-        mygroup = function() return BuildMyGroupPanel() end,
-        planned = function() return BuildPlannedPanel() end,
-    },
-    badge = function(page)
-        if page == "browse" then return ns.Groups:CountNewInvitations() end
-        if page == "mygroup" then return ns.Groups:CountRequests() end
-        return 0
-    end,
-    active = function() return (ns.Groups:GetMine() or ns.Groups:GetJoined()) and true or false end,
-    status = function()
-        local G, lines = ns.Groups, {}
-        local mine, joined = G:GetMine(), G:GetJoined()
-        if mine then
-            lines[#lines + 1] = { format(L["Your group: %s"], G:Title(mine)), 1, 1, 1 }
-            local requests = G:CountRequests()
-            if requests > 0 then lines[#lines + 1] = { format(L["%d requests"], requests), 0.1, 1, 0.1 } end
-        elseif joined then
-            lines[#lines + 1] = { format(L["In a group: %s"], G:Title(joined)), 1, 1, 1 }
-        end
-        local invitations = G:CountNewInvitations()
-        if invitations > 0 then lines[#lines + 1] = { format(L["Invitations: %d"], invitations), 0.1, 1, 0.1 } end
-        lines[#lines + 1] = { format(L["Open groups: %d"], G:CountOpen()), 0.8, 0.8, 0.8 }
-        return lines
-    end,
-})
-
--- Its first-time tutorial step (Tutorial.lua): creating a group.
-ns.RegisterTutorialStep({ feature = "groupfinder", order = 10, id = "create", section = "groups", title = L["Create a group"],
-    text = L["Dungeon, raid or battleground, right now or planned for later."],
-    target = function(UI)
-        local p = UI:Panel("browse")
-        if p and p.create and p.create:IsVisible() then return p.create, "below" end
-        -- (in a group of the finder: My group is shown, no Create button)
-        return UI:SideTab("groups"), "left"
-    end })
--- The one that matters most: barely used, and powerful. On its page, at its button.
+ns.BuildMyGroupPanel = BuildMyGroupPanel
+ns.BuildPlannedPanel = BuildPlannedPanel
 
 -- The group finder's part of the minimap button (Minimap.lua): menu, tooltip, dot and glow.
 ns.RegisterMinimap({ feature = "groupfinder", order = 10,
+    -- The Group finder, then the three ways to start (each in green, to its page, while on;
+    -- greyed with why when it can't be used now).
     menu = function(root, kit)
-        local available = ns.Players:IsActive()
-        local inGroup = ns.Groups:GetMine() or ns.Groups:GetJoined()
-        if inGroup then
-            -- Doing something already: only that.
-            root:CreateButton(kit.On(L["My group"]), function() kit.OpenPage("mygroup") end)
-        elseif available then
-            root:CreateButton(L["Groups"], function() kit.OpenPage("browse") end)
-            root:CreateButton(kit.On(L["Availability"]), function() kit.OpenPage("players") end)
-        else
-            -- Idle: the two ways to start, then the two lists.
-            root:CreateButton(L["Create a group"], function() kit.OpenPage("mygroup") end)
-            local avail = root:CreateButton(L["I'm available..."], function() UI.OpenAvailability() end)
-            if ns.InParty() and avail.SetEnabled then
-                avail:SetEnabled(false)
-                if avail.SetTooltip then
-                    avail:SetTooltip(function(tooltip)
-                        GameTooltip_SetTitle(tooltip, L["I'm available..."])
-                        GameTooltip_AddErrorLine(tooltip, L["You're in a party: post a group for your party instead."])
-                    end)
-                end
+        local function Greyed(button, title, why)
+            if button.SetEnabled then button:SetEnabled(false) end
+            if button.SetTooltip then
+                button:SetTooltip(function(tooltip)
+                    GameTooltip_SetTitle(tooltip, title)
+                    GameTooltip_AddErrorLine(tooltip, why)
+                end)
             end
-            kit.Divider(root)
-            root:CreateButton(L["Groups"], function() kit.OpenPage("browse") end)
-            root:CreateButton(L["Availability"], function() kit.OpenPage("players") end)
         end
-        kit.Divider(root)
-        -- The Zone tab (ZonePage.lua): who's here, the zone calls; in green while my call is on.
-        root:CreateButton(ns.Calls:Mine() and kit.On(L["Zone"]) or L["Zone"], function() ns.Calls:OpenPage() end)
+        root:CreateButton(L["Group finder"], function() kit.OpenPage("browse") end)
+        if ns.Groups:GetMine() or ns.Groups:GetJoined() then
+            root:CreateButton(kit.On(L["My group"]), function() kit.OpenPage("mygroup") end)
+        else
+            root:CreateButton(L["Post a group..."], function() kit.OpenPage("mygroup") end)
+        end
+        if ns.Players:IsActive() then
+            root:CreateButton(kit.On(L["My availability"]), function() UI.OpenAvailability() end)
+        else
+            local avail = root:CreateButton(L["I'm available..."], function() UI.OpenAvailability() end)
+            if ns.InParty() or ns.Groups:GetMine() then
+                Greyed(avail, L["I'm available..."], L["You're in a party: post a group for your party instead."])
+            end
+        end
+        if ns.Calls:Mine() then
+            root:CreateButton(kit.On(L["My call"]), function() UI:ShowZone(true) end)
+        else
+            local call = root:CreateButton(L["Zone call..."], function() ns.Calls:OpenForm() end)
+            local ok, why = ns.Calls:CanCall()
+            if not ok then Greyed(call, L["Zone call"], why) end
+        end
         kit.Divider(root)
     end,
     tooltip = function(tooltip)

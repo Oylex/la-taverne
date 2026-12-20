@@ -550,6 +550,16 @@ function Calls:InZone(zone)
     return out
 end
 
+-- Every call on now (not mine): the Group finder's Calls elsewhere.
+function Calls:All()
+    local out = {}
+    local now = GetTime()
+    for _, e in pairs(live) do
+        if now < e.ends then out[#out + 1] = e end
+    end
+    return out
+end
+
 -- My call as a list row's (ZonePage.lua): { kind, note, start (GetTime), mine }; nil without one.
 function Calls:MineEntry()
     local c = self:Mine()

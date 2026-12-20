@@ -577,7 +577,7 @@ OnBoth("AVAIL", function(sender, p, isSelf, scope)
     -- A leader with an open group hears about a player who just became available and fits.
     local mine = ns.Groups:GetMine()
     if not previous and not a.afk and mine and Players:FitsGroup(a, mine) then
-        ns.Print(format(L["%s is available and fits your group (%s). Invite them from the Availability page."],
+        ns.Print(format(L["%s is available and fits your group (%s). Invite them from the Group finder."],
             sender .. (a.tag and (" [" .. a.tag .. "]") or ""), ns.Groups:Title(mine)))
     end
     Changed()

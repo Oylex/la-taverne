@@ -1,13 +1,7 @@
--- The Zone tab: who's in my zone, the zone calls there, and my own call (Calls.lua).
--- - The list: guild members in my zone (the guild roster, addon or not) and the players who share
---   their place on the map (allied guilds only that way). Calls first, then by name, guilds mixed.
---   Whisper on each row.
--- - Top right: Zone call... opens my call's form in the list's place (Back returns), green My call
---   while mine is on.
--- - Inside a dungeon, a raid or a battleground: no list, the call button greyed; the page says
---   calls are for outside.
--- The key binding and /taverne call open the form; the map's button, its lynx tab and the minimap
--- menu open the list (Calls.lua).
+-- Zone calls in the window (Calls.lua): my call's form (the "zone" page, opened from the Group
+-- finder's "Looking for..." button, the key binding and /taverne call), and the rows the Group
+-- finder lists calls with (ZonePage.InitRow, ZonePage.RowHeight).
+-- Inside a dungeon, a raid or a battleground the form says calls are for outside.
 local ADDON, ns = ...
 ns.PerfMark("ZonePage")
 local L = ns.L
@@ -19,50 +13,10 @@ local panel
 
 local function Kit() return ns.UIKit end
 
--- Everyone in that zone: { name, key, class, level, tag, call, mine }. My call first (as the
--- others see it; me without one: not listed), then the others' calls, then the rest by name.
-local function People(zone)
-    local byKey, list = {}, {}
-    local function Add(name, class, level, tag)
-        if type(name) ~= "string" or ns.IsMe(name) then return nil end
-        local key = ns.NameKey(name)
-        if not key then return nil end
-        local p = byKey[key]
-        if not p then
-            p = { name = name, key = key }
-            byKey[key] = p
-            list[#list + 1] = p
-        end
-        p.class = p.class or class
-        p.level = p.level or (tonumber(level) and tonumber(level) > 0 and tonumber(level)) or nil
-        p.tag = p.tag or tag
-        return p
-    end
-    local zoneName = ns.ZoneName(zone)
-    -- (demo mode, Demo.lua: only made-up players, never real guildmates in screenshots)
-    if not ns.demo then
-        for _, m in ipairs(ns.Guild:GetOnline()) do
-            if zoneName and m.zone == zoneName then Add(m.name, m.class, m.level) end
-        end
-    end
-    for _, e in ipairs(ns.AllyMap:InZone(zone)) do Add(e.name, e.c, e.l, e.tag) end
-    for _, c in ipairs(ns.Calls:InZone(zone)) do
-        local p = Add(c.name, nil, nil, c.tag)
-        if p then p.call = c end
-    end
-    local mine = ns.Calls:MineEntry()
-    if mine then
-        local _, class = UnitClass("player")
-        list[#list + 1] = { name = ns.FullName("player") or UnitName("player"), class = class,
-            level = UnitLevel("player"), call = mine, mine = true }
-    end
-    for _, p in ipairs(list) do p.sort = (p.mine and "0" or p.call and "1" or "2") .. p.name:lower() end
-    table.sort(list, function(a, b) return a.sort < b.sort end)
-    return list
-end
-
+-- A call's row: { name, key, class, level, tag, call, mine, where (its zone, for calls elsewhere) }.
 -- A row with a call has a second line (the call, how long ago, its note).
 local function RowHeight(p) return p and p.call and 38 or 26 end
+ZonePage.RowHeight = RowHeight
 
 local function InitRow(row, p)
     local K = Kit()
@@ -99,7 +53,8 @@ local function InitRow(row, p)
     row.name:SetWordWrap(false)
     row.name:SetText((p.mine and ("|cff808080" .. L["You"] .. ":|r ") or "") .. K.ClassColored(p.name, p.class)
         .. (p.level and ("  |cff808080" .. p.level .. "|r") or "")
-        .. (p.tag and ("  |cff8fb8e8[" .. p.tag .. "]|r") or ""))
+        .. (p.tag and ("  |cff8fb8e8[" .. p.tag .. "]|r") or "")
+        .. (p.where and ("  |cff808080\194\183 " .. p.where .. "|r") or ""))
     if k then
         row.call:SetText(format("|cff%02x%02x%02x%s|r  |cff808080%s|r", k.color[1] * 255, k.color[2] * 255,
             k.color[3] * 255, k.text, ns.Calls.AgoText(p.call))
@@ -111,80 +66,7 @@ local function InitRow(row, p)
     -- (mine: green Your call, like Your group on the Groups list; it opens its form)
     row.button:SetText(p.mine and ("|cff20ff20" .. L["Your call"] .. "|r") or L["Whisper"])
 end
-
--- The list ------------------------------------------------------------------------------------
-
-local function BuildView(parent)
-    local K = Kit()
-    local v = CreateFrame("Frame", nil, parent)
-    v:SetAllPoints()
-    v.title = K.NewPageTitle(v, L["Zone"], { L["Zone"],
-        L["Your guild and the allied guilds in this zone, calls first. Allied players show when they share their position on the map."],
-        L["Zone call: ask for help where you are. Players in this zone get a chat line, and your guild and the allied guilds see it on their map."] })
-    -- My call: the page's main button.
-    v.call = K.NewButton(v, L["Zone call..."], 160)
-    v.call:SetPoint("TOPRIGHT", -2, -4)
-    v.call:SetMotionScriptsWhileDisabled(true) -- (its tooltip says why it's greyed out)
-    v.call:SetScript("OnClick", function() parent:ShowForm(true) end)
-    v.call:SetScript("OnEnter", function(self)
-        local ok, why = ns.Calls:CanCall()
-        K.ShowTooltip(self, { L["Zone call"], ok and L["Ask for help where you are: your guild and the allied guilds see it on their map."]
-            or ("|cffff8080" .. why .. "|r") })
-    end)
-    v.call:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    v.empty = K.NewLabel(v, "", "GameFontDisable")
-    -- (the page's whole width: one line)
-    v.empty:SetPoint("TOPLEFT", 8, -90)
-    v.empty:SetPoint("RIGHT", v, "RIGHT", -8, 0)
-    v.empty:SetJustifyH("CENTER")
-    v.list = K.NewScrollList(v, RowHeight, InitRow)
-    v.list:SetPoint("TOPLEFT", 0, -40)
-    v.list:SetPoint("BOTTOMRIGHT", -20, 0)
-
-    function v:Refresh()
-        local zone = ns.MyZone()
-        local name = zone and ns.ZoneName(zone)
-        self.title:SetText(name and format(L["Zone: %s"], name) or L["Zone"])
-        local mine = ns.Calls:Mine()
-        self.call:SetText(mine and ("|cff20ff20" .. L["My call"] .. "|r") or L["Zone call..."])
-        local can = ns.Calls:CanCall()
-        self.call:SetEnabled(can and true or false)
-        local inside = IsInInstance and IsInInstance()
-        if inside or not zone then
-            self.list:Hide()
-            self.empty:SetText(inside and L["Zone calls are for outside: not in a dungeon, raid or battleground."]
-                or L["You can only call from outside, in a zone."])
-            self.empty:Show()
-            return
-        end
-        local people = People(zone)
-        -- The same players in the same order (each row as high): redrawn in place. Set again
-        -- every 2 s, the rows were rebuilt and a Whisper click between press and release was lost.
-        local shown = self.shown
-        local same = shown and #shown == #people and self.list.ForEachFrame
-        if same then
-            for i, p in ipairs(people) do
-                local o = shown[i]
-                if o.key ~= p.key or o.mine ~= p.mine or RowHeight(o) ~= RowHeight(p) then same = false break end
-            end
-        end
-        if same then
-            for i, p in ipairs(people) do
-                local o = shown[i]
-                for field in pairs(o) do o[field] = nil end
-                for field, value in pairs(p) do o[field] = value end
-            end
-            self.list:ForEachFrame(function(row, data) InitRow(row, data) end)
-        else
-            self.shown = people
-            K.SetListData(self.list, people)
-        end
-        self.list:Show()
-        self.empty:SetText(L["Nobody else from your guild or the allied guilds is in this zone."])
-        self.empty:SetShown(#people == 0)
-    end
-    return v
-end
+ZonePage.InitRow = InitRow
 
 -- My call's form -------------------------------------------------------------------------------
 
@@ -232,7 +114,7 @@ local function BuildForm(parent)
         L["Ask for help where you are. A new call replaces yours."],
         L["Players in this zone: a line in their chat."],
         L["Your guild and the allied guilds: an icon on the map (click it to whisper)."],
-        L["To reach everyone, post an activity (Groups tab)."] })
+        L["To reach everyone, post an activity (Group finder)."] })
     -- Where I am and my call, under the title.
     f.status = K.NewLabel(f, "", "GameFontHighlight")
     f.status:SetPoint("TOPLEFT", 8, -38)
@@ -442,59 +324,30 @@ local function BuildForm(parent)
     return f
 end
 
+-- The "zone" page: the form alone. Back (or a call made) returns to the Group finder.
 function ns.BuildZonePanel()
     local p = Kit().NewPanel()
     panel = p
-    p.view = BuildView(p)
     p.form = BuildForm(p)
+    p.form:Show()
     function p:ShowForm(on)
-        self.form:SetShown(on and true or false)
-        self.view:SetShown(not on)
-        self:Refresh()
+        if not on then ns.UI:ShowPage("browse") end
     end
-    function p:Refresh()
-        if self.form:IsShown() then self.form:Refresh() else self.view:Refresh() end
-    end
-    -- Coming back to the tab shows the list.
-    p:HookScript("OnHide", function(self) self.form:Hide() self.view:Show() end)
+    -- (the form loads my call each time it's shown: its own OnShow)
+    function p:Refresh() self.form:Refresh() end
     return p
 end
 
--- While the page shows (Calls.Refresh, every 2 s and on each call heard): the list moves with
--- who comes and goes, the form's time left counts down.
+-- While the form or the Group finder shows (Calls.Refresh, every 2 s and on each call heard): the
+-- calls listed move with who comes and goes, the form's time left counts down.
 function ZonePage.Refresh()
     if panel and panel:IsVisible() then panel:Refresh() end
+    if ns.FinderPage then ns.FinderPage.Refresh() end
 end
 
 function ZonePage.FormShown()
-    return panel ~= nil and panel:IsVisible() and panel.form:IsShown()
+    return panel ~= nil and panel:IsVisible()
 end
 
 -- My call started or ended: the side tab's green dot, and the page.
 ns.Calls:OnChange(function() ns.UI:Refresh() end)
-
--- Its side tab (UI.lua's window): who's in my zone, the zone calls, my call. Battle Shout:
--- someone shouting (the map's call button too).
-ns.RegisterTab({ key = "zone", label = "Zone", feature = "groupfinder", order = 30,
-    icon = "Interface\\Icons\\Ability_Warrior_BattleShout",
-    pages = { "zone" },
-    build = { zone = ns.BuildZonePanel },
-    active = function() return ns.Calls:Mine() ~= nil end,
-    status = function()
-        local lines = {}
-        if ns.Calls:Mine() then lines[#lines + 1] = { L["Your zone call is on"], 1, 1, 1 } end
-        local zone = ns.MyZone()
-        if zone then lines[#lines + 1] = { format(L["Calls in your zone: %d"], #ns.Calls:InZone(zone)), 0.8, 0.8, 0.8 } end
-        return lines
-    end,
-})
-
--- Its first-time tutorial steps (Tutorial.lua).
--- The Zone tab's main button.
-ns.RegisterTutorialStep({ feature = "groupfinder", order = 30, id = "zonecall", section = "zone", title = L["Zone call"],
-    text = L["Ask for help where you are: hard quest, under attack, campfire, quest partner."],
-    target = function(UI)
-        local view = UI:Panel("zone") and UI:Panel("zone").view
-        if view and view.call and view.call:IsVisible() then return view.call, "below" end
-        return UI:SideTab("zone"), "left"
-    end })

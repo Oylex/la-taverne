@@ -2271,7 +2271,7 @@ local function BuildAvailabilityForm(parent, onDone)
         button:SetPoint("TOPLEFT", LEFT + 6 + (i - 1) * 52, TOP - 6)
         f.roleButtons[role] = button
     end
-    local rolesHint = NewLabel(inner, L["The same as the roles bar of the Groups tab."], "GameFontDisableSmall")
+    local rolesHint = NewLabel(inner, L["The same as the roles bar of the Group finder."], "GameFontDisableSmall")
     rolesHint:SetPoint("TOPLEFT", LEFT + 6 + 3 * 52 + 8, TOP - 20)
 
     -- Type: dungeons, raids, battlegrounds and activity types, each kind on its own (any mix of
