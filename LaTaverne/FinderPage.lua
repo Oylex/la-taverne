@@ -529,7 +529,7 @@ local function BuildFinderPanel()
         -- elsewhere (activities and all only: a call is no dungeon).
         local here, players, misfits, offline = {}, {}, {}, {}
         local listed = {} -- name key -> the available player's entry (a quest partner call joins it)
-        local favOnline, favOffline, favSeen = {}, {}, {}
+        local favOnline = {}
         local Fav = ns.Favorites
         local mine = Gr:GetMine()
         local canFit = mine ~= nil and Gr:IsOpen(mine)
@@ -538,10 +538,7 @@ local function BuildFinderPanel()
             for _, e in ipairs(P:GetOnline()) do
                 e.kind, e.board, e.partnerCall = "player", "player", nil
                 local fav = Fav.Is(e.name)
-                if fav then
-                    favSeen[ns.NameKey(e.name)] = true
-                    Fav.Seen(e.name, e.class, e.level, e.tag)
-                end
+                if fav then Fav.Seen(e.name, e.class, e.level, e.tag) end
                 if e.tier ~= "available" then
                     if kind == "all" and not zoneOn then
                         if fav then favOnline[#favOnline + 1] = e else offline[#offline + 1] = e end
@@ -556,16 +553,6 @@ local function BuildFinderPanel()
                 else
                     players[#players + 1] = e
                     listed[ns.NameKey(e.name)] = e
-                end
-            end
-        end
-        -- Favorites not online: from what was last seen of them.
-        if who ~= "groups" and kind == "all" and not zoneOn then
-            for _, rec in ipairs(Fav.All()) do
-                local key = ns.NameKey(rec.name)
-                if key and not favSeen[key] and not ns.IsMe(rec.name) then
-                    favOffline[#favOffline + 1] = { kind = "player", board = "player", tier = "offline", key = key,
-                        name = rec.name, class = rec.class, level = rec.level, tag = rec.tag, seen = rec.seen }
                 end
             end
         end
@@ -680,7 +667,8 @@ local function BuildFinderPanel()
         if #callsElsewhere > 0 then
             Fold("calls", L["Calls elsewhere (%d)"], #callsElsewhere, callsElsewhere, list)
         end
-        -- Favorites online (not available): open unless folded this session; offline: folded.
+        -- Favorites online (not available): open unless folded this session. (Offline ones: none
+        -- here, as no one else offline is.)
         if #favOnline > 0 then
             local open = not p.favFolded
             list[#list + 1] = Separator(format(L["Favorites online (%d)"], #favOnline), open, function()
@@ -693,9 +681,6 @@ local function BuildFinderPanel()
         end
         if #offline > 0 then
             Fold("others", L["Others online (%d)"], #offline, offline, list)
-        end
-        if #favOffline > 0 then
-            Fold("favOffline", L["Favorites offline (%d)"], #favOffline, favOffline, list)
         end
         self.callRows = #callsHere > 0 or (#callsElsewhere > 0 and p.unfolded.calls == true)
         self.callCount = #C:All() + (C:Mine() and 1 or 0)
