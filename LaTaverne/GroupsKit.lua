@@ -90,7 +90,9 @@ function Planned.PlannedLines(l)
 end
 
 -- noWhen: a planned group's time left out (the list's rows show it on a line of its own).
-local function DungeonTitle(l, noWhen)
+-- bare: any time left out, and the state (a group's tooltip: WhenLine under the title).
+local function DungeonTitle(l, noWhen, bare)
+    noWhen = noWhen or bare
     local size = ns.Groups:GetSize(l)
     local sizeText = size ~= 5 and (" |cffffd100(" .. size .. ")|r") or ""
     local range = ns.DungeonRange(ns.DungeonByKey(l.dungeon))
@@ -109,12 +111,22 @@ local function DungeonTitle(l, noWhen)
         local zone = ns.Groups:ZoneName(l)
         return ns.ActivityIcon(l.dungeon) .. " " .. ns.Groups:Title(l) .. sizeText
             .. (zone and ("  |cffbfbfbf" .. zone .. "|r") or "")
-            .. "  |cff808080" .. Ago(l.created) .. "|r"
-            .. (state ~= "" and ("  " .. state) or "")
+            .. (bare and "" or ("  |cff808080" .. Ago(l.created) .. "|r" .. (state ~= "" and ("  " .. state) or "")))
     end
     return ns.Groups:Title(l) .. sizeText .. (range ~= "" and (" " .. range) or "")
-        .. "  |cff808080" .. Ago(l.created) .. "|r"
-        .. (state ~= "" and ("  " .. state) or "")
+        .. (bare and "" or ("  |cff808080" .. Ago(l.created) .. "|r" .. (state ~= "" and ("  " .. state) or "")))
+end
+
+-- A group's time, on its own line in its tooltip: a planned group's start (with the clock it's
+-- in and how long until), else when it was posted and its state.
+local function WhenLine(l)
+    if l.scheduled then
+        if l.cancelled then return "|cffff4040" .. L["Cancelled"] .. "|r" end
+        return "|cff9fdfff" .. ns.Clock.When(l.start) .. "|r |cff808080(" .. ns.Clock.Name() .. ", "
+            .. ns.Clock.Until(l.start) .. ")|r"
+    end
+    local state = StateTag(l)
+    return "|cff808080" .. Ago(l.created) .. "|r" .. (state ~= "" and ("  " .. state) or "")
 end
 
 local function MissingLine(l)
@@ -635,9 +647,21 @@ local function GroupLines(l)
     if l.note and l.note ~= "" then out[#out + 1] = "|cffffd100" .. L["Note"] .. ":|r " .. l.note end
     for _, line in ipairs(FlagLines(l)) do out[#out + 1] = line end
     if l.scheduled then
-        for _, line in ipairs(Planned.PlannedLines(l)) do out[#out + 1] = line end
+        -- (its start: in WhenLine)
+        for i, line in ipairs(Planned.PlannedLines(l)) do if i > 1 then out[#out + 1] = line end end
     end
     return out
+end
+
+-- A group's tooltip: its title, its other names, its time, its own lines; an empty line between.
+local function GroupTip(owner, l)
+    local extra = { WhenLine(l) }
+    local own = GroupLines(l)
+    if #own > 0 then
+        extra[#extra + 1] = ""
+        for _, line in ipairs(own) do extra[#extra + 1] = line end
+    end
+    DungeonTip(owner, l.dungeon, DungeonTitle(l, nil, true), extra)
 end
 
 -- A hover area over a text that starts with a dungeon's name (titles): as wide as the text.
@@ -649,8 +673,7 @@ local function NewDungeonHover(parent, fontString)
     hit:SetPoint("BOTTOMLEFT", fontString, "BOTTOMLEFT")
     hit:EnableMouse(true)
     hit:SetScript("OnEnter", function(self)
-        local full = self.listing and DungeonTitle(self.listing)
-        if self.dungeon or full then DungeonTip(self, self.dungeon, full, self.listing and GroupLines(self.listing)) end
+        if self.listing then GroupTip(self, self.listing) elseif self.dungeon then DungeonTip(self, self.dungeon) end
     end)
     hit:SetScript("OnLeave", function() GameTooltip:Hide() end)
     function hit:Fit()
@@ -1182,18 +1205,17 @@ local function BuildListingRow(row, rightMargin)
             ns.PlayerTip.Menu(self, self.name)
         end
     end)
-    -- The group's time and its note: the group's tooltip, as its title.
-    local function GroupHover()
-        local hit = CreateFrame("Frame", nil, row)
-        hit:EnableMouse(true)
-        hit:SetScript("OnEnter", function(self)
-            local l = row.titleHit.listing
-            if l then DungeonTip(self, l.dungeon, DungeonTitle(l), GroupLines(l)) end
-        end)
-        hit:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        return hit
-    end
-    row.whenHit, row.noteHit = GroupHover(), GroupHover()
+    -- The group's whole text (title, time, note), under the leader's name: the group's tooltip.
+    -- (one area from the title down to the last line, below the leader's area)
+    row.groupHit = CreateFrame("Frame", nil, row)
+    row.groupHit:EnableMouse(true)
+    row.groupHit:SetScript("OnEnter", function(self)
+        local l = row.titleHit.listing
+        if l then GroupTip(self, l) end
+    end)
+    row.groupHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    row.groupHit:SetFrameLevel(row:GetFrameLevel() + 1)
+    row.leaderHit:SetFrameLevel(row:GetFrameLevel() + 3)
 end
 
 -- A hover area over a label's text (not the empty end of its line).
@@ -1317,8 +1339,17 @@ local function FillListingRow(row, l)
     row.leaderHit.name = l.leader
     -- The leader's: over the name and crown. The group's: the title and its icons, the time, the note.
     FitHit(row.leaderHit, row.leader, true)
-    FitHit(row.whenHit, row.when, l.scheduled ~= nil)
-    FitHit(row.noteHit, row.note, hasNote)
+    local width = 20
+    for _, label in ipairs({ row.title, row.when, row.leader, row.note }) do
+        if label:IsShown() then
+            local textWidth, lineWidth = label:GetStringWidth() or 0, label:GetWidth() or 0
+            width = math.max(width, (lineWidth > 0 and math.min(textWidth, lineWidth)) or textWidth)
+        end
+    end
+    row.groupHit:ClearAllPoints()
+    row.groupHit:SetPoint("TOPLEFT", row.title, "TOPLEFT", 0, 2)
+    row.groupHit:SetPoint("BOTTOMLEFT", hasNote and row.note or row.leader, "BOTTOMLEFT", 0, -2)
+    row.groupHit:SetWidth(width)
 end
 
 local LISTING_ROW_HEIGHT = 58
