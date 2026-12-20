@@ -479,7 +479,8 @@ local function InitAnswer(row, answer)
     local otherOnly = (isProf and #others > 0) or (not isProf and KnowsLine(answer) ~= nil)
     row.isProf = isProf
     row.name:SetText((answer.mine and ("|cff808080" .. L["You"] .. ":|r ") or "")
-        .. (cached and "|cff9a8a50" or "|cffffd100") .. answer.from .. "|r")
+        .. (cached and "|cff9a8a50" or "|cffffd100") .. answer.from .. "|r"
+        .. (not answer.mine and ns.Favorites.Is(answer.from) and (" " .. ns.Favorites.Star(13)) or ""))
     row.info:SetAlpha(cached and 0.6 or 1)
     row.badge:SetAlpha(cached and 0.6 or 1)
     row.other:SetAlpha(cached and 0.6 or 1)
@@ -530,26 +531,34 @@ local function SkillKey(a)
     return best - 1000
 end
 
--- bySkill: the past ones in a profession's order (SkillKey), as the live ones.
+-- The answers' groups, first to last: mine, my favorites, available to help, the others.
+local function Group(a)
+    return a.mine and 0 or ns.Favorites.Is(a.from) and 1 or a.help and 2 or 3
+end
+
+-- In a group: a profession's by skill (SkillKey, highest first), a recipe's alphabetically.
+local function Before(a, b, bySkill)
+    local ga, gb = Group(a), Group(b)
+    if ga ~= gb then return ga < gb end
+    if bySkill then
+        local ka, kb = SkillKey(a), SkillKey(b)
+        if ka ~= kb then return ka > kb end
+    end
+    return (a.from or ""):lower() < (b.from or ""):lower()
+end
+
+-- The past ones in the same order as the live ones, after them.
 local function WithPast(live, kind, key, bySkill)
     local entry = ns.Recipes:Cached(kind, key)
     if not entry then return live, nil end
     local heard = {}
     for _, a in ipairs(live) do heard[ns.NameKey(a.from)] = true end
     local past = {}
-    for i, a in ipairs(entry.list) do
-        if not heard[ns.NameKey(a.from)] then past[#past + 1] = { a = a, i = i } end
+    for _, a in ipairs(entry.list) do
+        if not heard[ns.NameKey(a.from)] then past[#past + 1] = a end
     end
-    if bySkill then
-        table.sort(past, function(x, y)
-            local hx, hy = x.a.help and 0 or 1, y.a.help and 0 or 1
-            if hx ~= hy then return hx < hy end
-            local kx, ky = SkillKey(x.a), SkillKey(y.a)
-            if kx ~= ky then return kx > ky end
-            return x.i < y.i
-        end)
-    end
-    for _, e in ipairs(past) do live[#live + 1] = e.a end
+    table.sort(past, function(x, y) return Before(x, y, bySkill) end)
+    for _, a in ipairs(past) do live[#live + 1] = a end
     return live, entry
 end
 
@@ -577,21 +586,16 @@ local function PastStatus(entry, fallback)
     return fallback
 end
 
--- The answers in order: mine first, then the ones available to help, then as they came.
--- A profession's: those who have it on the character they're on first (they can use it now),
--- highest skill first; then those who'd have to log on another, by that one's skill (SkillKey).
+-- The answers in order: mine, my favorites, the ones available to help, the others (Before).
+-- A profession's, in each: those who have it on the character they're on first (they can use it
+-- now), highest skill first; then those who'd have to log on another, by that one's skill.
 local function SortedAnswers(q, bySkill)
     local list = {}
-    for i, key in ipairs(q.order) do
+    for _, key in ipairs(q.order) do
         local a = q.answers[key]
-        if a then
-            -- (the order in which they came within a skill: up to 9999 answers)
-            a.rank = (a.mine and 0 or a.help and 1 or 2) * 100000000
-                + (bySkill and (1000 - math.max(-999, math.min(999, SkillKey(a)))) * 10000 or 0) + i
-            list[#list + 1] = a
-        end
+        if a then list[#list + 1] = a end
     end
-    table.sort(list, function(a, b) return a.rank < b.rank end)
+    table.sort(list, function(a, b) return Before(a, b, bySkill) end)
     return list
 end
 

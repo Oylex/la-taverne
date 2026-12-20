@@ -2847,7 +2847,8 @@ function InitPlayerRow(row, e)
     end
     row.detail:SetShown(available)
     row.detailHit:SetShown(available)
-    row.player:SetAlpha((a and a.afk) and 0.5 or 1)
+    -- (AFK, or without La Taverne: the whole line faded, so they read apart at a glance)
+    row.player:SetAlpha((a and a.afk) and 0.5 or (e.tier == "none" and 0.6) or 1)
     -- The hover area covers the text, not the empty end of the line.
     local textWidth, lineWidth = row.detail:GetStringWidth() or 0, row.detail:GetWidth() or 0
     row.detailHit:SetWidth(math.max(20, (lineWidth > 0 and math.min(textWidth, lineWidth)) or textWidth))
