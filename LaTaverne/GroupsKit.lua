@@ -2301,9 +2301,19 @@ local function BuildAvailabilityForm(parent, onDone)
     }, function() return f.tab end, function(kind) f.tab = kind f.rescroll = true f:Refresh() end)
     f.kind:SetPoint("TOPLEFT", LEFT, TOP - 58)
 
+    -- Activities wanted and no zone chosen yet: my zone, once per opening of the form (its tag
+    -- removes it: "none: anywhere"; not added again). Quests or farming are mostly where I am.
+    local function PrefillZone()
+        if draft.zonePrefilled or next(draft.zones) then return end
+        draft.zonePrefilled = true
+        local mine = ns.MyZone()
+        if mine and ns.Zones[mine] and ns.ZoneName(mine) then draft.zones[mine] = true end
+    end
+
     -- The shown kind's choice: none, any, or the list.
     local function SetMode(mode)
         draft.mode[f.tab] = mode
+        if f.tab == "activities" and mode ~= "none" then PrefillZone() end
         f:Refresh()
     end
     f.modes = {
@@ -2387,6 +2397,7 @@ local function BuildAvailabilityForm(parent, onDone)
                 draft.mode[kind] = "list"
             end
             draft.dungeons[d.key] = self:GetChecked() and true or nil
+            if d.activity and self:GetChecked() then PrefillZone() end
             f:Refresh()
         end)
     end)
@@ -2785,10 +2796,19 @@ function InitPlayerRow(row, e)
     end
     -- An allied player: "not checked yet" or "disputed" after the name, the reason in the tooltip.
     local vouchMark = tag and ns.Vouch and ns.Vouch:Mark(e.name) or ""
-    row.name:SetText(NameText(e.name, e.class, tag) .. vouchMark .. level .. afk .. verText)
+    -- Also looking for a quest partner (a zone call): its icon after the name, the call in the
+    -- tooltip (the Group finder shows the two as this one row).
+    local pc = e.partnerCall
+    local pk = pc and ns.Calls.Kind(pc.kind)
+    local callMark = pk and (" |T" .. pk.icon .. ":14:14|t") or ""
+    row.name:SetText(NameText(e.name, e.class, tag) .. callMark .. vouchMark .. level .. afk .. verText)
     local nameTip = { NameText(e.name, e.class, tag) }
     local lvl = e.level or (a and a.level)
     if lvl then nameTip[#nameTip + 1] = "|cffffffff" .. format(L["Level %d"], lvl) .. "|r" end
+    if pk then
+        nameTip[#nameTip + 1] = "|T" .. pk.icon .. ":14:14|t |cff59bfff" .. pk.text .. "|r  |cffb0b0b0"
+            .. (ns.ZoneName(pc.zone) or "") .. ", " .. format(L["%d min left"], math.max(1, math.ceil(((pc.ends or 0) - GetServerTime()) / 60))) .. "|r"
+    end
     nameTip[#nameTip + 1] = ver and ("La Taverne v" .. ver) or ("|cff808080" .. L["Doesn't have the La Taverne addon"] .. "|r")
     if vouchMark ~= "" then nameTip[#nameTip + 1] = ns.Vouch:Describe(e.name) end
     row.nameHit.tooltip = nameTip

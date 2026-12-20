@@ -131,8 +131,18 @@ local function ChoiceState(key)
             return "on", left and format(L["Available for %d more min"], math.max(1, math.ceil(left / 60)))
                 or L["Available until you log out"], function() UI.OpenAvailability() end
         end
-        if ns.InParty() or Gr:GetMine() then
-            return "no", L["You're in a party: post a group for your party instead."], nil
+        if Gr:GetMine() or Gr:GetJoined() then
+            return "no", L["You're in a group already: no need to be available."], nil
+        end
+        if ns.InParty() then
+            -- A party that wants more: one click to the create form, Quests where I am (the
+            -- usual case: two questing together), all of it can be changed there.
+            return "party", L["You're in a party: click to post a group for your party instead (Quests, here)."], function()
+                UI.presetDungeon = "QUEST"
+                local zone = ns.MyZone()
+                UI.presetZone = zone and ns.Zones[zone] and zone or nil
+                UI:ShowPage("mygroup")
+            end
         end
         return "off", nil, function() UI.OpenAvailability() end
     else
@@ -199,6 +209,9 @@ local function BuildLookingForPanel()
             if state == "on" then
                 card.state:SetText("|cff20ff20" .. line .. "|r  |cffb0b0b0" .. L["(click: open it)"] .. "|r")
                 card:SetBackdropBorderColor(0.13, 1, 0.13, 1)
+            elseif state == "party" then
+                card.state:SetText("|cffffd100" .. line .. "|r")
+                card:SetBackdropBorderColor(1, 0.82, 0, 1)
             elseif state == "no" then
                 card.state:SetText("|cffff6060" .. line .. "|r")
                 card:SetBackdropBorderColor(0.4, 0.4, 0.4, 1)
@@ -510,17 +523,20 @@ local function BuildFinderPanel()
         -- Players: available ones (here: named my zone), the others online. Calls: in my zone,
         -- elsewhere (activities and all only: a call is no dungeon).
         local here, players, misfits, offline = {}, {}, {}, {}
+        local listed = {} -- name key -> the available player's entry (a quest partner call joins it)
         local mine = Gr:GetMine()
         local canFit = mine ~= nil and Gr:IsOpen(mine)
         local fitOnly = canFit and ns.db.playersFitOnly ~= false
         if who ~= "groups" then
             for _, e in ipairs(P:GetOnline()) do
-                e.kind, e.board = "player", "player"
+                e.kind, e.board, e.partnerCall = "player", "player", nil
+                if e.tier == "available" then listed[ns.NameKey(e.name)] = e end
                 if e.tier ~= "available" then
                     if kind == "all" and not zoneOn then offline[#offline + 1] = e end
                 elseif not PlayerPasses(e.avail) then
                     filtered = filtered + 1
                 elseif fitOnly and not P:FitsGroup(e.avail, mine) then
+                    listed[ns.NameKey(e.name)] = nil
                     misfits[#misfits + 1] = e
                 elseif zone and not inside and FinderPage.NamesMyZone(e.avail) then
                     here[#here + 1] = e
@@ -538,7 +554,17 @@ local function BuildFinderPanel()
                     key = "me", class = class, level = UnitLevel("player"), call = myCall, mine = true }
             end
             for _, c in ipairs(C:All()) do
-                if not ns.IsMe(c.name) then
+                local partner = c.kind == "PARTNER" and listed[ns.NameKey(c.name)]
+                if partner then
+                    -- Available and looking for a quest partner: one row, the player's, with
+                    -- the call's icon (and in Right now, here when the call is in my zone).
+                    partner.partnerCall = c
+                    if zone and not inside and ns.Groups.IsMyZone(c.zone) and not FinderPage.NamesMyZone(partner.avail) then
+                        for i, e in ipairs(players) do
+                            if e == partner then table.remove(players, i) here[#here + 1] = e break end
+                        end
+                    end
+                elseif not ns.IsMe(c.name) then
                     if zone and not inside and ns.Groups.IsMyZone(c.zone) then
                         callsHere[#callsHere + 1] = CallRow(c)
                     elseif not zoneOn then
