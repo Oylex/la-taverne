@@ -1274,3 +1274,12 @@ ns.RegisterMinimap({ feature = "professions", order = 40,
         kit.Divider(root)
     end,
 })
+
+-- Its first-time tutorial steps (Tutorial.lua).
+ns.RegisterTutorialStep({ feature = "professions", order = 40, id = "professions", section = "professions", title = L["Professions"],
+    text = L["Pick a profession to see who has it, or search a recipe to find who can make it."],
+    target = function(UI)
+        local p = UI:Panel("professions")
+        if p and p.search and p.search:IsVisible() then return p.search, "below" end
+        return UI:SideTab("professions"), "left"
+    end })

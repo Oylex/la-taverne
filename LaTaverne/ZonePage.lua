@@ -488,3 +488,13 @@ ns.RegisterTab({ key = "zone", label = "Zone", feature = "groupfinder", order = 
         return lines
     end,
 })
+
+-- Its first-time tutorial steps (Tutorial.lua).
+-- The Zone tab's main button.
+ns.RegisterTutorialStep({ feature = "groupfinder", order = 30, id = "zonecall", section = "zone", title = L["Zone call"],
+    text = L["Ask for help where you are: hard quest, under attack, campfire, quest partner."],
+    target = function(UI)
+        local view = UI:Panel("zone") and UI:Panel("zone").view
+        if view and view.call and view.call:IsVisible() then return view.call, "below" end
+        return UI:SideTab("zone"), "left"
+    end })

@@ -296,8 +296,12 @@ end
 --     true (also shown without a guild), tooltip(tooltip), on() -> something of mine others see
 --     (the green dot), glow() -> a count of what waits for me, listen(update) (calls update when
 --     it changes).
-ns.tabs, ns.minimapParts = {}, {}
+--   ns.RegisterTutorialStep(spec): a step of the first-time tutorial (Tutorial.lua). order, id
+--     (never changes once released: a step seen isn't shown again), section (its side tab, shown
+--     first), title, text, icon, target(UI) -> the frame to point at and the popup's side of it.
+ns.tabs, ns.minimapParts, ns.tutorialSteps = {}, {}, {}
 function ns.RegisterTab(spec) table.insert(ns.tabs, spec) end
+function ns.RegisterTutorialStep(spec) table.insert(ns.tutorialSteps, spec) end
 function ns.RegisterMinimap(spec) table.insert(ns.minimapParts, spec) end
 
 -- The specs of a list whose feature is on, by order.

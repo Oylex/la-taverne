@@ -7754,6 +7754,28 @@ ns.RegisterTab({ key = "groups", label = "Groups", feature = "groupfinder", orde
     end,
 })
 
+-- The group finder's first-time tutorial steps (Tutorial.lua): creating a group, being available.
+ns.RegisterTutorialStep({ feature = "groupfinder", order = 10, id = "create", section = "groups", title = L["Create a group"],
+    text = L["Dungeon, raid or battleground, right now or planned for later."],
+    target = function(UI)
+        local p = UI:Panel("browse")
+        if p and p.create and p.create:IsVisible() then return p.create, "below" end
+        -- (in a group of the finder: My group is shown, no Create button)
+        return UI:SideTab("groups"), "left"
+    end })
+-- The one that matters most: barely used, and powerful. On its page, at its button.
+ns.RegisterTutorialStep({ feature = "groupfinder", order = 20, id = "available", section = "availability", icon = "Interface\\Icons\\INV_Misc_PocketWatch_01",
+    title = L["Available for several things"],
+    text = L["Dungeons, raids, battlegrounds and activities at once: leaders find you and invite you."],
+    target = function(UI)
+        local view = UI:Panel("players") and UI:Panel("players").view
+        -- (I'm available..., or My availability while available)
+        for _, button in ipairs(view and { view.avail, view.change } or {}) do
+            if button:IsVisible() then return button, "below" end
+        end
+        return UI:SideTab("availability"), "left"
+    end })
+
 -- Availability: my availability and who's available. A pocket watch: it lasts a set time.
 ns.RegisterTab({ key = "availability", label = "Availability", feature = "groupfinder", order = 20,
     icon = { "Interface\\Icons\\INV_Misc_PocketWatch_01", "Interface\\Icons\\INV_Misc_Note_01" },
