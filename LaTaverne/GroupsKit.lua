@@ -2787,6 +2787,8 @@ function InitPlayerRow(row, e)
     local vouchMark = tag and ns.Vouch and ns.Vouch:Mark(e.name) or ""
     row.name:SetText(NameText(e.name, e.class, tag) .. vouchMark .. level .. afk .. verText)
     local nameTip = { NameText(e.name, e.class, tag) }
+    local lvl = e.level or (a and a.level)
+    if lvl then nameTip[#nameTip + 1] = "|cffffffff" .. format(L["Level %d"], lvl) .. "|r" end
     nameTip[#nameTip + 1] = ver and ("La Taverne v" .. ver) or ("|cff808080" .. L["Doesn't have the La Taverne addon"] .. "|r")
     if vouchMark ~= "" then nameTip[#nameTip + 1] = ns.Vouch:Describe(e.name) end
     row.nameHit.tooltip = nameTip
