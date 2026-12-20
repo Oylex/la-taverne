@@ -49,11 +49,38 @@ local EXPECTED = {
     },
 }
 
+-- The message types each feature handles (all of their handlers, both channels): none expected
+-- while that feature is off (/taverne modules). The rest are the core's.
+local FEATURE_TYPES = {
+    chat = { "GCHAT", "CHAT", "RCHAT" },
+    map = { "POS", "RMAP", "OMLOC" },
+    groupfinder = { "CALL", "CALL_END", "HANDOVER", "HANDOVER_OK", "ANNOUNCE", "LIST", "DELIST", "SYNC_REQ",
+        "APPLY", "APPLY_ACK", "APPLY_CANCEL", "DECIDE", "INVITE_REPLY", "ROLE_CHANGE", "AVAIL", "AVAIL_OFF",
+        "SCH", "SCH_SYNC", "SCH_SIGN", "SCH_ACK" },
+    professions = { "PQ", "PA", "RQ", "RA" },
+    recruiting = { "RCT", "RCT_OFF", "JOIN", "JOIN_OFF" },
+    autoinvite = { "INVITING", "INVITING_Q" },
+}
+
+-- EXPECTED, with 0 for the types of the features turned off.
+local function Expected(scope)
+    local want = {}
+    for k, n in pairs(EXPECTED[scope]) do want[k] = n end
+    for feature, types in pairs(FEATURE_TYPES) do
+        if not ns.FeatureOn(feature) then
+            for _, k in ipairs(types) do
+                if want[k] then want[k] = 0 end
+            end
+        end
+    end
+    return want
+end
+
 local function HandlersTest(done)
     local counts = ns.Comm:HandlerCounts()
     local bad = 0
     for _, scope in ipairs({ "guild", "ally" }) do
-        local have, want = counts[scope] or {}, EXPECTED[scope]
+        local have, want = counts[scope] or {}, Expected(scope)
         local keys = {}
         for k in pairs(want) do keys[#keys + 1] = k end
         for k in pairs(have) do if not want[k] then keys[#keys + 1] = k end end
@@ -65,6 +92,9 @@ local function HandlersTest(done)
                 bad = bad + 1
             elseif n < w then
                 Log(format("  %s %s: %d handler(s), %d expected: LOST", scope, k, n, w))
+                bad = bad + 1
+            elseif n > 0 and w == 0 then
+                Log(format("  %s %s: %d handler(s), its feature is off: STILL ANSWERS", scope, k, n))
                 bad = bad + 1
             elseif n > w then
                 Log(format("  %s %s: %d handler(s), %d expected: DOUBLED", scope, k, n, w))

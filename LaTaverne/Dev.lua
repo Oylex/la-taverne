@@ -299,6 +299,32 @@ local function TestGuildCommand(arg, bare)
 end
 
 ns.commands.testguild = function(arg) TestGuildCommand(arg, "toggle") end
+
+-- La Taverne's features (plan 20), on or off. A feature that's off answers nobody and listens to
+-- nothing (Core.lua); its tab and options stay until the Options page offers the switch (R7).
+-- For finding what still calls a feature that's off. Takes effect at the next /reload.
+ns.commands.modules = function(arg)
+    local key, value = strsplit(" ", strtrim(arg or ""):lower(), 2)
+    ns.db.modules = ns.db.modules or {}
+    if key and key ~= "" then
+        local known = false
+        for _, k in ipairs(ns.FEATURES) do if k == key then known = true end end
+        if not known or (value ~= "on" and value ~= "off") then
+            ns.Print("/taverne modules <" .. table.concat(ns.FEATURES, " | ") .. "> on | off")
+            return
+        end
+        ns.db.modules[key] = (value == "off") and false or nil
+        if next(ns.db.modules) == nil then ns.db.modules = nil end
+        ns.Print(key .. ": " .. value .. " after /reload")
+        return
+    end
+    for _, k in ipairs(ns.FEATURES) do
+        local saved = not (ns.db.modules and ns.db.modules[k] == false)
+        local now = ns.FeatureOn(k)
+        ns.Print(format("%s: %s%s", k, now and "on" or "off",
+            saved ~= now and (" (" .. (saved and "on" or "off") .. " after /reload)") or ""))
+    end
+end
 ns.commands.dev = function(arg) TestGuildCommand(arg, "status") end
 ns.TestGuildCommand = function(sub, rest) local h = subcommands[sub] if h then h(rest or "") end end
 

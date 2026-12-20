@@ -14,7 +14,8 @@
 -- test guild members.
 local ADDON, ns = ...
 ns.PerfMark("Invites")
-local Invites = ns.NewModule("Invites")
+local Invites = ns.NewModule("Invites", "autoinvite")
+local when = ns.WhenOn(Invites) -- (handlers registered only while the feature is on)
 local L = ns.L
 
 local THROTTLE = 0.6      -- seconds between two invites
@@ -247,12 +248,12 @@ function Invites:OnChat(sender, text, source)
     Add(sender, source)
 end
 
-ns.On("CHAT_MSG_GUILD", function(text, sender)
+when.Event("CHAT_MSG_GUILD", function(text, sender)
     if ns.Guild:IsSandbox() then return end -- debug mode: never the real guild chat
     Invites:OnChat(sender, text, "guild")
 end)
 
-ns.On("CHAT_MSG_WHISPER", function(text, sender)
+when.Event("CHAT_MSG_WHISPER", function(text, sender)
     if not Settings().whispers then return end
     Invites:OnChat(sender, text, "whisper")
 end)
@@ -274,7 +275,7 @@ local RESULTS = {
     { "ERR_RAID_MEMBER_ADDED_S", "joined" },
 }
 
-ns.On("CHAT_MSG_SYSTEM", function(text)
+when.Event("CHAT_MSG_SYSTEM", function(text)
     if #queue == 0 or type(text) ~= "string" or IsSecret(text) then return end
     for _, def in ipairs(RESULTS) do
         local pattern = Pattern(_G[def[1]])
@@ -287,7 +288,7 @@ ns.On("CHAT_MSG_SYSTEM", function(text)
     end
 end)
 
-ns.On("GROUP_ROSTER_UPDATE", function()
+when.Event("GROUP_ROSTER_UPDATE", function()
     if #queue == 0 then return end
     local inGroup = GroupKeys()
     for i = #queue, 1, -1 do
@@ -339,8 +340,8 @@ local function OnRunning(sender, p, isSelf, scope)
         tag = scope == "ally" and ns.Alliance:GetTag(p.g) or nil }
     Changed()
 end
-ns.Comm:On("INVITING", function(sender, p, isSelf) OnRunning(sender, p, isSelf, "guild") end)
-ns.Comm:OnAlly("INVITING", function(sender, p, isSelf) OnRunning(sender, p, isSelf, "ally") end)
+when.On("INVITING", function(sender, p, isSelf) OnRunning(sender, p, isSelf, "guild") end)
+when.OnAlly("INVITING", function(sender, p, isSelf) OnRunning(sender, p, isSelf, "ally") end)
 
 -- Who's inviting? Asked when I log in or join a channel, so I don't wait for the next beat
 -- (2 min) to see the others. Runners answer a little spread; one answer covers every question
@@ -353,8 +354,8 @@ local function OnAskRunning(sender, p, isSelf)
         if active then SendRunning(true) end
     end)
 end
-ns.Comm:On("INVITING_Q", OnAskRunning)
-ns.Comm:OnAlly("INVITING_Q", OnAskRunning)
+when.On("INVITING_Q", OnAskRunning)
+when.OnAlly("INVITING_Q", OnAskRunning)
 
 -- Test mode: pretend two others are inviting, to see the queue page: one on "+1" and "inv"
 -- (the usual set's words: the orange "also uses"), one on "+2" from an allied guild.

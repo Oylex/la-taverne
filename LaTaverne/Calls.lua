@@ -17,7 +17,8 @@
 -- or only say why in chat inside a dungeon, raid or battleground.
 local ADDON, ns = ...
 ns.PerfMark("Calls")
-local Calls = ns.NewModule("Calls")
+local Calls = ns.NewModule("Calls", "groupfinder")
+local when = ns.WhenOn(Calls) -- (handlers registered only while the feature is on)
 local L = ns.L
 
 local RESEND = 60       -- seconds between two sends of my call while it's on
@@ -276,10 +277,10 @@ local function OnCallEnd(sender, p, isSelf)
     end
 end
 
-ns.Comm:On("CALL", function(sender, p, isSelf) OnCall(sender, p, isSelf, "guild") end)
-ns.Comm:OnAlly("CALL", function(sender, p, isSelf) OnCall(sender, p, isSelf, "ally") end)
-ns.Comm:On("CALL_END", OnCallEnd)
-ns.Comm:OnAlly("CALL_END", OnCallEnd)
+when.On("CALL", function(sender, p, isSelf) OnCall(sender, p, isSelf, "guild") end)
+when.OnAlly("CALL", function(sender, p, isSelf) OnCall(sender, p, isSelf, "ally") end)
+when.On("CALL_END", OnCallEnd)
+when.OnAlly("CALL_END", OnCallEnd)
 
 local function Prune()
     local now, gone = GetTime(), false

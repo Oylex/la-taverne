@@ -8,6 +8,8 @@
 local ADDON, ns = ...
 ns.PerfMark("RelayChat")
 local Relay = ns.Relay
+local RelayChat = ns.NewModule("RelayChat", "chat")
+local when = ns.WhenOn(RelayChat) -- (handlers registered only while the feature is on)
 local L = ns.L
 local core = Relay.core
 local stats, jobs = core.stats, core.jobs
@@ -289,41 +291,44 @@ local function WatchChat(job, st, tier)
     end
 end
 
-Relay:RegisterJob({
-    name = "chat", cap = "c1", offset = 0, prefix = PREFIX,
-    -- (shared guild chat turned off: not my guild's chat to carry)
-    canDo = function()
-        if not ns.AllyChat.Enabled() then return "chat" end
-    end,
-    onTake = function()
-        if not ns.db.relay.told then
-            ns.db.relay.told = true
-            ns.Print(L["You're relaying your guild's chat to the allied guilds, for the members without La Taverne. You can turn this off in Options."])
-        end
-        Pump() -- the owed lines first (replay)
-    end,
-    onRelease = function() Pump() end, -- (empties the queue)
-    watch = WatchChat,
-    beforeTick = Prune,
-    tick = Pump,
-    fightOver = Pump,
-    onLogin = function() lastRefill = GetTime() end,
-    State = function()
-        local owed = 0
-        for _, e in ipairs(buffer) do
-            if not e.covered then owed = owed + 1 end
-        end
-        return { kept = #buffer, owed = owed, queue = #queue, tokens = tokens, burst = BURST, stallOwed = STALL_OWED }
-    end,
-})
+-- (the job is the election's only while the feature is on)
+function RelayChat:OnEnable()
+    Relay:RegisterJob({
+        name = "chat", cap = "c1", offset = 0, prefix = PREFIX,
+        -- (shared guild chat turned off: not my guild's chat to carry)
+        canDo = function()
+            if not ns.AllyChat.Enabled() then return "chat" end
+        end,
+        onTake = function()
+            if not ns.db.relay.told then
+                ns.db.relay.told = true
+                ns.Print(L["You're relaying your guild's chat to the allied guilds, for the members without La Taverne. You can turn this off in Options."])
+            end
+            Pump() -- the owed lines first (replay)
+        end,
+        onRelease = function() Pump() end, -- (empties the queue)
+        watch = WatchChat,
+        beforeTick = Prune,
+        tick = Pump,
+        fightOver = Pump,
+        onLogin = function() lastRefill = GetTime() end,
+        State = function()
+            local owed = 0
+            for _, e in ipairs(buffer) do
+                if not e.covered then owed = owed + 1 end
+            end
+            return { kept = #buffer, owed = owed, queue = #queue, tokens = tokens, burst = BURST, stallOwed = STALL_OWED }
+        end,
+    })
+end
 
 -- The authors' own copies and the relay's lines, from my guild: covered.
-ns.Comm:On("CHAT", function(sender, p, isSelf)
+when.On("CHAT", function(sender, p, isSelf)
     if isSelf then return end
     Cover(sender, p.m, p.t, "author")
 end)
 
-ns.Comm:On("RCHAT", function(sender, p, isSelf)
+when.On("RCHAT", function(sender, p, isSelf)
     if isSelf then return end
     Relay:NoteProtocol(p.rp, true)
     HeardFrom("chat", ns.NameKey(sender), p.q, true)
@@ -332,7 +337,7 @@ end)
 
 -- Test mode: the test guild's chat stands in for the real guild chat (never read then). as: a
 -- test guild member without La Taverne said it (/taverne dev say), the sender only typed it.
-ns.Comm:On("GCHAT", function(sender, p, isSelf)
+when.On("GCHAT", function(sender, p, isSelf)
     if isSelf or not ns.Guild:IsSandbox() then return end
     if p.as ~= nil then
         Relay:GuildLine(p.as, p.m, p.c, nil)
@@ -345,7 +350,7 @@ end)
 -- 0, the game's own test): its text is a |K...|k code that only my guild's players see as words
 -- (the game draws them, Lua only gets the code). The allied guilds would see the code itself: not
 -- passed on.
-ns.On("CHAT_MSG_GUILD", function(text, author, _, _, _, _, _, _, _, _, _, guid, _, _, _, _, _, discordInfo)
+when.Event("CHAT_MSG_GUILD", function(text, author, _, _, _, _, _, _, _, _, _, guid, _, _, _, _, _, discordInfo)
     if ns.Guild:IsSandbox() then return end
     -- In a chat lockdown the event's values are hidden: GuildLine would drop the line anyway, and
     -- reading a hidden discordInfo's field could error (stopping the other guild chat handlers).

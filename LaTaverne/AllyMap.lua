@@ -20,7 +20,8 @@
 -- (every 30 s to 2 min, so they last RELAYED_GONE), never over a player's own position.
 local ADDON, ns = ...
 ns.PerfMark("AllyMap")
-local AllyMap = ns.NewModule("AllyMap")
+local AllyMap = ns.NewModule("AllyMap", "map")
+local when = ns.WhenOn(AllyMap) -- (handlers registered only while the feature is on)
 local L = ns.L
 
 local TICK = 2          -- seconds between looks at where I am
@@ -855,8 +856,8 @@ local function OnPosition(sender, p, isSelf, scope)
     if scope == "ally" and ns.Vouch then ns.Vouch:NoteLooks(sender, p.c, p.l) end
 end
 
-ns.Comm:On("POS", function(sender, p, isSelf) OnPosition(sender, p, isSelf, "guild") end)
-ns.Comm:OnAlly("POS", function(sender, p, isSelf) OnPosition(sender, p, isSelf, "ally") end)
+when.On("POS", function(sender, p, isSelf) OnPosition(sender, p, isSelf, "guild") end)
+when.OnAlly("POS", function(sender, p, isSelf) OnPosition(sender, p, isSelf, "ally") end)
 
 -- A player's name in a relayed batch: no codes, separators or link characters.
 local function ValidName(name)
@@ -884,7 +885,7 @@ end
 
 -- An allied guild's relay (Relay.lua): d, the places; o, the players who stopped. My guild's
 -- batches never come here (Comm.lua reads them as my guild's: only the relay hears them).
-ns.Comm:OnAlly("RMAP", function(sender, p, isSelf)
+when.OnAlly("RMAP", function(sender, p, isSelf)
     if isSelf or type(sender) ~= "string" or not ns.Relay or type(p.g) ~= "string" then return end
     local rp = tonumber(p.rp) or 0
     if rp > ns.Relay.RP then

@@ -17,7 +17,8 @@ ns.PerfMark("Recipes")
 -- the same count as the profession window). The character I play is asked live; my other
 -- characters (alts) can't be, so each one saves the recipes it knows at login, for answering
 -- for it from another character.
-local Recipes = ns.NewModule("Recipes")
+local Recipes = ns.NewModule("Recipes", "professions")
+local when = ns.WhenOn(Recipes) -- (handlers registered only while the feature is on)
 
 local SWEEP_LAST = 1500000 -- recipes go up to about 1330000 (Forever's additions), with gaps
 local SWEEP_BUDGET = 4     -- milliseconds of sweeping a frame
@@ -942,14 +943,14 @@ local function OnProfAnswer(scope, sender, p, isSelf)
     Changed()
 end
 
-ns.Comm:On("PQ", function(sender, p, isSelf) OnProfQuestion("guild", sender, p, isSelf) end)
-ns.Comm:OnAlly("PQ", function(sender, p, isSelf) OnProfQuestion("ally", sender, p, isSelf) end)
-ns.Comm:On("PA", function(sender, p, isSelf) OnProfAnswer("guild", sender, p, isSelf) end)
-ns.Comm:OnAlly("PA", function(sender, p, isSelf) OnProfAnswer("ally", sender, p, isSelf) end)
-ns.Comm:On("RQ", function(sender, p, isSelf) OnQuestion("guild", sender, p, isSelf) end)
-ns.Comm:OnAlly("RQ", function(sender, p, isSelf) OnQuestion("ally", sender, p, isSelf) end)
-ns.Comm:On("RA", function(sender, p, isSelf) OnAnswer("guild", sender, p, isSelf) end)
-ns.Comm:OnAlly("RA", function(sender, p, isSelf) OnAnswer("ally", sender, p, isSelf) end)
+when.On("PQ", function(sender, p, isSelf) OnProfQuestion("guild", sender, p, isSelf) end)
+when.OnAlly("PQ", function(sender, p, isSelf) OnProfQuestion("ally", sender, p, isSelf) end)
+when.On("PA", function(sender, p, isSelf) OnProfAnswer("guild", sender, p, isSelf) end)
+when.OnAlly("PA", function(sender, p, isSelf) OnProfAnswer("ally", sender, p, isSelf) end)
+when.On("RQ", function(sender, p, isSelf) OnQuestion("guild", sender, p, isSelf) end)
+when.OnAlly("RQ", function(sender, p, isSelf) OnQuestion("ally", sender, p, isSelf) end)
+when.On("RA", function(sender, p, isSelf) OnAnswer("guild", sender, p, isSelf) end)
+when.OnAlly("RA", function(sender, p, isSelf) OnAnswer("ally", sender, p, isSelf) end)
 
 -- Login ---------------------------------------------------------------------------
 

@@ -34,7 +34,8 @@
 --   Members and pending players carry their allied guild's tag ("tag").
 local ADDON, ns = ...
 ns.PerfMark("Groups")
-local Groups = ns.NewModule("Groups")
+local Groups = ns.NewModule("Groups", "groupfinder")
+local when = ns.WhenOn(Groups) -- (handlers registered only while the feature is on)
 local L = ns.L
 
 local HEARTBEAT = 60         -- leader re-sends the listing this often
@@ -148,8 +149,8 @@ end
 local handlerOf = {}
 local function OnBoth(msgType, fn)
     handlerOf[msgType] = fn
-    ns.Comm:On(msgType, function(sender, p, isSelf) fn(sender, p, isSelf, "guild") end)
-    ns.Comm:OnAlly(msgType, function(sender, p, isSelf) fn(sender, p, isSelf, "ally") end)
+    when.On(msgType, function(sender, p, isSelf) fn(sender, p, isSelf, "guild") end)
+    when.OnAlly(msgType, function(sender, p, isSelf) fn(sender, p, isSelf, "ally") end)
 end
 
 -- Where to reach a player: my guild, or the alliance channel.

@@ -1348,7 +1348,9 @@ end
 -- probably can (Players.lua: online, and their last hello before my login said they could).
 local HELLO_FRESH = 9 * 60
 function Relay:CountOthers(job)
-    local cap = JOBS[job or "chat"].cap
+    local spec = JOBS[job or "chat"]
+    if not spec then return 0, 0, true, 0 end -- (its feature is off here)
+    local cap = spec.cap
     local count, away, probable = 0, 0, 0
     for _, h in ipairs(ns.Presence:GetGuildHellos(HELLO_FRESH)) do
         local can = false

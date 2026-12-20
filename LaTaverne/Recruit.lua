@@ -26,7 +26,8 @@
 -- Each one again every HEARTBEAT while on; someone silent for EXPIRE is gone.
 local ADDON, ns = ...
 ns.PerfMark("Recruit")
-local Recruit = ns.NewModule("Recruit")
+local Recruit = ns.NewModule("Recruit", "recruiting")
+local when = ns.WhenOn(Recruit) -- (handlers registered only while the feature is on)
 local L = ns.L
 
 local HEARTBEAT = 60
@@ -558,8 +559,8 @@ local function OnCandidateOff(sender, _, isSelf, scope)
 end
 
 for msgType, fn in pairs({ RCT = OnRecruiter, RCT_OFF = OnRecruiterOff, JOIN = OnCandidate, JOIN_OFF = OnCandidateOff }) do
-    ns.Comm:On(msgType, function(sender, p, isSelf) fn(sender, p, isSelf, "guild") end)
-    ns.Comm:OnAlly(msgType, function(sender, p, isSelf) fn(sender, p, isSelf, "ally") end)
+    when.On(msgType, function(sender, p, isSelf) fn(sender, p, isSelf, "guild") end)
+    when.OnAlly(msgType, function(sender, p, isSelf) fn(sender, p, isSelf, "ally") end)
 end
 
 -- Timers and events -------------------------------------------------------------------------

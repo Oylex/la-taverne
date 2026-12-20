@@ -15,7 +15,7 @@ local ADDON, ns = ...
 ns.PerfMark("InviteCard")
 local L = ns.L
 
-local InviteCard = ns.NewModule("InviteCard")
+local InviteCard = ns.NewModule("InviteCard", "groupfinder")
 
 local REMINDER_AFTER = 120 -- seconds after the sound, when I still haven't answered
 local BINDING = "LATAVERNE_WAITING"

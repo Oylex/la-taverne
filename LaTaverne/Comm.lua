@@ -294,7 +294,7 @@ function Comm:OnScope(scope, msgType, fn)
     handlers[scope] = handlers[scope] or {}
     handlers[scope][msgType] = handlers[scope][msgType] or {}
     table.insert(handlers[scope][msgType], fn)
-    ns.perf.owners[fn] = ns.CallerFile()
+    ns.perf.owners[fn] = ns.perf.owners[fn] or ns.CallerFile()
 end
 
 -- via: "ally" for my guild's messages read from the alliance channel (OnAllyMessage), nil

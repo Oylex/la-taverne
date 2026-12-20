@@ -13,7 +13,8 @@
 -- and put them back, in time order, each time the window rebuilds its chat.
 local ADDON, ns = ...
 ns.PerfMark("AllyChat")
-local AllyChat = ns.NewModule("AllyChat")
+local AllyChat = ns.NewModule("AllyChat", "chat")
+local when = ns.WhenOn(AllyChat) -- (handlers registered only while the feature is on)
 local L = ns.L
 
 local LOG_MAX = 200
@@ -575,7 +576,7 @@ local function IsCopy(guild, author, text, t, source)
     return false
 end
 
-ns.Comm:OnAlly("CHAT", function(sender, payload, isSelf)
+when.OnAlly("CHAT", function(sender, payload, isSelf)
     if isSelf or not Enabled() then return end
     if IsCopy(payload.g, sender, payload.m, payload.t, "author") then
         AllyChat.stats.copies = AllyChat.stats.copies + 1
@@ -605,7 +606,7 @@ local function ValidAuthor(name)
         and not name:find("[%c|%[%]:]")
 end
 
-ns.Comm:OnAlly("RCHAT", function(sender, payload, isSelf)
+when.OnAlly("RCHAT", function(sender, payload, isSelf)
     if isSelf or not Enabled() or not ns.Relay then return end
     local rp = tonumber(payload.rp) or 0
     if rp > ns.Relay.RP then
@@ -656,7 +657,7 @@ end)
 -- Sandbox only: a fake guild mate typed in the fake guild chat. as: a test guild member without
 -- La Taverne said it (/taverne dev say, typed by the sender): shown under that name, without
 -- the sender's own class and GUID.
-ns.Comm:On("GCHAT", function(sender, payload, isSelf)
+when.On("GCHAT", function(sender, payload, isSelf)
     if isSelf or not ns.Guild:IsSandbox() then return end
     if payload.as ~= nil then
         if not ValidAuthor(payload.as) then return end

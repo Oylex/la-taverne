@@ -338,10 +338,31 @@ local function NewNs(c)
     else
         ns.db = { relay = { help = true, told = true } }
     end
-    function ns.NewModule(name)
-        local m = { name = name }
+    -- Modules (Core.lua): every feature on; handlers queued with WhenOn, registered at Enable.
+    ns.modules = {}
+    function ns.NewModule(name, feature)
+        local m = { name = name, feature = feature }
+        ns.modules[#ns.modules + 1] = m
         ns[name] = m
         return m
+    end
+    function ns.WhenOn(m)
+        m.queue = m.queue or {}
+        local function Queue(kind)
+            return function(what, fn) table.insert(m.queue, { kind = kind, what = what, fn = fn }) end
+        end
+        return { On = Queue("On"), OnAlly = Queue("OnAlly"), Event = Queue("Event") }
+    end
+    function ns.FeatureOn() return true end
+    function ns.EnableModules()
+        for _, m in ipairs(ns.modules) do
+            for _, q in ipairs(m.queue or {}) do
+                if q.kind == "On" then ns.Comm:On(q.what, q.fn)
+                elseif q.kind == "OnAlly" then ns.Comm:OnAlly(q.what, q.fn)
+                else ns.On(q.what, q.fn) end
+            end
+            if m.OnEnable then m:OnEnable() end
+        end
     end
     -- Fields modules add to others' messages (Core.lua): the relay's in the hellos.
     local fields = {}
@@ -471,6 +492,7 @@ function Client:Login(allyDelay)
         setfenv(chunk, env)
         chunk("LaTaverne", self.ns)
     end
+    self.ns.EnableModules()
     self.relay = self.ns.Relay
     if self.relay then
         self.jobs = self:Upvalue(self.relay.IsHolding, "jobs")

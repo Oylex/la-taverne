@@ -97,9 +97,10 @@ end
 
 local function StepsSection(out)
     out[#out + 1] = ""
-    out[#out + 1] = "===== OnInit and OnLogin, per module (memory grown, time) ====="
+    out[#out + 1] = "===== OnEnable, OnInit and OnLogin, per module (memory grown, time) ====="
     local rows = {}
     for name, s in pairs(ns.perf.steps) do
+        if s.enableKb then rows[#rows + 1] = { format("%s enable", name), s.enableKb, s.enableMs } end
         rows[#rows + 1] = { format("%s init", name), s.initKb or 0, s.initMs or 0 }
         if s.loginKb then rows[#rows + 1] = { format("%s login", name), s.loginKb, s.loginMs } end
     end

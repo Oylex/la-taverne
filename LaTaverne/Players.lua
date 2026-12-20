@@ -23,7 +23,8 @@
 --   AVAIL_OFF  player -> all   not available anymore (or paused)
 local ADDON, ns = ...
 ns.PerfMark("Players")
-local Players = ns.NewModule("Players")
+local Players = ns.NewModule("Players", "groupfinder")
+local when = ns.WhenOn(Players) -- (handlers registered only while the feature is on)
 local L = ns.L
 
 local HEARTBEAT = 60
@@ -71,8 +72,8 @@ end
 -- Scopes, like the group finder ---------------------------------------------------------------
 
 local function OnBoth(msgType, fn)
-    ns.Comm:On(msgType, function(sender, p, isSelf) fn(sender, p, isSelf, "guild") end)
-    ns.Comm:OnAlly(msgType, function(sender, p, isSelf) fn(sender, p, isSelf, "ally") end)
+    when.On(msgType, function(sender, p, isSelf) fn(sender, p, isSelf, "guild") end)
+    when.OnAlly(msgType, function(sender, p, isSelf) fn(sender, p, isSelf, "ally") end)
 end
 
 local function Shared()

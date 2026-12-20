@@ -3,6 +3,8 @@
 local ADDON, ns = ...
 ns.PerfMark("RelayMap")
 local Relay = ns.Relay
+local RelayMap = ns.NewModule("RelayMap", "map")
+local when = ns.WhenOn(RelayMap) -- (handlers registered only while the feature is on)
 local core = Relay.core
 local stats, jobs, meter = core.stats, core.jobs, core.meter
 local Measure, MarkFree, Note, Record, Release, HeardFrom, SendingPaused, Hash, IsSecret =
@@ -218,35 +220,38 @@ local function Busy(pct, now)
     end
 end
 
-Relay:RegisterJob({
-    name = "map", cap = "m1", offset = 5, prefix = MAP_PREFIX,
-    onTake = function() mapBatchAt, mapFullAt = 0, 0 end, -- everyone at once (a full refresh)
-    onRelease = function() mapSlow, mapBusySince = false, nil end,
-    watch = WatchMap,
-    tick = PumpMap,
-    busy = Busy,
-    -- OpenMap's positions reach me even without OpenMap.
-    onLogin = function()
-        if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
-            pcall(C_ChatInfo.RegisterAddonMessagePrefix, OPENMAP_PREFIX)
-        end
-    end,
-    State = function()
-        local now = GetTime()
-        local st = { kept = 0, recent = 0, stops = 0, slow = mapSlow, heardFrom = 0, skippedFrom = 0 }
-        for _, e in pairs(places) do
-            st.kept = st.kept + 1
-            if now - e.heard < 60 then st.recent = st.recent + 1 end
-        end
-        for _ in pairs(gone) do st.stops = st.stops + 1 end
-        for _ in pairs(mapHeardFrom) do st.heardFrom = st.heardFrom + 1 end
-        for _ in pairs(mapSkippedFrom) do st.skippedFrom = st.skippedFrom + 1 end
-        return st
-    end,
-})
+-- (the job is the election's only while the feature is on)
+function RelayMap:OnEnable()
+    Relay:RegisterJob({
+        name = "map", cap = "m1", offset = 5, prefix = MAP_PREFIX,
+        onTake = function() mapBatchAt, mapFullAt = 0, 0 end, -- everyone at once (a full refresh)
+        onRelease = function() mapSlow, mapBusySince = false, nil end,
+        watch = WatchMap,
+        tick = PumpMap,
+        busy = Busy,
+        -- OpenMap's positions reach me even without OpenMap.
+        onLogin = function()
+            if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
+                pcall(C_ChatInfo.RegisterAddonMessagePrefix, OPENMAP_PREFIX)
+            end
+        end,
+        State = function()
+            local now = GetTime()
+            local st = { kept = 0, recent = 0, stops = 0, slow = mapSlow, heardFrom = 0, skippedFrom = 0 }
+            for _, e in pairs(places) do
+                st.kept = st.kept + 1
+                if now - e.heard < 60 then st.recent = st.recent + 1 end
+            end
+            for _ in pairs(gone) do st.stops = st.stops + 1 end
+            for _ in pairs(mapHeardFrom) do st.heardFrom = st.heardFrom + 1 end
+            for _ in pairs(mapSkippedFrom) do st.skippedFrom = st.skippedFrom + 1 end
+            return st
+        end,
+    })
+end
 
 -- My guild's map relay's batches: it's still there.
-ns.Comm:On("RMAP", function(sender, p, isSelf)
+when.On("RMAP", function(sender, p, isSelf)
     if isSelf then return end
     Relay:NoteProtocol(p.rp, true)
     HeardFrom("map", ns.NameKey(sender), p.q)
@@ -255,7 +260,7 @@ end)
 -- OpenMap's messages to my guild: "L1 map x y class level" (tab-separated), "L0" stopped.
 -- OpenMap needn't be installed here (OnLogin registers its prefix). Test mode: never the real
 -- guild's (walkers stand in, below).
-ns.On("CHAT_MSG_ADDON", function(prefix, text, channel, sender)
+when.Event("CHAT_MSG_ADDON", function(prefix, text, channel, sender)
     if IsSecret(prefix) or IsSecret(text) or IsSecret(channel) or IsSecret(sender) then return end
     if prefix ~= OPENMAP_PREFIX or channel ~= "GUILD" or ns.Guild:IsSandbox() then return end
     if type(text) ~= "string" or #text > 120 or type(sender) ~= "string" then return end
@@ -270,7 +275,7 @@ end)
 -- Test mode: a made-up test guild member without La Taverne who shares through OpenMap, walking
 -- a circle around where I stood (/taverne dev walk). Every test guild candidate hears it (OMLOC on
 -- the test guild's channel), as OpenMap's messages reach a real guild.
-ns.Comm:On("OMLOC", function(sender, p, isSelf)
+when.On("OMLOC", function(sender, p, isSelf)
     if isSelf or not ns.Guild:IsSandbox() then return end
     if p.off then Relay:MapStop(p.as) else Relay:MapPlace(p.as, p.m, p.x, p.y, p.c, p.l) end
 end)

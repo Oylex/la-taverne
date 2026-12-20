@@ -56,7 +56,7 @@ ns.PerfMark("Schedule")
 -- Saved: ns.db.sched[world], world = my guild (with "test:" in test mode, so real and test never
 -- mix): { recs = { [id] = rec }, signups = { [character] = { [id] = signup } },
 -- reminded = { [character] = ... }, notes = { [character] = { [id] = what I last saw } } }.
-local Schedule = ns.NewModule("Schedule")
+local Schedule = ns.NewModule("Schedule", "groupfinder")
 
 local WEEK = 7 * 24 * 3600
 local AHEAD_MAX = WEEK            -- how far ahead a group can be planned

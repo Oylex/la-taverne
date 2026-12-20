@@ -210,7 +210,7 @@ function ns.On(event, fn)
         eventFrame:RegisterEvent(event)
     end
     table.insert(eventHandlers[event], fn)
-    ns.perf.owners[fn] = ns.CallerFile()
+    ns.perf.owners[fn] = ns.perf.owners[fn] or ns.CallerFile()
 end
 
 eventFrame:SetScript("OnEvent", function(_, event, ...)
@@ -219,14 +219,59 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
     end
 end)
 
--- Modules get OnInit (saved variables loaded) and OnLogin (player in the world).
+-- Modules get OnEnable (saved variables loaded: registers what answers others, the Comm handlers
+-- and game events), OnInit (right after: saved data set up) and OnLogin (player in the world).
+-- feature: the part of La Taverne the module belongs to (plan 20), nil for the core. A feature
+-- that's off (ns.db.modules[key] == false; absent = on) gets OnInit only: its data stays set up,
+-- but it answers nobody, listens to no event and starts nothing (OnEnable and OnLogin skipped).
+-- Turning one on or off takes a /reload.
 ns.modules = {}
 
-function ns.NewModule(name)
-    local module = { name = name }
+-- The features, in this order (plan 20). Keys are saved: never renamed.
+ns.FEATURES = { "chat", "groupfinder", "map", "professions", "recruiting", "autoinvite" }
+
+function ns.NewModule(name, feature)
+    local module = { name = name, feature = feature }
     ns.modules[#ns.modules + 1] = module
     ns[name] = module
     return module
+end
+
+-- Is this feature on? (nil: the core, always on.) Read once at load: a change needs a /reload.
+local featuresOff -- [key] = true, from ns.db.modules at ADDON_LOADED
+function ns.FeatureOn(key)
+    if key == nil then return true end
+    return not (featuresOff and featuresOff[key])
+end
+
+local function ModuleOn(module) return ns.FeatureOn(module.feature) end
+
+-- For a feature's file: what it registers where it's written (Comm handlers, game events), done
+-- only when its feature is on, just before the module's OnEnable.
+--   local when = ns.WhenOn(Module)
+--   when.On("LIST", fn)  when.OnAlly("LIST", fn)  when.Event("CHAT_MSG_GUILD", fn)
+function ns.WhenOn(module)
+    module.queue = module.queue or {}
+    local function Queue(kind)
+        return function(what, fn)
+            ns.perf.owners[fn] = ns.CallerFile() -- (the file it's written in, for /taverne perf)
+            table.insert(module.queue, { kind = kind, what = what, fn = fn })
+        end
+    end
+    return { On = Queue("On"), OnAlly = Queue("OnAlly"), Event = Queue("Event") }
+end
+
+local function Enable(module)
+    for _, q in ipairs(module.queue or {}) do
+        if q.kind == "On" then
+            ns.Comm:On(q.what, q.fn)
+        elseif q.kind == "OnAlly" then
+            ns.Comm:OnAlly(q.what, q.fn)
+        else
+            ns.On(q.what, q.fn)
+        end
+    end
+    if module.OnEnable then module:OnEnable() end
 end
 
 -- Fields a module adds to messages another one sends (plan 20): my hellos (HI on the alliance
@@ -370,6 +415,13 @@ ns.On("ADDON_LOADED", function(name)
     -- Saved before cache versions existed: taken as the current one (nothing known to be wrong).
     if ns.db.cacheVersion ~= nil and ns.db.cacheVersion ~= CACHE_VERSION then ns.ClearCache() end
     ns.db.cacheVersion = CACHE_VERSION
+    featuresOff = {}
+    for key, on in pairs(ns.db.modules or {}) do
+        if on == false then featuresOff[key] = true end
+    end
+    for _, module in ipairs(ns.modules) do
+        if (module.OnEnable or module.queue) and ModuleOn(module) then MeasuredStep("enable", module, Enable) end
+    end
     for _, module in ipairs(ns.modules) do
         if module.OnInit then MeasuredStep("init", module, module.OnInit) end
     end
@@ -377,7 +429,7 @@ end)
 
 ns.On("PLAYER_LOGIN", function()
     for _, module in ipairs(ns.modules) do
-        if module.OnLogin then MeasuredStep("login", module, module.OnLogin) end
+        if module.OnLogin and ModuleOn(module) then MeasuredStep("login", module, module.OnLogin) end
     end
 end)
 
@@ -890,6 +942,7 @@ SlashCmdList.LATAVERNE = function(msg)
             ns.Print("/taverne recruit [on | off] - recruiting: my flags, and the recruiters and candidates heard")
             ns.Print("/taverne who <name> - look a name up in the guild roster")
             ns.Print("/taverne probe - measurements for the plans (list)")
+            ns.Print("/taverne modules [<feature> on | off] - La Taverne's features, on or off (then /reload)")
         end
     end
 end
