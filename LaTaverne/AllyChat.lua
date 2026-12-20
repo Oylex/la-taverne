@@ -547,13 +547,20 @@ end
 -- repeated): it shows. Two relays' copies carry the time each one saw the guild line, a second
 -- or two apart: closer than that (RELAYS_WINDOW), so a line typed again across a relay handover
 -- still shows. Kept 15 min.
+-- A late copy from the author (held in a fight: it arrives LATE or more after it was typed),
+-- with a text that doesn't match: the relay's copy of it may carry another text (the relay's
+-- profanity filter changes the line it gets, not what the author typed). Then any relay copy of
+-- the same author and guild from about then covers it, each relay copy only once (reported
+-- 2026-12-19: lines seen twice after a boss fight).
 local COPY_WINDOW, RELAYS_WINDOW, COPY_KEEP = 10, 3, 15 * 60
-local copies = {} -- [guild \0 author \0 key] = { { t = server time, src = source }, ... }
+local copies = {}   -- [guild \0 author \0 key] = { { t = server time, src = source }, ... }
+local byAuthor = {} -- [guild \0 author] = { { t, src, matched } }: the relays' copies, any text
 
 local function IsCopy(guild, author, text, t, source)
     local key = AllyChat.TextKey(text)
     if not key or type(guild) ~= "string" or type(author) ~= "string" then return false end
-    local id = strtrim(guild):lower() .. "\0" .. ns.NameKey(author) .. "\0" .. key
+    local who = strtrim(guild):lower() .. "\0" .. ns.NameKey(author)
+    local id = who .. "\0" .. key
     local now = GetServerTime()
     t = tonumber(t) or now
     source = source == "author" and "\0" or ns.NameKey(source) or "?"
@@ -561,16 +568,38 @@ local function IsCopy(guild, author, text, t, source)
     if list then
         for _, seen in ipairs(list) do
             local window = (seen.src ~= "\0" and source ~= "\0") and RELAYS_WINDOW or COPY_WINDOW
-            if seen.src ~= source and math.abs(seen.t - t) <= window then return true end
+            if seen.src ~= source and math.abs(seen.t - t) <= window then
+                seen.matched = true
+                return true
+            end
         end
     else
         list = {}
         copies[id] = list
     end
-    list[#list + 1] = { t = t, src = source }
+    local entry = { t = t, src = source }
+    list[#list + 1] = entry
+    local mine = byAuthor[who]
+    if source == "\0" and now - t >= LATE and mine then
+        for _, seen in ipairs(mine) do
+            if not seen.entry.matched and math.abs(seen.entry.t - t) <= COPY_WINDOW then
+                seen.entry.matched = true
+                entry.matched = true
+                return true
+            end
+        end
+    end
+    if source ~= "\0" then
+        mine = mine or {}
+        byAuthor[who] = mine
+        mine[#mine + 1] = { entry = entry }
+    end
     if math.random(1, 50) == 1 then
         for other, seen in pairs(copies) do
             if now - seen[#seen].t > COPY_KEEP then copies[other] = nil end
+        end
+        for other, seen in pairs(byAuthor) do
+            if now - seen[#seen].entry.t > COPY_KEEP then byAuthor[other] = nil end
         end
     end
     return false
@@ -578,7 +607,15 @@ end
 
 when.OnAlly("CHAT", function(sender, payload, isSelf)
     if isSelf or not Enabled() then return end
+    -- (no guild name: sent while the game hid it, in a fight; the one the sender is known in)
+    if type(payload.g) ~= "string" and ns.Vouch then payload.g = ns.Vouch:GetGuild(sender) end
     if IsCopy(payload.g, sender, payload.m, payload.t, "author") then
+        AllyChat.stats.copies = AllyChat.stats.copies + 1
+        return
+    end
+    -- Late lines turned off (Options): one typed in a fight that arrives LATE or more after.
+    local typed = tonumber(payload.t)
+    if ns.db.allyChat.showLate == false and typed and GetServerTime() - typed >= LATE then
         AllyChat.stats.copies = AllyChat.stats.copies + 1
         return
     end
@@ -783,6 +820,12 @@ ns.RegisterOptions({ feature = "chat", order = 30, build = function(S)
         L["Allied players without La Taverne: their guild's relay passes their lines on, but your answers never reach them."],
         L["A grey lynx in front of their lines (a grey dot when the lynx is turned off)."] },
         function() return ns.db.allyChat.markRelayed ~= false end, function(on) ns.db.allyChat.markRelayed = on end)
+    -- Lines held during their author's fight arrive late, with the time they were typed (their
+    -- guild's relay often passed them on already): off, they're left out.
+    S.Check(L["Show allied lines that arrive late"], { L["Show allied lines that arrive late"],
+        L["A line typed during a boss fight can only leave once the fight is over: it shows then, with the time it was typed."],
+        L["Off: those late lines are left out. Usually their guild's relay already passed them on in time; when it didn't, you miss them."] },
+        function() return ns.db.allyChat.showLate ~= false end, function(on) ns.db.allyChat.showLate = on end)
     local share
     if AllyChat:CanTurnOff() then
         share = S.Check(L["Share guild chat with the allied guilds"], { L["Share guild chat with the allied guilds"],
