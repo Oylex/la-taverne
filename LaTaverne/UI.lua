@@ -5974,7 +5974,7 @@ local function BuildPlayersPanel()
 
     function p:Refresh()
         local P = ns.Players
-        P:AskWho() -- who runs La Taverne (at most every 30 s)
+        ns.Presence:AskWho() -- who runs La Taverne (at most once a minute)
         local active = P:IsActive()
         self.avail:SetShown(not active)
         self.avail:SetEnabled(not ns.InParty() and not ns.Groups:GetMine())
