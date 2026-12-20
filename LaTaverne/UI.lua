@@ -1166,7 +1166,7 @@ local function InitAllianceRow(row, item)
         -- (a guild nobody of was ever seen: greyed)
         if item.never then row:SetAlpha(0.5) end
         row.title:SetText(item.name .. "  |cff8fb8e8[" .. (item.tag or "?") .. "]|r"
-            .. (item.mine and ("  |cff808080" .. L["your guild"] .. "|r") or ""))
+            .. (item.mine and ("  |cff20ff20" .. L["your guild"] .. "|r") -- (green, like the activity and the channel) or ""))
         row.side:SetText(item.side or "")
         row.relay:SetText(item.relay or "")
     elseif player then
