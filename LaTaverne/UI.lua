@@ -1381,7 +1381,32 @@ function BuildNetworkPanel()
             end)
         end
     end)
-    search:SetScript("OnTextChanged", function(_, user) if user then wipe(p.order) p:Refresh() end end)
+    -- An x in the box while it holds text: clears it (as Escape, the Professions page's way).
+    local clear = CreateFrame("Button", nil, search)
+    clear:SetSize(14, 14)
+    clear:SetPoint("RIGHT", -4, 0)
+    clear.icon = clear:CreateTexture(nil, "ARTWORK")
+    clear.icon:SetAllPoints()
+    clear.icon:SetTexture("Interface\\FriendsFrame\\ClearBroadcastIcon")
+    clear.icon:SetAlpha(0.6)
+    clear:SetScript("OnEnter", function(self) self.icon:SetAlpha(1) end)
+    clear:SetScript("OnLeave", function(self) self.icon:SetAlpha(0.6) end)
+    clear:Hide()
+    search:SetTextInsets(0, 18, 0, 0)
+    local function ClearSearch()
+        search:SetText("")
+        clear:Hide()
+        wipe(p.order)
+        p:Refresh()
+    end
+    clear:SetScript("OnClick", ClearSearch)
+    search:SetScript("OnEscapePressed", function(self)
+        if (self:GetText() or "") ~= "" then ClearSearch() else self:ClearFocus() end
+    end)
+    search:SetScript("OnTextChanged", function(self, user)
+        clear:SetShown((self:GetText() or "") ~= "")
+        if user then wipe(p.order) p:Refresh() end
+    end)
 
     -- A part's title: folds it (for the session).
     local function Head(rows, part, text)
