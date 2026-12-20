@@ -2735,6 +2735,10 @@ function InitPlayerRow(row, e)
         row.nameHit:EnableMouse(true)
         row.nameHit:SetScript("OnEnter", function(self) if self.tooltip then ShowTooltip(self, self.tooltip) end end)
         row.nameHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        -- Right-click: favorite, whisper (PlayerTip.lua).
+        row.nameHit:SetScript("OnMouseUp", function(self, button)
+            if button == "RightButton" and self.name then ns.PlayerTip.Menu(self, self.name, self.info) end
+        end)
         -- The second line is cut short: its tooltip has every dungeon and the whole note.
         row.detailHit = CreateFrame("Frame", nil, row.player)
         row.detailHit:SetPoint("TOPLEFT", row.detail, "TOPLEFT")
@@ -2810,14 +2814,21 @@ function InitPlayerRow(row, e)
     local pc = e.partnerCall
     local pk = pc and ns.Calls.Kind(pc.kind)
     local callMark = pk and (" |T" .. pk.icon .. ":14:14|t") or ""
-    row.name:SetText(NameText(e.name, e.class, tag) .. callMark .. vouchMark .. level .. afk .. verText)
-    local nameTip = ns.PlayerTip.Lines(e.name, { class = e.class, level = e.level or (a and a.level), tag = tag,
-        afk = a and a.afk })
+    -- A favorite: the star after the name. Offline (a favorite, from what was last seen): greyed.
+    local star = ns.Favorites.Is(e.name) and (" " .. ns.Favorites.Star(13)) or ""
+    local offline = e.tier == "offline"
+    row.name:SetText((offline and ("|cff9d9d9d" .. e.name .. "|r" .. (tag and ("  |cff8fb8e8[" .. tag .. "]|r") or ""))
+        or NameText(e.name, e.class, tag)) .. star .. callMark .. vouchMark .. level .. afk .. verText)
+    local nameInfo = { class = e.class, level = e.level or (a and a.level), tag = tag, afk = a and a.afk,
+        offline = offline or nil, seen = offline and e.seen or nil }
+    local nameTip = ns.PlayerTip.Lines(e.name, nameInfo)
     if pk then
         nameTip[#nameTip + 1] = "|T" .. pk.icon .. ":14:14|t |cff59bfff" .. pk.text .. "|r  |cffb0b0b0"
             .. (ns.ZoneName(pc.zone) or "") .. ", " .. format(L["%d min left"], math.max(1, math.ceil(((pc.ends or 0) - GetServerTime()) / 60))) .. "|r"
     end
+    if not ns.IsMe(e.name) then nameTip[#nameTip + 1] = "|cff808080" .. L["Right-click: favorite, whisper."] .. "|r" end
     row.nameHit.tooltip = nameTip
+    row.nameHit.name, row.nameHit.info = e.name, nameInfo
     -- Available: a second line (roles, dungeons, note). The others: one line, the name centered.
     local available = e.tier == "available"
     row.name:ClearAllPoints()
@@ -2837,8 +2848,14 @@ function InitPlayerRow(row, e)
     -- The hover area covers the text, not the empty end of the line.
     local textWidth, lineWidth = row.detail:GetStringWidth() or 0, row.detail:GetWidth() or 0
     row.detailHit:SetWidth(math.max(20, (lineWidth > 0 and math.min(textWidth, lineWidth)) or textWidth))
-    row.invite:SetShown(e.tier ~= "none")
-    row.noAddon:SetShown(e.tier == "none")
+    row.invite:SetShown(e.tier ~= "none" and not offline)
+    row.whisper:SetShown(not offline)
+    -- (offline: when last seen, in the invite button's place)
+    row.noAddon:SetText(offline and (e.seen and format(L["Last seen %s"], ns.UIKit.Ago(e.seen)) or L["offline"])
+        or L["Doesn't have La Taverne"])
+    row.noAddon:ClearAllPoints()
+    row.noAddon:SetPoint("RIGHT", offline and row.player or row.whisper, offline and "RIGHT" or "LEFT", offline and -12 or -10, 0)
+    row.noAddon:SetShown(e.tier == "none" or offline)
     local ok, reason = CanInvite(e)
     row.invite:SetEnabled(ok)
     row.invite:SetScript("OnEnter", function(self)

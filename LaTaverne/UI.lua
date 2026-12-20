@@ -1003,6 +1003,7 @@ local function PlayerMenu(name, canWho)
                 tip:AddLine(L["The game says which guild this player is in: proof no player can fake. One search every few seconds."], 1, 1, 1, true)
             end)
         end
+        ns.Favorites.MenuButton(root, name)
         root:CreateButton(L["Whisper"], function() Whisper(name) end)
         root:CreateButton(L["Invite to a group"], function() InviteToGroup(name) end)
     end
@@ -1122,7 +1123,8 @@ local function InitAllianceRow(row, item)
         local p = item.player
         -- Not heard from lately (or only seen before this session): greyed.
         if item.mine then
-            row.name:SetText(p.online and NameText(p.name, p.class) or ("|cff9d9d9d" .. p.name .. "|r"))
+            row.name:SetText((p.online and NameText(p.name, p.class) or ("|cff9d9d9d" .. p.name .. "|r"))
+                .. (ns.Favorites.Is(p.name) and (" " .. ns.Favorites.Star(13)) or ""))
             local ver = ns.Comm:GetVersion(p.name)
             local old = ver and ns.version ~= "?" and ns.CompareVersions(ver, ns.version) < 0
             -- The version always, and "(old version)" after it in orange when it's behind mine.
@@ -1133,7 +1135,8 @@ local function InitAllianceRow(row, item)
                 offline = not p.online, seen = p.seen })
         else
             local short = VOUCH_SHORT[p.state]
-            row.name:SetText(p.online and NameText(p.name, p.class) or ("|cff9d9d9d" .. p.name .. "|r"))
+            row.name:SetText((p.online and NameText(p.name, p.class) or ("|cff9d9d9d" .. p.name .. "|r"))
+                .. (ns.Favorites.Is(p.name) and (" " .. ns.Favorites.Star(13)) or ""))
             if p.remembered then
                 row.state:SetText("|cff808080" .. L["Not heard since you logged in"] .. "|r")
             else

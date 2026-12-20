@@ -1894,6 +1894,16 @@ if GetLocale() == "frFR" then
     L["Who can make a recipe, in your guild and the allied guilds."] = "Qui peut fabriquer une recette, dans votre guilde et les guildes alliées."
     L["Players looking for a guild, and the guilds recruiting."] = "Les joueurs qui cherchent une guilde, et les guildes qui recrutent."
     L["Party invites for guild members who type a keyword."] = "Des invitations de groupe pour les membres de la guilde qui écrivent un mot-clé."
+
+    -- Favorites (PlayerTip.lua, feedback 2026-12-19)
+    L["Favorite"] = "Favori"
+    L["Add to favorites"] = "Ajouter aux favoris"
+    L["Remove from favorites"] = "Retirer des favoris"
+    L["%s is in your favorites."] = "%s est dans vos favoris."
+    L["Right-click: favorite, whisper."] = "Clic droit : favori, chuchoter."
+    L["Favorites online (%d)"] = "Favoris en ligne (%d)"
+    L["Favorites offline (%d)"] = "Favoris hors ligne (%d)"
+    L["Last seen %s"] = "Vu %s"
 end
 
 -- Role helpers ----------------------------------------------------------------------

@@ -68,6 +68,7 @@ function PlayerTip.Show(owner, name, info, extra)
     local lines = PlayerTip.Lines(name, info)
     if type(extra) == "function" then extra = extra() end
     for _, line in ipairs(extra or {}) do lines[#lines + 1] = line end
+    if not ns.IsMe(name) then lines[#lines + 1] = "|cff808080" .. L["Right-click: favorite, whisper."] .. "|r" end
     ns.UIKit.ShowTooltip(owner, lines)
 end
 
@@ -90,6 +91,9 @@ function PlayerTip.Hit(parent, label)
         if self.name then PlayerTip.Show(self, self.name, self.info, self.extra) end
     end)
     hit:SetScript("OnLeave", GameTooltip_Hide)
+    hit:SetScript("OnMouseUp", function(self, button)
+        if button == "RightButton" and self.name then PlayerTip.Menu(self, self.name, self.info) end
+    end)
     function hit:Set(name, info, extra)
         self.name, self.info, self.extra = name, info, extra
         local width = label:GetStringWidth() or 0
@@ -100,3 +104,97 @@ function PlayerTip.Hit(parent, label)
     end
     return hit
 end
+
+-- Favorites ----------------------------------------------------------------------------------
+-- Players I keep an eye on (asked 2026-12-19): a star after their name, their own sections in
+-- the Group finder (online, and offline from what was last seen of them). Saved for the account,
+-- never sent: nobody knows they're someone's favorite.
+-- ns.db.favorites = { [name key] = { name, class, level, tag, seen } }
+
+local Favorites = {}
+ns.Favorites = Favorites
+
+local STAR = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"
+
+function Favorites.Star(size)
+    size = size or 14
+    return "|T" .. STAR .. ":" .. size .. ":" .. size .. "|t"
+end
+
+function Favorites.Is(name)
+    local key = name and ns.NameKey(name)
+    return key ~= nil and ns.db.favorites ~= nil and ns.db.favorites[key] ~= nil
+end
+
+-- What's known of them now, kept for when they're offline.
+local function Info(name, info)
+    info = info or {}
+    local member = ns.Guild:GetMember(name)
+    local heard = ns.Presence:Get(name)
+    local looks = not member and ns.Vouch:Looks(name) or nil
+    local guild = not member and (info.guild or (looks and looks.guild)) or nil
+    return {
+        name = name,
+        class = info.class or (member and member.class) or (heard and heard.class) or (looks and looks.class),
+        level = tonumber(info.level) or (member and member.level) or (heard and heard.level) or (looks and looks.level),
+        tag = info.tag or (guild and ns.Alliance:GetTag(guild)) or nil,
+    }
+end
+
+function Favorites.Set(name, on, info)
+    local key = name and ns.NameKey(name)
+    if not key then return end
+    ns.db.favorites = ns.db.favorites or {}
+    if on then
+        local rec = Info(name, info)
+        rec.seen = GetServerTime()
+        ns.db.favorites[key] = rec
+        ns.Print(format(L["%s is in your favorites."], name))
+    else
+        ns.db.favorites[key] = nil
+        if not next(ns.db.favorites) then ns.db.favorites = nil end
+    end
+    if ns.UI and ns.UI.Refresh then ns.UI:Refresh() end
+end
+
+-- A favorite seen online now (the Group finder's lists): its saved look kept up to date.
+function Favorites.Seen(name, class, level, tag)
+    local key = name and ns.NameKey(name)
+    local rec = key and ns.db.favorites and ns.db.favorites[key]
+    if not rec then return end
+    rec.name = name
+    rec.class, rec.level, rec.tag = class or rec.class, tonumber(level) or rec.level, tag or rec.tag
+    rec.seen = GetServerTime()
+end
+
+-- Every favorite: { name, class, level, tag, seen }, by name.
+function Favorites.All()
+    local out = {}
+    for _, rec in pairs(ns.db.favorites or {}) do out[#out + 1] = rec end
+    table.sort(out, function(a, b) return (a.name or "") < (b.name or "") end)
+    return out
+end
+
+-- Its line in a right-click menu.
+function Favorites.MenuButton(root, name, info)
+    if ns.IsMe(name) then return end
+    if Favorites.Is(name) then
+        root:CreateButton(Favorites.Star(12) .. " " .. L["Remove from favorites"], function() Favorites.Set(name, false) end)
+    else
+        root:CreateButton(Favorites.Star(12) .. " " .. L["Add to favorites"], function() Favorites.Set(name, true, info) end)
+    end
+end
+
+-- A player's right-click menu (the name's hover area): favorite, whisper.
+function PlayerTip.Menu(owner, name, info)
+    ns.ContextMenu(owner, function(_, root)
+        root:CreateTitle(name)
+        Favorites.MenuButton(root, name, info)
+        if not ns.IsMe(name) then root:CreateButton(L["Whisper"], function() ns.UIKit.Whisper(name) end) end
+    end)
+end
+
+-- The star line in every player's tooltip.
+ns.RegisterPlayerLines({ order = 1, lines = function(name, _, lines)
+    if Favorites.Is(name) then lines[#lines + 1] = Favorites.Star(12) .. " |cffffd100" .. L["Favorite"] .. "|r" end
+end })
