@@ -229,6 +229,16 @@ ns.modules = {}
 
 -- The features, in this order (plan 20). Keys are saved: never renamed.
 ns.FEATURES = { "chat", "groupfinder", "map", "professions", "recruiting", "autoinvite" }
+-- Their name and one line on what they do (English: L[...] shown), for the Options' Modules
+-- section. offByDefault: off until turned on (ns.db.modules[key] == true).
+ns.FEATURE_INFO = {
+    chat = { name = "Shared guild chat", text = "The allied guilds' guild chat in yours, and yours in theirs." },
+    groupfinder = { name = "Group finder", text = "Groups, availability, planned groups and zone calls." },
+    map = { name = "Map", text = "Your guild and the allies as dots on the world map." },
+    professions = { name = "Professions", text = "Who can make a recipe, in your guild and the allied guilds." },
+    recruiting = { name = "Recruiting", text = "Players looking for a guild, and the guilds recruiting." },
+    autoinvite = { name = "Auto-invite", text = "Party invites for guild members who type a keyword.", offByDefault = true },
+}
 
 function ns.NewModule(name, feature)
     local module = { name = name, feature = feature }
@@ -267,6 +277,17 @@ end
 
 local function ModuleOn(module) return ns.FeatureOn(module.feature) end
 
+-- Its saved switch: what it will be after the next /reload (Options, Modules; /taverne modules).
+function ns.FeatureSaved(key)
+    local on = ns.db and ns.db.modules and ns.db.modules[key]
+    if on == nil then return not (ns.FEATURE_INFO[key] and ns.FEATURE_INFO[key].offByDefault) end
+    return on == true
+end
+function ns.SetFeature(key, on)
+    ns.db.modules = ns.db.modules or {}
+    ns.db.modules[key] = on and true or false
+end
+
 -- For a feature's file: what it registers where it's written (Comm handlers, game events), done
 -- only when its feature is on, just before the module's OnEnable.
 --   local when = ns.WhenOn(Module)
@@ -299,7 +320,13 @@ end
 --   ns.RegisterTutorialStep(spec): a step of the first-time tutorial (Tutorial.lua). order, id
 --     (never changes once released: a step seen isn't shown again), section (its side tab, shown
 --     first), title, text, icon, target(UI) -> the frame to point at and the popup's side of it.
-ns.tabs, ns.minimapParts, ns.tutorialSteps = {}, {}, {}
+--   ns.RegisterOptions(spec): its section of the Options page, after General and Minimap. order,
+--     build(kit): the section, made with the page's kit (UI.lua's BuildOptionsPanel): kit.Section
+--     (title, info), kit.Row(label) -> rowY, kit.Check(text, tooltip, get, set, rowY, x),
+--     kit.Choice(rowY, width, choices, get, set, tooltip), kit.BindBox(label, binding),
+--     kit.Label(text, font), kit.Shift(dy), kit.OnRefresh(fn), kit.CONTROL_X, kit.c (its frame).
+ns.tabs, ns.minimapParts, ns.tutorialSteps, ns.optionSections = {}, {}, {}, {}
+function ns.RegisterOptions(spec) table.insert(ns.optionSections, spec) end
 function ns.RegisterTab(spec) table.insert(ns.tabs, spec) end
 function ns.RegisterTutorialStep(spec) table.insert(ns.tutorialSteps, spec) end
 function ns.RegisterMinimap(spec) table.insert(ns.minimapParts, spec) end
@@ -468,9 +495,14 @@ ns.On("ADDON_LOADED", function(name)
     -- Saved before cache versions existed: taken as the current one (nothing known to be wrong).
     if ns.db.cacheVersion ~= nil and ns.db.cacheVersion ~= CACHE_VERSION then ns.ClearCache() end
     ns.db.cacheVersion = CACHE_VERSION
+    -- Auto-invite: its module switch took the place of "Show the Auto-invite tab" (2.0): on
+    -- for those who showed the tab, off for the others (once).
+    ns.db.modules = ns.db.modules or {}
+    if ns.db.modules.autoinvite == nil then ns.db.modules.autoinvite = ns.db.autoInviteTab == true end
     featuresOff = {}
-    for key, on in pairs(ns.db.modules or {}) do
-        if on == false then featuresOff[key] = true end
+    for _, key in ipairs(ns.FEATURES) do
+        local on = ns.db.modules[key]
+        if on == false or (on == nil and ns.FEATURE_INFO[key].offByDefault) then featuresOff[key] = true end
     end
     for _, module in ipairs(ns.modules) do
         if (module.OnEnable or module.queue) and ModuleOn(module) then MeasuredStep("enable", module, Enable) end

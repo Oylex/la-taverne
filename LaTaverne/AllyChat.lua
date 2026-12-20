@@ -764,3 +764,41 @@ function AllyChat:OnLogin()
         if name == "Blizzard_Communities" then HookWindow() end
     end)
 end
+
+-- Its section of Options (UI.lua's page): the lynx and tag on allied lines, the mark on players
+-- who can't see the answers, and (only while GuildUnion is loaded too) a switch to stop sharing,
+-- so allied lines don't show twice.
+ns.RegisterOptions({ feature = "chat", order = 30, build = function(S)
+    local header = S.Section(L["Shared guild chat"], { L["Shared guild chat"],
+        L["Messages from the allied guilds show up in your guild chat, and yours in theirs."],
+        L["Only with a Guild Alliance."] })
+    local off = S.Label(L["Only with a Guild Alliance."], "GameFontDisableSmall")
+    off:SetPoint("LEFT", header.info, "RIGHT", 10, 0)
+    local lynx = S.Check(L["Show the lynx on allied messages"], nil,
+        function() return ns.db.allyChat.showLynx ~= false end, function(on) ns.db.allyChat.showLynx = on end)
+    local tag = S.Check(L["Show the guild tag on allied messages"], nil,
+        function() return ns.db.allyChat.showTag end, function(on) ns.db.allyChat.showTag = on end)
+    -- Relayed lines' authors (no La Taverne) never see allied answers: a mark says so.
+    local mark = S.Check(L["Mark players who can't see your answers"], { L["Mark players who can't see your answers"],
+        L["Allied players without La Taverne: their guild's relay passes their lines on, but your answers never reach them."],
+        L["A grey lynx in front of their lines (a grey dot when the lynx is turned off)."] },
+        function() return ns.db.allyChat.markRelayed ~= false end, function(on) ns.db.allyChat.markRelayed = on end)
+    local share
+    if AllyChat:CanTurnOff() then
+        share = S.Check(L["Share guild chat with the allied guilds"], { L["Share guild chat with the allied guilds"],
+            L["Shown because GuildUnion is installed: it shares guild chat too. Keep only one of the two sharing, or allied lines show twice."] },
+            function() return ns.db.allyChat.enabled end, function(on)
+                ns.db.allyChat.enabled = on
+                ns.UI:Refresh()
+            end)
+    end
+    S.OnRefresh(function()
+        local active = ns.Alliance:IsActive()
+        off:SetShown(not active)
+        if share then share:SetEnabled(active) end
+        local on = active and AllyChat.Enabled()
+        lynx:SetEnabled(on)
+        tag:SetEnabled(on)
+        mark:SetEnabled(on)
+    end)
+end })

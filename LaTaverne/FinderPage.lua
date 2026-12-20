@@ -776,3 +776,61 @@ ns.RegisterTutorialStep({ feature = "groupfinder", order = 10, id = "finder", se
         if panel and panel.looking and panel.looking:IsVisible() then return panel.looking, "below" end
         return UI:SideTab("groups"), "left"
     end })
+
+-- Its section of Options (UI.lua's page): the zone call shortcut, then the alerts (chat lines,
+-- cards, sounds) of the groups, activities and calls.
+ns.RegisterOptions({ feature = "groupfinder", order = 10, build = function(S)
+    S.Section(L["Group finder"])
+    S.BindBox(L["Shortcut for a zone call"], "LATAVERNE_CALL")
+    -- New groups: a chat line for all of them, only those that fit me, or none.
+    local rowY = S.Row(L["Tell me about new groups"])
+    local alerts = S.Choice(rowY, 220, {
+            { text = L["All groups"], value = "all" },
+            { text = L["Only groups that fit me"], value = "fit" },
+            { text = L["None"], value = "none" },
+        }, function() return ns.Groups:AlertMode() end, function(mode) ns.db.alerts = mode end,
+        { L["Tell me about new groups"],
+            L["A chat line when a guild member posts a group. Fit me: it needs one of the roles you ticked in the group list, and the dungeon is at your level."] })
+    local sound = S.Check(L["With a sound"], nil, function() return ns.db.alertSound == true end,
+        function(on) ns.db.alertSound = on or nil end, rowY)
+    sound:ClearAllPoints()
+    sound:SetPoint("LEFT", alerts, "RIGHT", 12, 0)
+    -- Activities (quests, farming...): their own setting, the whole guild by default.
+    rowY = S.Row(L["Tell me about new activities"])
+    S.Choice(rowY, 220, {
+            { text = L["All activities"], value = "all" },
+            { text = L["Only in my zone"], value = "zone" },
+            { text = L["None"], value = "none" },
+        }, function() return ns.Groups:ActivityAlertMode() end, function(mode) ns.db.activityAlerts = mode end,
+        { L["Tell me about new activities"],
+            L["A chat line when someone posts a group that isn't a dungeon (quests, world bosses, farming, PvP...). My zone: only the activities in the zone you're in. Also for leaders' announcements."] })
+    S.Check(L["Show group announcements from leaders"], { L["Show group announcements from leaders"],
+        L["A chat line when a group leader clicks Announce in chat, with a link to the group. Not affected by the new groups setting above."] },
+        function() return ns.db.showAnnounces ~= false end, function(on) ns.db.showAnnounces = on end)
+    S.Check(L["Zone calls in my zone"], { L["Zone calls in my zone"],
+        L["A chat line when a guild member or an ally calls for help in the zone you're in (hard quest, under attack, campfire, quest partner), with the new groups sound if it's on. The calls always show on the map."] },
+        function() return ns.db.zoneCalls ~= false end, function(on) ns.db.zoneCalls = on end)
+    S.Check(L["A sound when someone asks to join my group"], { L["A sound when someone asks to join my group"],
+        L["Also when a player accepts your invitation. The chat line is always there."] },
+        function() return ns.db.requestSound ~= false end, function(on) ns.db.requestSound = on end)
+    -- The cards on screen (InviteCard.lua): a group invites me; someone asks to join mine.
+    S.Check(L["A card on screen when a group invites me"], { L["A card on screen when a group invites me"],
+        L["With the chat line's text and a View button that opens the group, like the line's [View]. Drag it where you like. It waits for the end of a fight, and for the end of a dungeon or raid when Quiet is on."],
+        L["Without a mouse: the key binding Show what's waiting does View (Key Bindings, AddOns)."] },
+        function() return ns.db.inviteCard ~= false end, function(on)
+            ns.db.inviteCard = on
+            if ns.InviteCard then ns.InviteCard:Update() end
+        end)
+    S.Check(L["A card on screen when someone asks to join my group"], { L["A card on screen when someone asks to join my group"],
+        L["Who asks, their class, level and roles, and their note if they wrote one, with Accept, Decline and View (My group). Drag it where you like. It waits for the end of a fight, and for the end of a dungeon or raid when Quiet is on."] },
+        function() return ns.db.requestCard ~= false end, function(on)
+            ns.db.requestCard = on
+            if ns.InviteCard then ns.InviteCard:Update() end
+        end)
+    S.Check(L["A sound when a group invites me"], { L["A sound when a group invites me"],
+        L["Heard even with sound effects turned down, and once more after 2 minutes if you haven't answered. With the game in the background, only if the game's Sound in Background is on."] },
+        function() return ns.db.inviteSound ~= false end, function(on) ns.db.inviteSound = on end)
+    S.Check(L["Quiet in dungeons, raids and combat"], { L["Quiet in dungeons, raids and combat"],
+        L["No new group alerts and no sounds there. Join requests and invitations still show in the chat."] },
+        function() return ns.db.quiet == true end, function(on) ns.db.quiet = on or nil end)
+end })

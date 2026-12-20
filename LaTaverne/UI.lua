@@ -1480,8 +1480,9 @@ local function SaveKeyBindings()
     if SaveBindings and GetCurrentBindingSet then SaveBindings(GetCurrentBindingSet()) end
 end
 
--- Options: one column of sections (General, Minimap, Alerts, Map, Shared guild chat), labels on the
--- left and their control at CONTROL_X; the error report and the version on the bottom line.
+-- Options: one column of sections (Modules, General, Minimap, then each feature's own, registered
+-- with ns.RegisterOptions in its file, then Guild relay), labels on the left and their control at
+-- CONTROL_X; the error report and the version on the bottom line.
 local CONTROL_X = 280
 local OPTION_ROW, OPTION_GAP = 30, 56 -- between two rows; between a section's last row and the next header (room to breathe: the page scrolls)
 
@@ -1548,6 +1549,32 @@ local function BuildOptionsPanel()
         return rowY
     end
     local function EndSection() y = y - (OPTION_GAP - OPTION_ROW) end
+
+    -- Modules: each feature on or off (Core.lua, ns.FEATURES), applied at the next reload (a
+    -- module that's off answers nobody: Lua can't unload it live). The button shows once one
+    -- differs from what's running.
+    Section(L["Modules"])
+    p.modChecks = {}
+    for _, key in ipairs(ns.FEATURES) do
+        local info = ns.FEATURE_INFO[key]
+        local modY = Row()
+        local cb = NewCheckbox(c, L[info.name], function(self)
+            ns.SetFeature(key, self:GetChecked())
+            p:Refresh()
+        end)
+        cb:SetPoint("TOPLEFT", 12, modY + 2)
+        cb.key = key
+        WithTooltip(cb, { L[info.name], L[info.text], L["On or off after a reload: Reload now, or the next time you log in."] })
+        NewLabel(c, L[info.text], "GameFontDisableSmall"):SetPoint("TOPLEFT", CONTROL_X, modY - 6)
+        p.modChecks[#p.modChecks + 1] = cb
+    end
+    local reloadY = Row()
+    p.reload = NewButton(c, L["Reload now"], 140)
+    p.reload:SetPoint("TOPLEFT", 16, reloadY + 2)
+    p.reload:SetScript("OnClick", function() ReloadUI() end)
+    p.reloadNote = NewLabel(c, "", "GameFontNormalSmall")
+    p.reloadNote:SetPoint("LEFT", p.reload, "RIGHT", 10, 0)
+    EndSection()
 
     -- General ------------------------------------------------------------------
     Section(L["General"])
@@ -1630,10 +1657,6 @@ local function BuildOptionsPanel()
     end
     local rowY = Row(L["Shortcut to open La Taverne"])
     local bind = NewBindBox(rowY, BINDING, L["Shortcut to open La Taverne"])
-    -- The Zone tab's call form straight away (Calls.lua).
-    rowY = Row(L["Shortcut for a zone call"])
-    local callBind = NewBindBox(rowY, "LATAVERNE_CALL", L["Shortcut for a zone call"])
-
     -- Window size, and back to the middle of the screen.
     rowY = Row(L["Window size"])
     local scaleChoices = {}
@@ -1684,16 +1707,6 @@ local function BuildOptionsPanel()
         cb.key = lang.key
         langChecks[#langChecks + 1] = cb
     end
-    -- The Auto-invite tab: off unless turned on (few players use it). (On p: fewer locals here.)
-    rowY = Row()
-    p.autoInviteTab = NewCheckbox(c, L["Show the Auto-invite tab"], function(self)
-        ns.db.autoInviteTab = self:GetChecked() and true or nil
-        UI:Refresh()
-    end)
-    p.autoInviteTab:SetPoint("TOPLEFT", 12, rowY + 2)
-    WithTooltip(p.autoInviteTab, { L["Show the Auto-invite tab"],
-        L["Gives a party invite to the guild members who type a keyword (+1, inv...) in guild chat. From a tab of its own, and the minimap button's menu."],
-        L["While it runs, its tab stays to stop it."] })
     -- Advanced mode: the guild relay's tab beside Alliance (its figures; most players don't need
     -- them). (On p: fewer locals here.)
     rowY = Row()
@@ -1706,6 +1719,14 @@ local function BuildOptionsPanel()
         L["Adds the Guild relay tab beside Alliance: who passes on each guild's chat and OpenMap positions, and how it's going, in detail."],
         L["The relay works the same either way: this only shows it."],
         L["Also adds each allied player's vouching tier to their tooltip on the Alliance tab: 1, seen first-hand; 2, told by someone you vouch for; 3, their claim only."] })
+    -- After an update with something big: its headlines in a small window (WhatsNew.lua).
+    rowY = Row()
+    p.whatsNew = NewCheckbox(c, L["Show what's new after an update"], function(self)
+        ns.db.whatsNew = self:GetChecked() and true or false
+    end)
+    p.whatsNew:SetPoint("TOPLEFT", 12, rowY + 2)
+    WithTooltip(p.whatsNew, { L["Show what's new after an update"],
+        L["A small window with the headlines, the first time you log in after an update that brings something big. Not for fixes. The What's new button at the top shows it again."] })
     EndSection()
 
     -- Minimap ------------------------------------------------------------------
@@ -1733,187 +1754,51 @@ local function BuildOptionsPanel()
         L["Someone asks to join your group, or a group invites you. Opening the page that shows it stops the glow."] })
     EndSection()
 
-    -- Alerts -------------------------------------------------------------------
-    Section(L["Alerts"])
-    -- New groups: a chat line for all of them, only those that fit me, or none
-    rowY = Row(L["Tell me about new groups"])
-    local alerts = NewChoice(c, 220, {
-            { text = L["All groups"], value = "all" },
-            { text = L["Only groups that fit me"], value = "fit" },
-            { text = L["None"], value = "none" },
-        }, function() return ns.Groups:AlertMode() end, function(mode) ns.db.alerts = mode end,
-        { L["Tell me about new groups"],
-            L["A chat line when a guild member posts a group. Fit me: it needs one of the roles you ticked in the group list, and the dungeon is at your level."] })
-    alerts:SetPoint("TOPLEFT", CONTROL_X, rowY + 2)
-    local alertSound = NewCheckbox(c, L["With a sound"], function(self)
-        ns.db.alertSound = self:GetChecked() and true or nil
-    end)
-    alertSound:SetPoint("LEFT", alerts, "RIGHT", 12, 0)
-    -- Activities (quests, farming...): their own setting, the whole guild by default.
-    rowY = Row(L["Tell me about new activities"])
-    local activityAlerts = NewChoice(c, 220, {
-            { text = L["All activities"], value = "all" },
-            { text = L["Only in my zone"], value = "zone" },
-            { text = L["None"], value = "none" },
-        }, function() return ns.Groups:ActivityAlertMode() end, function(mode) ns.db.activityAlerts = mode end,
-        { L["Tell me about new activities"],
-            L["A chat line when someone posts a group that isn't a dungeon (quests, world bosses, farming, PvP...). My zone: only the activities in the zone you're in. Also for leaders' announcements."] })
-    activityAlerts:SetPoint("TOPLEFT", CONTROL_X, rowY + 2)
-    rowY = Row()
-    local announces = NewCheckbox(c, L["Show group announcements from leaders"], function(self)
-        ns.db.showAnnounces = self:GetChecked() and true or false
-    end)
-    announces:SetPoint("TOPLEFT", 12, rowY + 2)
-    WithTooltip(announces, { L["Show group announcements from leaders"],
-        L["A chat line when a group leader clicks Announce in chat, with a link to the group. Not affected by the new groups setting above."] })
-    -- Zone calls (Calls.lua): a chat line for the ones made in my zone.
-    rowY = Row()
-    local zoneCalls = NewCheckbox(c, L["Zone calls in my zone"], function(self)
-        ns.db.zoneCalls = self:GetChecked() and true or false
-    end)
-    zoneCalls:SetPoint("TOPLEFT", 12, rowY + 2)
-    WithTooltip(zoneCalls, { L["Zone calls in my zone"],
-        L["A chat line when a guild member or an ally calls for help in the zone you're in (hard quest, under attack, campfire, quest partner), with the new groups sound if it's on. The calls always show on the map."] })
-    rowY = Row()
-    local requestSound = NewCheckbox(c, L["A sound when someone asks to join my group"], function(self)
-        ns.db.requestSound = self:GetChecked() and true or false
-    end)
-    requestSound:SetPoint("TOPLEFT", 12, rowY + 2)
-    WithTooltip(requestSound, { L["A sound when someone asks to join my group"],
-        L["Also when a player accepts your invitation. The chat line is always there."] })
-    -- After an update with something big: its headlines in a small window (WhatsNew.lua).
-    rowY = Row()
-    p.whatsNew = NewCheckbox(c, L["Show what's new after an update"], function(self)
-        ns.db.whatsNew = self:GetChecked() and true or false
-    end)
-    p.whatsNew:SetPoint("TOPLEFT", 12, rowY + 2)
-    WithTooltip(p.whatsNew, { L["Show what's new after an update"],
-        L["A small window with the headlines, the first time you log in after an update that brings something big. Not for fixes. The What's new button at the top shows it again."] })
-    -- A group invites me (InviteCard.lua): the card on screen, and its sound.
-    rowY = Row()
-    local inviteCard = NewCheckbox(c, L["A card on screen when a group invites me"], function(self)
-        ns.db.inviteCard = self:GetChecked() and true or false
-        if ns.InviteCard then ns.InviteCard:Update() end
-    end)
-    inviteCard:SetPoint("TOPLEFT", 12, rowY + 2)
-    WithTooltip(inviteCard, { L["A card on screen when a group invites me"],
-        L["With the chat line's text and a View button that opens the group, like the line's [View]. Drag it where you like. It waits for the end of a fight, and for the end of a dungeon or raid when Quiet is on."],
-        L["Without a mouse: the key binding Show what's waiting does View (Key Bindings, AddOns)."] })
-    -- Someone asks to join my group (InviteCard.lua): the leader's card.
-    rowY = Row()
-    local requestCard = NewCheckbox(c, L["A card on screen when someone asks to join my group"], function(self)
-        ns.db.requestCard = self:GetChecked() and true or false
-        if ns.InviteCard then ns.InviteCard:Update() end
-    end)
-    requestCard:SetPoint("TOPLEFT", 12, rowY + 2)
-    WithTooltip(requestCard, { L["A card on screen when someone asks to join my group"],
-        L["Who asks, their class, level and roles, and their note if they wrote one, with Accept, Decline and View (My group). Drag it where you like. It waits for the end of a fight, and for the end of a dungeon or raid when Quiet is on."] })
-    rowY = Row()
-    local inviteSound = NewCheckbox(c, L["A sound when a group invites me"], function(self)
-        ns.db.inviteSound = self:GetChecked() and true or false
-    end)
-    inviteSound:SetPoint("TOPLEFT", 12, rowY + 2)
-    WithTooltip(inviteSound, { L["A sound when a group invites me"],
-        L["Heard even with sound effects turned down, and once more after 2 minutes if you haven't answered. With the game in the background, only if the game's Sound in Background is on."] })
-    rowY = Row()
-    local quiet = NewCheckbox(c, L["Quiet in dungeons, raids and combat"], function(self)
-        ns.db.quiet = self:GetChecked() and true or nil
-    end)
-    quiet:SetPoint("TOPLEFT", 12, rowY + 2)
-    WithTooltip(quiet, { L["Quiet in dungeons, raids and combat"],
-        L["No new group alerts and no sounds there. Join requests and invitations still show in the chat."] })
-    EndSection()
+    -- Each feature's section (ns.RegisterOptions, in its own file), while its feature is on.
+    local refreshers = {}
+    local kit = { c = c, CONTROL_X = CONTROL_X, WithTooltip = WithTooltip, NewInfoIcon = NewInfoIcon }
+    function kit.Section(text, info)
+        local header = Section(text)
+        if info then
+            header.info = NewInfoIcon(c, info)
+            header.info:SetPoint("LEFT", header, "RIGHT", 6, 0)
+        end
+        return header
+    end
+    kit.Row = Row
+    function kit.Shift(dy) y = y + dy end
+    function kit.Label(text, font) return NewLabel(c, text, font) end
+    function kit.OnRefresh(fn) refreshers[#refreshers + 1] = fn end
+    -- A checkbox (on a row of its own unless rowY is given; x: from the left). set(on).
+    function kit.Check(text, tooltip, get, set, rowY, x)
+        rowY = rowY or Row()
+        local cb = NewCheckbox(c, text, function(self) set(self:GetChecked() and true or false) end)
+        cb:SetPoint("TOPLEFT", x or 12, rowY + 2)
+        if tooltip then WithTooltip(cb, tooltip) end
+        if get then kit.OnRefresh(function() cb:SetChecked(get() and true or false) end) end
+        return cb, rowY
+    end
+    function kit.Choice(rowY, width, choices, get, set, tooltip)
+        local dd = NewChoice(c, width, choices, get, set, tooltip)
+        dd:SetPoint("TOPLEFT", CONTROL_X, rowY + 2)
+        kit.OnRefresh(function() if dd.GenerateMenu then dd:GenerateMenu() end end)
+        return dd
+    end
+    function kit.BindBox(label, binding)
+        local box = NewBindBox(Row(label), binding, label)
+        kit.OnRefresh(function() box:Update() end)
+        return box
+    end
+    for _, spec in ipairs(ns.ActiveParts(ns.optionSections)) do
+        spec.build(kit)
+        EndSection()
+    end
 
-    -- Map (AllyMap.lua): three columns, what I share, who shows on my map, and whether OpenMap
-    -- is there (its stitched map gets the dots too) ------------------------------------------
-    local MAP_COL3 = CONTROL_X + 240
-    Section(L["Map"])
-    rowY = Row()
-    NewLabel(c, L["Share my location"], "GameFontNormal"):SetPoint("TOPLEFT", 16, rowY - 2)
-    NewLabel(c, L["Show on my map"], "GameFontNormal"):SetPoint("TOPLEFT", CONTROL_X, rowY - 2)
-    NewLabel(c, "OpenMap", "GameFontNormal"):SetPoint("TOPLEFT", MAP_COL3, rowY - 2)
-    y = y + 8 -- (column titles: a shorter row)
-    rowY = Row()
-    -- OpenMap: detected and on, detected but its map turned off, or not there (Refresh).
-    local openMapState = NewLabel(c, "")
-    openMapState:SetPoint("TOPLEFT", MAP_COL3, rowY - 4)
-    local openMapNote = NewLabel(c, "", "GameFontDisableSmall")
-    openMapNote:SetPoint("TOPLEFT", openMapState, "BOTTOMLEFT", 0, -6)
-    openMapNote:SetWidth(200)
-    openMapNote:SetJustifyH("LEFT")
-    local mapShare = NewCheckbox(c, L["With my guild and allies"], function(self)
-        ns.db.allyMap.share = self:GetChecked() and true or false
-        -- Turned on here: the player knows it's shared (no notice owed, and Tick may send).
-        if ns.db.allyMap.share then ns.db.allyMap.told = true end
-        ns.AllyMap:SettingsChanged()
-    end)
-    mapShare:SetPoint("TOPLEFT", 12, rowY + 2)
-    WithTooltip(mapShare, { L["Share my position on the map"],
-        L["Your guild and the allied guilds see you as a dot on their world map (players who run La Taverne). Sent every 10 seconds while you move (the dot glides in between), every minute while you stand still."],
-        L["Never from a dungeon, raid or battleground."] })
-    local mapGuild = NewCheckbox(c, L["My guild's members"], function(self)
-        ns.AllyMap:SetShow("guild", self:GetChecked())
-    end)
-    mapGuild:SetPoint("TOPLEFT", CONTROL_X - 4, rowY + 2)
-    WithTooltip(mapGuild, { L["Show my guild's members on the map"],
-        L["Those who run La Taverne and share their position. Those OpenMap already shows are left to it."] })
-    rowY = Row()
-    -- Under the share switch: where it never goes from (lined up with its label).
-    local mapNever = NewLabel(c, L["Never from a dungeon, raid or battleground."], "GameFontDisableSmall")
-    mapNever:SetPoint("TOPLEFT", 42, rowY - 2)
-    mapNever:SetWidth(CONTROL_X - 60)
-    mapNever:SetJustifyH("LEFT")
-    local mapAllies = NewCheckbox(c, L["The allied guilds' members"], function(self)
-        ns.AllyMap:SetShow("ally", self:GetChecked())
-    end)
-    mapAllies:SetPoint("TOPLEFT", CONTROL_X - 4, rowY + 2)
-    WithTooltip(mapAllies, { L["Show the allied guilds' members on the map"],
-        L["Those who run La Taverne and share their position, with their guild's tag."], L["Only with a Guild Alliance."] })
-    rowY = Row()
-    -- (kept on mapAllies rather than a new local: this function is close to Lua's 200 locals)
-    mapAllies.buttonCheck = NewCheckbox(c, L["Button on the game's map"], function(self)
-        ns.db.allyMap.button = self:GetChecked() and true or false
-        ns.AllyMap:UpdateMapButton()
-    end)
-    mapAllies.buttonCheck:SetPoint("TOPLEFT", CONTROL_X - 4, rowY + 2)
-    WithTooltip(mapAllies.buttonCheck, { L["Button on the game's map"],
-        L["A lynx button in the corner of the world map: click it to choose who shows."],
-        L["Not with OpenMap: its menu has these switches, and a star puts them on its map."] })
-    EndSection()
-
-    -- Shared guild chat: always on. The lynx and tag options, and (only while GuildUnion is
-    -- loaded too) a switch to stop it, so allied lines don't show twice --------------------
-    local chatHeader = Section(L["Shared guild chat"])
-    local chatInfo = NewInfoIcon(c, { L["Shared guild chat"],
-        L["Messages from the allied guilds show up in your guild chat, and yours in theirs."],
-        L["Only with a Guild Alliance."] })
-    chatInfo:SetPoint("LEFT", chatHeader, "RIGHT", 6, 0)
-    local chatOff = NewLabel(c, L["Only with a Guild Alliance."], "GameFontDisableSmall")
-    chatOff:SetPoint("LEFT", chatInfo, "RIGHT", 10, 0)
-    rowY = Row()
-    local allyLynx = NewCheckbox(c, L["Show the lynx on allied messages"], function(self)
-        ns.db.allyChat.showLynx = self:GetChecked() and true or false
-    end)
-    allyLynx:SetPoint("TOPLEFT", 12, rowY + 2)
-    rowY = Row()
-    local allyTag = NewCheckbox(c, L["Show the guild tag on allied messages"], function(self)
-        ns.db.allyChat.showTag = self:GetChecked() and true or false
-    end)
-    allyTag:SetPoint("TOPLEFT", 12, rowY + 2)
-    -- Relayed lines' authors (no La Taverne) never see allied answers: a mark says so.
-    -- (kept on allyTag rather than a new local: this function has many already)
-    rowY = Row()
-    allyTag.markCheck = NewCheckbox(c, L["Mark players who can't see your answers"], function(self)
-        ns.db.allyChat.markRelayed = self:GetChecked() and true or false
-    end)
-    allyTag.markCheck:SetPoint("TOPLEFT", 12, rowY + 2)
-    WithTooltip(allyTag.markCheck, { L["Mark players who can't see your answers"],
-        L["Allied players without La Taverne: their guild's relay passes their lines on, but your answers never reach them."],
-        L["A grey lynx in front of their lines (a grey dot when the lynx is turned off)."] })
-    -- The guild relay (Relay.lua): may I pass on my guild's chat for the members without La
-    -- Taverne? Turning it off asks first (how many others can still relay). My state on the right.
-    -- (Its widgets in one table: fewer locals here.)
+    -- The guild relay (Relay.lua): may I pass on my guild's chat and positions for the members
+    -- without La Taverne? Turning it off asks first (how many others can still relay). My state
+    -- on the right. (Its widgets in one table: fewer locals here.)
     local relayUI = {}
+    relayUI.header = Section(L["Guild relay"])
     rowY = Row()
     relayUI.help = NewCheckbox(c, L["Help relay for my guild"], function(self)
         if self:GetChecked() then
@@ -1936,18 +1821,9 @@ local function BuildOptionsPanel()
         L["A few small messages a minute, on their own channel."] })
     relayUI.state = NewLabel(c, "", "GameFontHighlightSmall")
     relayUI.state:SetPoint("TOPLEFT", CONTROL_X, rowY - 4)
-    -- Only with GuildUnion loaded (see Refresh): its own row, under the tag.
-    rowY = Row()
-    local allyChat = NewCheckbox(c, L["Share guild chat with the allied guilds"], function(self)
-        ns.db.allyChat.enabled = self:GetChecked() and true or false
-        allyTag:SetEnabled(ns.db.allyChat.enabled)
-        allyLynx:SetEnabled(ns.db.allyChat.enabled)
-        allyTag.markCheck:SetEnabled(ns.db.allyChat.enabled)
-    end)
-    allyChat:SetPoint("TOPLEFT", 12, rowY + 2)
-    WithTooltip(allyChat, { L["Share guild chat with the allied guilds"],
-        L["Shown because GuildUnion is installed: it shares guild chat too. Keep only one of the two sharing, or allied lines show twice."] })
-    local contentHeight = -y + 8
+    relayUI.off = NewLabel(c, L["Only with a Guild Alliance."], "GameFontDisableSmall")
+    relayUI.off:SetPoint("LEFT", relayUI.header, "RIGHT", 10, 0)
+    c:SetHeight(-y + 8)
 
     -- Bottom line: the error report (always there, so players know where to look), and the
     -- version (to say which one you have when reporting a problem).
@@ -1994,9 +1870,15 @@ local function BuildOptionsPanel()
     tutorial:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     function p:Refresh()
+        local pending = false
+        for _, cb in ipairs(self.modChecks) do
+            cb:SetChecked(ns.FeatureSaved(cb.key))
+            if ns.FeatureSaved(cb.key) ~= ns.FeatureOn(cb.key) then pending = true end
+        end
+        self.reload:SetEnabled(pending)
+        self.reloadNote:SetText(pending and L["A module was turned on or off: it changes after a reload."] or "")
         bind:Update()
-        callBind:Update()
-        for _, dd in ipairs({ scale, chatWindow, alerts, activityAlerts }) do
+        for _, dd in ipairs({ scale, chatWindow }) do
             if dd.GenerateMenu then dd:GenerateMenu() end
         end
         local chatty = ns.UsingChattynator()
@@ -2010,49 +1892,14 @@ local function BuildOptionsPanel()
         drawer:SetChecked(ns.db.inDrawer ~= false)
         glow:SetChecked(ns.db.minimapGlow ~= false)
         lynxCheck:SetChecked(ns.db.lynx ~= false)
-        alertSound:SetChecked(ns.db.alertSound == true)
-        announces:SetChecked(ns.db.showAnnounces ~= false)
-        zoneCalls:SetChecked(ns.db.zoneCalls ~= false)
-        inviteCard:SetChecked(ns.db.inviteCard ~= false)
-        requestCard:SetChecked(ns.db.requestCard ~= false)
-        inviteSound:SetChecked(ns.db.inviteSound ~= false)
-        requestSound:SetChecked(ns.db.requestSound ~= false)
         self.whatsNew:SetChecked(ns.db.whatsNew ~= false)
-        quiet:SetChecked(ns.db.quiet == true)
-        mapShare:SetChecked(ns.db.allyMap.share)
-        mapGuild:SetChecked(ns.db.allyMap.showGuild)
-        mapAllies:SetChecked(ns.db.allyMap.showAllies)
-        mapAllies.buttonCheck:SetChecked(ns.db.allyMap.button ~= false)
-        local omState = ns.AllyMap:OpenMapState()
-        if omState == "on" then
-            openMapState:SetText("|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t |cff20ff20" .. L["Detected, on"] .. "|r")
-            openMapNote:SetText(L["The dots show on its map too."])
-        elseif omState == "off" then
-            openMapState:SetText("|TInterface\\RaidFrame\\ReadyCheck-Waiting:14:14|t |cffff9900" .. L["Detected, turned off"] .. "|r")
-            openMapNote:SetText(L["Its map is off in its options: the dots show on the game's map."])
-        else
-            openMapState:SetText("|cff808080" .. L["Not detected"] .. "|r")
-            openMapNote:SetText(L["The dots show on the game's map."])
-        end
         for _, cb in ipairs(langChecks) do cb:SetChecked((ns.db.dungeonLanguages or {})[cb.key] == true) end
         p.advanced:SetChecked(ns.db.advanced == true)
-        p.autoInviteTab:SetChecked(ns.db.autoInviteTab == true)
-
+        for _, fn in ipairs(refreshers) do fn() end
         local active = ns.Alliance:IsActive()
-        chatOff:SetShown(not active)
-        allyChat:SetShown(ns.AllyChat:CanTurnOff())
-        -- The scroll height: without the GuildUnion switch, its row isn't there.
-        c:SetHeight(contentHeight - (ns.AllyChat:CanTurnOff() and 0 or OPTION_ROW))
-        allyChat:SetChecked(ns.db.allyChat.enabled)
-        allyTag:SetChecked(ns.db.allyChat.showTag)
-        allyLynx:SetChecked(ns.db.allyChat.showLynx ~= false)
-        allyChat:SetEnabled(active)
-        allyTag:SetEnabled(active and ns.AllyChat.Enabled())
-        allyLynx:SetEnabled(active and ns.AllyChat.Enabled())
-        allyTag.markCheck:SetChecked(ns.db.allyChat.markRelayed ~= false)
-        allyTag.markCheck:SetEnabled(active and ns.AllyChat.Enabled())
+        relayUI.off:SetShown(not active)
         relayUI.help:SetChecked(ns.db.relay.help ~= false)
-        relayUI.help:SetEnabled(active and ns.AllyChat.Enabled())
+        relayUI.help:SetEnabled(active and (not ns.FeatureOn("chat") or ns.AllyChat.Enabled()))
         relayUI.state:SetText(active and ns.Relay:MyStateText() or "")
 
         local errors = ns.Errors:Count()

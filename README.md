@@ -125,7 +125,7 @@ For moving a character, often an alt, from one guild of the alliance to another.
 
 ### Auto-invite
 
-- Its tab is hidden until you tick **Show the Auto-invite tab** in **Options**.
+- Off until you tick **Auto-invite** in **Options**, **Modules**, then **Reload now**.
 - Turn it on, and guild members who type a keyword alone in guild chat (`+1`, `inv`...) get a party invite, right away or when you click. Allied guilds and whispers can be listened to as well. The party becomes a raid when it fills up.
 - **Keyword sets:** several leaders can invite at once, each with their own words (`+1` for one group, `+2` for another). The queue page shows who else is inviting and warns when someone uses your words.
 - Officers choose who may use it: everyone, only some ranks, or nobody.
@@ -290,7 +290,7 @@ Pour passer un personnage, souvent un alt, d'une guilde de l'alliance à une aut
 
 ### Invitation automatique
 
-- Son onglet est caché tant que vous ne cochez pas **Afficher l'onglet Invitation automatique** dans les **Options**.
+- Désactivée tant que vous ne cochez pas **Invitation automatique** dans les **Options**, section **Modules**, puis **Recharger maintenant**.
 - Activez-la, et les membres de la guilde qui tapent un mot-clé seul dans le chat de guilde (`+1`, `inv`...) reçoivent une invitation de groupe, tout de suite ou quand vous cliquez. Les guildes alliées et les chuchotements peuvent aussi être écoutés. Le groupe devient un raid quand il est plein.
 - **Jeux de mots-clés :** plusieurs chefs peuvent inviter en même temps, chacun avec ses mots (`+1` pour un groupe, `+2` pour un autre). La page de la file montre qui d'autre invite et prévient quand quelqu'un utilise vos mots.
 - Les officiers choisissent qui peut l'utiliser : tout le monde, certains rangs seulement, ou personne.

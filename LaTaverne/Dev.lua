@@ -300,12 +300,10 @@ end
 
 ns.commands.testguild = function(arg) TestGuildCommand(arg, "toggle") end
 
--- La Taverne's features (plan 20), on or off. A feature that's off answers nobody and listens to
--- nothing (Core.lua); its tab and options stay until the Options page offers the switch (R7).
--- For finding what still calls a feature that's off. Takes effect at the next /reload.
+-- La Taverne's features (plan 20), on or off, as Options' Modules section does. A feature that's
+-- off answers nobody and listens to nothing (Core.lua). Takes effect at the next /reload.
 ns.commands.modules = function(arg)
     local key, value = strsplit(" ", strtrim(arg or ""):lower(), 2)
-    ns.db.modules = ns.db.modules or {}
     if key and key ~= "" then
         local known = false
         for _, k in ipairs(ns.FEATURES) do if k == key then known = true end end
@@ -313,14 +311,12 @@ ns.commands.modules = function(arg)
             ns.Print("/taverne modules <" .. table.concat(ns.FEATURES, " | ") .. "> on | off")
             return
         end
-        -- (off: false, kept; on: nil, the default. Not `value == "off" and false or nil`: always nil)
-        if value == "off" then ns.db.modules[key] = false else ns.db.modules[key] = nil end
-        if next(ns.db.modules) == nil then ns.db.modules = nil end
+        ns.SetFeature(key, value == "on")
         ns.Print(key .. ": " .. value .. " after /reload")
         return
     end
     for _, k in ipairs(ns.FEATURES) do
-        local saved = not (ns.db.modules and ns.db.modules[k] == false)
+        local saved = ns.FeatureSaved(k)
         local now = ns.FeatureOn(k)
         ns.Print(format("%s: %s%s", k, now and "on" or "off",
             saved ~= now and (" (" .. (saved and "on" or "off") .. " after /reload)") or ""))

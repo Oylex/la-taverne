@@ -1882,6 +1882,18 @@ if GetLocale() == "frFR" then
     L["You're in a group already: no need to be available."] = "Vous êtes déjà dans un groupe : pas besoin d'être disponible."
     L["You're in a party: click to post a group for your party instead (Quests, here)."] = "Vous êtes en groupe : cliquez pour le publier plutôt (Quêtes, ici)."
     L["%d min left"] = "%d min restantes"
+
+    -- Options: Modules (plan 20, R7)
+    L["Modules"] = "Modules"
+    L["Reload now"] = "Recharger maintenant"
+    L["On or off after a reload: Reload now, or the next time you log in."] = "Activé ou désactivé après un rechargement : Recharger maintenant, ou à votre prochaine connexion."
+    L["A module was turned on or off: it changes after a reload."] = "Un module a été activé ou désactivé : le changement se fait après un rechargement."
+    L["The allied guilds' guild chat in yours, and yours in theirs."] = "Le chat de guilde des guildes alliées dans le vôtre, et le vôtre dans le leur."
+    L["Groups, availability, planned groups and zone calls."] = "Groupes, disponibilités, groupes planifiés et appels de zone."
+    L["Your guild and the allies as dots on the world map."] = "Votre guilde et les alliés en points sur la carte du monde."
+    L["Who can make a recipe, in your guild and the allied guilds."] = "Qui peut fabriquer une recette, dans votre guilde et les guildes alliées."
+    L["Players looking for a guild, and the guilds recruiting."] = "Les joueurs qui cherchent une guilde, et les guildes qui recrutent."
+    L["Party invites for guild members who type a keyword."] = "Des invitations de groupe pour les membres de la guilde qui écrivent un mot-clé."
 end
 
 -- Role helpers ----------------------------------------------------------------------
