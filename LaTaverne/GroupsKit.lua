@@ -2827,6 +2827,13 @@ function InitPlayerRow(row, e)
         row.detailHit:EnableMouse(true)
         row.detailHit:SetScript("OnEnter", function(self) if self.tooltip then ShowTooltip(self, self.tooltip) end end)
         row.detailHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        -- (right-click: the player's menu, as on their name: it's the same tooltip)
+        row.detailHit:SetScript("OnMouseUp", function(self, button)
+            if button == "RightButton" and self.name and not ns.IsMe(self.name) then
+                GameTooltip:Hide()
+                ns.PlayerTip.Menu(self, self.name)
+            end
+        end)
         row.whisper = NewIconButton(row.player, "whisper", L["Whisper"], 22)
         row.whisper:SetPoint("RIGHT", -12, 0)
         row.invite = NewButton(row.player, L["Invite"], 90, 22)
@@ -2903,6 +2910,14 @@ function InitPlayerRow(row, e)
     local nameInfo = { class = e.class, level = e.level or (a and a.level), tag = tag, afk = a and a.afk,
         offline = offline or nil, seen = offline and e.seen or nil }
     local nameTip = ns.PlayerTip.Lines(e.name, nameInfo)
+    -- Available: what they're available for (roles, what they want, their note), in the same
+    -- tooltip, over their name or that line.
+    local available = e.tier == "available"
+    if available then
+        local avail = AvailTooltip("", nil, a.roles, a.dungeons, ns.Players.AnyOf(a), a.note, a.zones)
+        table.remove(avail, 1)
+        ns.PlayerTip.Block(nameTip, avail)
+    end
     if pk then
         nameTip[#nameTip + 1] = ""
         nameTip[#nameTip + 1] = "|T" .. pk.icon .. ":14:14|t |cff59bfff" .. pk.text .. "|r  |cffb0b0b0"
@@ -2912,13 +2927,12 @@ function InitPlayerRow(row, e)
     row.nameHit.tooltip = nameTip
     row.nameHit.name, row.nameHit.info = e.name, nameInfo
     -- Available: a second line (roles, dungeons, note). The others: one line, the name centered.
-    local available = e.tier == "available"
     row.name:ClearAllPoints()
+    row.detailHit.name = e.name
     if available then
         row.name:SetPoint("TOPLEFT", 8, -4)
-        local any = ns.Players.AnyOf(a)
-        row.detail:SetText(AvailDetail(a.roles, a.dungeons, any, a.note, a.zones))
-        row.detailHit.tooltip = AvailTooltip(NameText(e.name, e.class, tag), a.level, a.roles, a.dungeons, any, a.note, a.zones)
+        row.detail:SetText(AvailDetail(a.roles, a.dungeons, ns.Players.AnyOf(a), a.note, a.zones))
+        row.detailHit.tooltip = nameTip
     else
         row.name:SetPoint("LEFT", 8, 0)
         row.detail:SetText("")
