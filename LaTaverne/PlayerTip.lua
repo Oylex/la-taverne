@@ -6,7 +6,7 @@ ns.PerfMark("PlayerTip")
 -- the modules add (ns.RegisterPlayerLines, Core.lua), then the place's own lines.
 --   1. name in class colour, allied guild's tag (and the crown for a group's leader);
 --   2. level and class, AFK, offline;
---   3. the allied guild's name;
+--   3. the guild: mine in green with the rank, an allied one in blue;
 --   4. La Taverne version (orange when older than mine), or "doesn't have the addon" (an online
 --      guildmate never heard from);
 --   5. an allied player: checked or not (Vouch);
@@ -41,7 +41,15 @@ function PlayerTip.Lines(name, info)
     if info.afk then text = text .. "  |cffff9900" .. L["(AFK)"] .. "|r" end
     if info.offline then text = text .. "  |cff808080" .. L["offline"] .. "|r" end
     if text ~= "" then lines[#lines + 1] = "|cffffffff" .. text .. "|r" end
-    if guild then lines[#lines + 1] = "|cff8fb8e8" .. guild .. "|r" end
+    if guild then
+        lines[#lines + 1] = "|cff8fb8e8" .. guild .. "|r"
+    elseif member then
+        local mine = ns.Guild:GetName()
+        if mine then
+            lines[#lines + 1] = "|cff40ff40" .. mine .. "|r"
+                .. (member.rank and member.rank ~= "" and ("  |cff808080" .. member.rank .. "|r") or "")
+        end
+    end
 
     local ver = ns.IsMe(name) and ns.version or ns.Comm:GetVersion(name)
     if ver and ver ~= "?" then
