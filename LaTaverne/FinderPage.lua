@@ -102,43 +102,113 @@ function FinderPage.NamesMyZone(a)
     return false
 end
 
--- The "Looking for..." menu: post a group, I'm available, a zone call. What's on already opens
--- its page (green); what can't be used now is greyed, its tooltip says why.
-local function Greyed(button, title, why)
-    if button.SetEnabled then button:SetEnabled(false) end
-    if button.SetTooltip then
-        button:SetTooltip(function(tooltip)
-            GameTooltip_SetTitle(tooltip, title)
-            GameTooltip_AddErrorLine(tooltip, why)
-        end)
+-- The "Looking for..." page: three big choices, each with its icon, a short line saying what it
+-- is, and how it stands (on now, in green: opens it; can't be used now: greyed, with why). Each
+-- opens its form (a page of its own, Back returns to the Group finder). One form for the three
+-- may replace it later (plan 21, step 6).
+local CHOICES = {
+    { key = "group", icon = "Interface\\Icons\\INV_Misc_GroupNeedMore", title = L["Post a group"],
+      text = L["A dungeon, a raid, a battleground or an activity, now or planned for later. Players ask to join, you choose who comes."] },
+    { key = "avail", icon = "Interface\\Icons\\INV_Misc_PocketWatch_01", title = L["I'm available"],
+      text = L["No group yet? Say what you'd do (dungeons, raids, battlegrounds, activities, and where) and for how long: leaders see you and invite you."] },
+    { key = "call", icon = "Interface\\Icons\\Ability_Warrior_BattleShout", title = L["Zone call"],
+      text = L["A quick call where you are: help with a quest, under attack, a campfire, a quest partner. Players in this zone get a chat line; your guild and the allied guilds see it on the map."] },
+}
+
+-- How a choice stands now: state ("on", "off", "no"), the line under it, what a click does.
+local function ChoiceState(key)
+    local Gr, P, C = ns.Groups, ns.Players, ns.Calls
+    if key == "group" then
+        local l = Gr:GetMine() or Gr:GetJoined()
+        if l then
+            return "on", format(Gr:GetMine() and L["Your group: %s"] or L["In a group: %s"], Gr:Title(l)),
+                function() UI:ShowPage("mygroup") end
+        end
+        return "off", nil, function() UI:ShowPage("mygroup") end
+    elseif key == "avail" then
+        if P:IsActive() then
+            local left = P:Remaining()
+            return "on", left and format(L["Available for %d more min"], math.max(1, math.ceil(left / 60)))
+                or L["Available until you log out"], function() UI.OpenAvailability() end
+        end
+        if ns.InParty() or Gr:GetMine() then
+            return "no", L["You're in a party: post a group for your party instead."], nil
+        end
+        return "off", nil, function() UI.OpenAvailability() end
+    else
+        local c = C:Mine()
+        if c then
+            local k = C.Kind(c.kind)
+            return "on", format(L["Your call: %s, ends in %d min."], k and k.text or "?",
+                math.max(1, math.ceil((c.ends - GetServerTime()) / 60))), function() UI:ShowZone(true) end
+        end
+        local ok, why = C:CanCall()
+        if not ok then return "no", why, nil end
+        return "off", nil, function() UI:ShowZone(true) end
     end
 end
 
-local function LookingForMenu(owner)
-    ns.ContextMenu(owner, function(_, root)
-        local Gr, P, C = ns.Groups, ns.Players, ns.Calls
-        local green = function(text) return "|cff20ff20" .. text .. "|r" end
-        if Gr:GetMine() or Gr:GetJoined() then
-            root:CreateButton(green(L["My group"]), function() UI:ShowPage("mygroup") end)
-        else
-            root:CreateButton(L["Post a group..."], function() UI:ShowPage("mygroup") end)
-        end
-        if P:IsActive() then
-            root:CreateButton(green(L["My availability"]), function() UI.OpenAvailability() end)
-        else
-            local avail = root:CreateButton(L["I'm available..."], function() UI.OpenAvailability() end)
-            if ns.InParty() or Gr:GetMine() then
-                Greyed(avail, L["I'm available..."], L["You're in a party: post a group for your party instead."])
+local CARD_HEIGHT, CARD_GAP = 112, 12
+
+local function BuildLookingForPanel()
+    local p = K.NewPanel()
+    K.NewPageTitle(p, L["Looking for..."])
+    local back = K.NewButton(p, L["Back"], 110)
+    back:SetPoint("TOPRIGHT", -2, -4)
+    back:SetScript("OnClick", function() UI:ShowPage("browse") end)
+    p.cards = {}
+    for i, choice in ipairs(CHOICES) do
+        local card = CreateFrame("Button", nil, p, "BackdropTemplate")
+        card:SetPoint("TOPLEFT", 4, -48 - (i - 1) * (CARD_HEIGHT + CARD_GAP))
+        card:SetPoint("RIGHT", p, "RIGHT", -4, 0)
+        card:SetHeight(CARD_HEIGHT)
+        K.BoxBackdrop(card, { 0, 0, 0, 0.55 }, { 0.6, 0.5, 0.25, 1 })
+        card:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+        card.icon = card:CreateTexture(nil, "ARTWORK")
+        card.icon:SetSize(64, 64)
+        card.icon:SetPoint("LEFT", 20, 0)
+        card.icon:SetTexture(choice.icon)
+        card.title = K.NewLabel(card, choice.title, "GameFontNormalLarge")
+        card.title:SetPoint("TOPLEFT", card.icon, "TOPRIGHT", 18, -2)
+        card.text = K.NewLabel(card, choice.text, "GameFontHighlight")
+        card.text:SetPoint("TOPLEFT", card.title, "BOTTOMLEFT", 0, -8)
+        card.text:SetPoint("RIGHT", card, "RIGHT", -20, 0)
+        card.text:SetJustifyH("LEFT")
+        card.text:SetWordWrap(true)
+        card.state = K.NewLabel(card, "", "GameFontHighlightSmall")
+        card.state:SetPoint("BOTTOMLEFT", card.icon, "BOTTOMRIGHT", 18, -6)
+        card.state:SetPoint("RIGHT", card, "RIGHT", -20, 0)
+        card.state:SetJustifyH("LEFT")
+        card.state:SetWordWrap(false)
+        card:SetScript("OnClick", function(self)
+            if self.go then
+                self.go()
+                if SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION then PlaySound(SOUNDKIT.IG_MAINMENU_OPTION) end
+            end
+        end)
+        card.key = choice.key
+        p.cards[i] = card
+    end
+    function p:Refresh()
+        for _, card in ipairs(self.cards) do
+            local state, line, go = ChoiceState(card.key)
+            card.go = go
+            card:SetEnabled(go ~= nil)
+            card:SetAlpha(state == "no" and 0.55 or 1)
+            card.icon:SetDesaturated(state == "no")
+            if state == "on" then
+                card.state:SetText("|cff20ff20" .. line .. "|r  |cffb0b0b0" .. L["(click: open it)"] .. "|r")
+                card:SetBackdropBorderColor(0.13, 1, 0.13, 1)
+            elseif state == "no" then
+                card.state:SetText("|cffff6060" .. line .. "|r")
+                card:SetBackdropBorderColor(0.4, 0.4, 0.4, 1)
+            else
+                card.state:SetText("")
+                card:SetBackdropBorderColor(0.6, 0.5, 0.25, 1)
             end
         end
-        if C:Mine() then
-            root:CreateButton(green(L["My call"]), function() UI:ShowZone(true) end)
-        else
-            local call = root:CreateButton(L["Zone call..."], function() UI:ShowZone(true) end)
-            local ok, why = C:CanCall()
-            if not ok then Greyed(call, L["Zone call"], why) end
-        end
-    end)
+    end
+    return p
 end
 
 local function BuildFinderPanel()
@@ -149,10 +219,10 @@ local function BuildFinderPanel()
         L["Groups looking for players, players looking for a group, and zone calls: your guild's and the allied guilds'."],
         L["Looking for...: post a group, say you're available, or call for help where you are."] })
     p.hidden = K.NewLabel(p, nil, "GameFontDisableSmall")
-    p.hidden:SetPoint("LEFT", p.header, "RIGHT", 10, 0)
+    p.hidden:SetPoint("LEFT", p.header.info or p.header, "RIGHT", 10, 0)
     p.looking = K.NewButton(p, L["Looking for..."], 170)
     p.looking:SetPoint("TOPRIGHT", -2, -4)
-    p.looking:SetScript("OnClick", function(self) LookingForMenu(self) end)
+    p.looking:SetScript("OnClick", function() UI:ShowPage("lookingfor") end)
     K.WithTooltip(p.looking, { L["Looking for..."], L["Post a group, say you're available, or call for help where you are."] })
 
     -- My things on now: one green button each (my group, my availability, my call).
@@ -626,9 +696,10 @@ ns.RegisterTab({ key = "groups", label = "Group finder", feature = "groupfinder"
         "Interface\\LFGFrame\\UI-LFG-PORTRAIT",
         "Interface\\Icons\\INV_Misc_GroupNeedMore",
     },
-    pages = { "browse", "mygroup", "planned", "players", "zone" },
+    pages = { "browse", "lookingfor", "mygroup", "planned", "players", "zone" },
     build = {
         browse = BuildFinderPanel,
+        lookingfor = BuildLookingForPanel,
         mygroup = function() return ns.BuildMyGroupPanel() end,
         planned = function() return ns.BuildPlannedPanel() end,
         players = function() return ns.BuildAvailabilityPage() end,

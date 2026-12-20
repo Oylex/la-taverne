@@ -1874,6 +1874,11 @@ if GetLocale() == "frFR" then
     L["Others online (%d)"] = "Autres en ligne (%d)"
     L["Groups, available players and zone calls in one list. Looking for...: post a group, say you're available, or call for help where you are."] = "Les groupes, les joueurs disponibles et les appels de zone dans une seule liste. Je cherche... : publiez un groupe, dites que vous êtes disponible ou appelez à l'aide là où vous êtes."
     L["To reach everyone, post an activity (Group finder)."] = "Pour joindre tout le monde, publiez une activité (Recherche de groupe)."
+    L["Post a group"] = "Publier un groupe"
+    L["A dungeon, a raid, a battleground or an activity, now or planned for later. Players ask to join, you choose who comes."] = "Un donjon, un raid, un champ de bataille ou une activité, maintenant ou planifié pour plus tard. Les joueurs demandent à se joindre, vous choisissez qui vient."
+    L["No group yet? Say what you'd do (dungeons, raids, battlegrounds, activities, and where) and for how long: leaders see you and invite you."] = "Pas encore de groupe ? Dites ce que vous feriez (donjons, raids, champs de bataille, activités, et où) et pour combien de temps : les chefs vous voient et vous invitent."
+    L["A quick call where you are: help with a quest, under attack, a campfire, a quest partner. Players in this zone get a chat line; your guild and the allied guilds see it on the map."] = "Un appel rapide là où vous êtes : de l'aide pour une quête, une attaque, un feu de camp, un partenaire de quête. Les joueurs de la zone reçoivent une ligne dans le chat ; votre guilde et les guildes alliées le voient sur la carte."
+    L["(click: open it)"] = "(clic : l'ouvrir)"
 end
 
 -- Role helpers ----------------------------------------------------------------------
