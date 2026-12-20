@@ -623,9 +623,9 @@ end
 -- A dungeon's tooltip: its name in the other languages switched on in Options, and a
 -- battleground's size. Nothing when there's neither. head: the first line instead of the dungeon's name
 -- (a group's whole title, which can be cut on screen); then the tooltip always shows.
--- extra: more lines after an empty line (a group's: GroupLines). extraNoWrap: extra's first line
--- on one line (a group's time).
-local function DungeonTip(owner, d, head, extra, extraNoWrap)
+-- extra: more lines after an empty line (a group's: GroupLines); extra.nowrap[i]: that one on
+-- one line, never cut in two (a group's time, its counts).
+local function DungeonTip(owner, d, head, extra)
     if type(d) == "string" then d = ns.DungeonByKey(ns.DungeonKey(d)) end
     local others = d and ns.DungeonOtherNames(d) or {}
     -- A battleground: its size, and the group's (5 at most).
@@ -640,8 +640,10 @@ local function DungeonTip(owner, d, head, extra, extraNoWrap)
     if bg then lines[#lines + 1] = format(L["%d against %d. The game queues a group of 5 at most."], d.players, d.players) end
     if extra and #extra > 0 then
         lines[#lines + 1] = ""
-        if extraNoWrap then lines.nowrap[#lines + 1] = true end
-        for _, line in ipairs(extra) do lines[#lines + 1] = line end
+        for i, line in ipairs(extra) do
+            lines[#lines + 1] = line
+            if extra.nowrap and extra.nowrap[i] then lines.nowrap[#lines] = true end
+        end
     end
     ShowTooltip(owner, lines)
 end
@@ -649,25 +651,35 @@ end
 -- A group's own lines, in its title's tooltip: its note, what it says (new players welcome...),
 -- a planned group's start and who's coming.
 local function GroupLines(l)
-    local out = {}
+    local out = { nowrap = {} }
     if l.note and l.note ~= "" then out[#out + 1] = "|cffffd100" .. L["Note"] .. ":|r " .. l.note end
     for _, line in ipairs(FlagLines(l)) do out[#out + 1] = line end
     if l.scheduled then
         -- (its start: in WhenLine)
-        for i, line in ipairs(Planned.PlannedLines(l)) do if i > 1 then out[#out + 1] = line end end
+        -- (its counts, "Going: 4/5 · Backups: 2 · Waiting: 1": on one line)
+        local counts = Planned.PlannedCounts(l.scheduled, l.start)
+        for i, line in ipairs(Planned.PlannedLines(l)) do
+            if i > 1 then
+                out[#out + 1] = line
+                if line == counts then out.nowrap[#out] = true end
+            end
+        end
     end
     return out
 end
 
 -- A group's tooltip: its title, its other names, its time, its own lines; an empty line between.
 local function GroupTip(owner, l)
-    local extra = { WhenLine(l) }
+    local extra = { WhenLine(l), nowrap = { true } }
     local own = GroupLines(l)
     if #own > 0 then
         extra[#extra + 1] = ""
-        for _, line in ipairs(own) do extra[#extra + 1] = line end
+        for i, line in ipairs(own) do
+            extra[#extra + 1] = line
+            if own.nowrap[i] then extra.nowrap[#extra] = true end
+        end
     end
-    DungeonTip(owner, l.dungeon, DungeonTitle(l, nil, true), extra, true)
+    DungeonTip(owner, l.dungeon, DungeonTitle(l, nil, true), extra)
 end
 
 -- A hover area over a text that starts with a dungeon's name (titles): as wide as the text.
