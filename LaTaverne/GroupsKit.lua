@@ -1259,7 +1259,7 @@ local function GroupRowTip(l)
     if vouch == "unverified" and not ns.Vouch:Describe(l.leader) then
         ns.PlayerTip.Block(tip, { format(L["Not checked yet: nobody from [%s] was online to confirm this player is a member."], l.tag) })
     end
-    if not ns.IsMe(l.leader) then ns.PlayerTip.Hint(tip, L["Right-click: favorite, whisper."]) end
+    if not ns.IsMe(l.leader) then ns.PlayerTip.Hint(tip, L["Right-click: favorite, note, whisper."]) end
     return tip
 end
 
@@ -1348,7 +1348,7 @@ local function FillListingRow(row, l)
     row.note:SetPoint("RIGHT", first, "LEFT", -12, 0)
     -- The leader, with their favorite star (an allied one: their tag).
     row.leader:SetText(NameText(l.leader, LeaderClass(l), l.tag) .. " " .. CROWN
-        .. (ns.Favorites.Is(l.leader) and (" " .. ns.Favorites.Star(13)) or ""))
+        .. ns.PlayerTip.Marks(l.leader))
     -- (the tooltip read when shown: an allied leader's checked state changes while it's listed)
     row.tipLines = function() return GroupRowTip(l) end
     row.tipName = l.leader
@@ -2881,7 +2881,7 @@ function InitPlayerRow(row, e)
     local pk = pc and ns.Calls.Kind(pc.kind)
     local callMark = pk and (" |T" .. pk.icon .. ":14:14|t") or ""
     -- A favorite: the star after the name. Offline (a favorite, from what was last seen): greyed.
-    local star = ns.Favorites.Is(e.name) and (" " .. ns.Favorites.Star(13)) or ""
+    local star = ns.PlayerTip.Marks(e.name)
     local offline = e.tier == "offline"
     row.name:SetText((offline and ("|cff9d9d9d" .. e.name .. "|r" .. (tag and ("  |cff8fb8e8[" .. tag .. "]|r") or ""))
         or NameText(e.name, e.class, tag)) .. star .. callMark .. vouchMark .. afk .. verText)
@@ -2902,7 +2902,7 @@ function InitPlayerRow(row, e)
     nameInfo.entry = entry
     row.player.tipLines = function()
         local tip = ns.PlayerTip.Lines(e.name, nameInfo)
-        if not ns.IsMe(e.name) then ns.PlayerTip.Hint(tip, L["Right-click: favorite, whisper."]) end
+        if not ns.IsMe(e.name) then ns.PlayerTip.Hint(tip, L["Right-click: favorite, note, whisper."]) end
         return tip
     end
     row.player.tipName, row.player.tipInfo = e.name, nameInfo

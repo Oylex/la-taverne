@@ -480,7 +480,7 @@ local function InitAnswer(row, answer)
     row.isProf = isProf
     row.name:SetText((answer.mine and ("|cff808080" .. L["You"] .. ":|r ") or "")
         .. (cached and "|cff9a8a50" or "|cffffd100") .. answer.from .. "|r"
-        .. (not answer.mine and ns.Favorites.Is(answer.from) and (" " .. ns.Favorites.Star(13)) or ""))
+        .. (not answer.mine and ns.PlayerTip.Marks(answer.from) or ""))
     row.info:SetAlpha(cached and 0.6 or 1)
     row.badge:SetAlpha(cached and 0.6 or 1)
     row.other:SetAlpha(cached and 0.6 or 1)

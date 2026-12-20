@@ -82,7 +82,7 @@ local function InitRow(row, p)
             info.entry = nil
         end
         local tip = ns.PlayerTip.Lines(p.name, info)
-        if not ns.IsMe(p.name) then ns.PlayerTip.Hint(tip, L["Right-click: favorite, whisper."]) end
+        if not ns.IsMe(p.name) then ns.PlayerTip.Hint(tip, L["Right-click: favorite, note, whisper."]) end
         return tip
     end
     row.tipName, row.tipInfo = p.name, info

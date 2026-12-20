@@ -950,10 +950,10 @@ end
 -- Alliance tab ------------------------------------------------------------------------------
 -- Every player known, in one list: my guild's members (with La Taverne or not), the allied
 -- guilds' La Taverne players, their members without it passed on by their relay, and my
--- favorites (first, with their star; offline ones too, from what was last seen of them). A
--- search box, a guild, "favorites only" and "show offline" narrow it down. Above it, one compact
--- row per guild: what's going on there and its relays (the details in its tooltip; a click shows
--- only its players). The channel's state at the top. Officers change the alliance on the Setup
+-- favorites; online ones, then the offline ones in a part of their own (folded), favorites first
+-- in each. A search box and a guild narrow it down, the sort on the right. Above it, one compact
+-- row per guild: what's going on there and who relays (a guild never seen last, greyed). The
+-- channel's state at the top. Officers change the alliance on the Setup
 -- page; the shared chat switch is in Options.
 
 -- (The tab's own locals stay in a do block, only BuildNetworkPanel comes out: the file's main
@@ -1008,6 +1008,7 @@ local function PlayerMenu(name, canWho, info)
             end)
         end
         ns.Favorites.MenuButton(root, name, info)
+        ns.Notes.MenuButton(root, name)
         root:CreateButton(L["Whisper"], function() Whisper(name) end)
         root:CreateButton(L["Invite to a group"], function() InviteToGroup(name) end)
     end
@@ -1072,8 +1073,8 @@ local function PlayerTooltip(p)
             offline = not p.online, seen = (p.addon or p.favorite) and p.seen or nil })
     end
     local canWho = (p.ally or p.relayed) and p.state ~= "confirmed" and ns.Vouch:CanWho()
-    return ns.PlayerTip.Hint(tip, canWho and L["Right-click: /who, favorite, whisper, invite."]
-        or L["Right-click: favorite, whisper, invite."])
+    return ns.PlayerTip.Hint(tip, canWho and L["Right-click: /who, favorite, note, whisper, invite."]
+        or L["Right-click: favorite, note, whisper, invite."])
 end
 
 -- Rows: a part's title (head: folds the Guilds part), a guild (its activity, then its relays
@@ -1154,6 +1155,7 @@ local function InitAllianceRow(row, item)
     row.seen:SetShown(player)
     row.note:SetShown(note)
     row.hit:EnableMouse(head or guild or player)
+
     row.hit.tooltip = item.tooltip
     row.hit.onClick = item.onClick
     row.hit.menu = nil
@@ -1161,8 +1163,8 @@ local function InitAllianceRow(row, item)
     if head then
         row.head:SetText((item.onClick and (item.open and FOLD_OPEN or FOLD_CLOSED) or "") .. item.text)
     elseif guild then
-        -- (the guild shown alone in the list: its card brighter)
-        row.card:SetBackdropColor(1, 0.82, 0, item.selected and 0.18 or 0.06)
+        -- (a guild nobody of was ever seen: greyed)
+        if item.never then row:SetAlpha(0.5) end
         row.title:SetText(item.name .. "  |cff8fb8e8[" .. (item.tag or "?") .. "]|r"
             .. (item.mine and ("  |cff808080" .. L["your guild"] .. "|r") or ""))
         row.side:SetText(item.side or "")
@@ -1173,7 +1175,7 @@ local function InitAllianceRow(row, item)
         local tag = not p.mine and p.tag or nil
         local name = p.online and NameText(p.name, p.class, tag)
             or (ns.ClassIcon(p.class) .. " |cff9d9d9d" .. p.name .. "|r" .. (tag and ("  |cff8fb8e8[" .. tag .. "]|r") or ""))
-        row.name:SetText(name .. (ns.Favorites.Is(p.name) and (" " .. ns.Favorites.Star(13)) or ""))
+        row.name:SetText(name .. ns.PlayerTip.Marks(p.name))
         row.state:SetText(StateText(p))
         row.seen:SetText(p.seen and Ago(p.seen) or "")
         if p.online and not p.addon then row:SetAlpha(0.6) end
@@ -1232,7 +1234,7 @@ function BuildNetworkPanel()
     local p = NewPanel()
     NewPageTitle(p, L["Guild Alliance"], { L["Guild Alliance"],
         L["Guilds linked together: their groups, available players and guild chat are shared, as if it were one guild."],
-        L["Every player La Taverne knows is here: your guild's members, the allied guilds' players, and your favorites, first with their star. Right-click a player to add or remove a favorite."],
+        L["Every player La Taverne knows is here: your guild's members, the allied guilds' players, and your favorites, first with their star. Right-click a player to add or remove a favorite, or to write a note only you see."],
         L["Their guild is checked: what the game shows (group, target, nameplate), your other characters' guild rosters, or their guild's members. Players shown in another guild are ignored."],
         L["Not checked yet: nobody from their guild was online to confirm them. They still get through, and are checked again later."],
         L["Disputed: someone says they aren't in that guild, but nobody vouches for that someone. They still get through."],
@@ -1253,52 +1255,22 @@ function BuildNetworkPanel()
 
     -- My guild's members with La Taverne: asked once when the page opens.
     p:SetScript("OnShow", function() ns.Presence:AskWho() end)
-    -- For the session: the guild shown alone (nil: all; lowercased name), the Guilds part folded.
+    -- For the session: the guild shown alone (nil: all; lowercased name), each part folded or not
+    -- (Guilds and Players open, Offline folded).
     p.guildFilter = nil
-    p.guildsOpen = true
+    p.open = { guilds = true, players = true, offline = false }
 
-    -- First line: the search box (a name to add as a favorite too), its button, the guild.
-    local search = NewInput(p, 190, 40)
+    -- One line: the search box and the guild on the left, the sort on the right.
+    local search = NewInput(p, 200, 40)
     search:SetPoint("TOPLEFT", 14, -50)
     SetPlaceholder(search, L["Search a player..."])
-    local addFav = NewButton(p, ns.Favorites.Star(12) .. " " .. L["Add to favorites"], 150, 22)
-    local addText = addFav:GetFontString()
-    if addText then addFav:SetWidth(math.max(150, math.ceil(addText:GetStringWidth()) + 40)) end
-    addFav:SetPoint("LEFT", search, "RIGHT", 8, 0)
-    addFav:SetScript("OnEnter", function(self)
-        ShowTooltip(self, { L["Add to favorites"],
-            L["Type the player's full name in the search box, then click: they're in your favorites, even offline or never seen yet. Only you see your favorites."] })
-    end)
-    addFav:SetScript("OnLeave", function() GameTooltip:Hide() end)
     local guildChoice = ns.NewDropdown(p)
-    guildChoice:SetWidth(200)
-    guildChoice:SetPoint("LEFT", addFav, "RIGHT", 16, 0)
-
-    -- Second line: favorites only, show offline (kept), the sort (kept), on the right.
-    local favCheck = NewCheckbox(p, L["Favorites only"], function(self)
-        p.favOnly = self:GetChecked() and true or nil
-        wipe(p.order)
-        p:Refresh()
-    end)
-    favCheck:SetPoint("TOPLEFT", 8, -76)
-    favCheck:SetScript("OnEnter", function(self)
-        ShowTooltip(self, { L["Favorites only"], L["Only your favorites, online or not."] })
-    end)
-    favCheck:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    local offlineCheck = NewCheckbox(p, L["Show offline players"], function(self)
-        ns.db.allianceOffline = self:GetChecked() and true or nil
-        wipe(p.order)
-        p:Refresh()
-    end)
-    offlineCheck:SetPoint("TOPLEFT", 200, -76)
-    offlineCheck:SetScript("OnEnter", function(self)
-        ShowTooltip(self, { L["Show offline players"], L["Players not online, greyed, in the list with the others: your guild's members, and allied players seen before."] })
-    end)
-    offlineCheck:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    guildChoice:SetWidth(220)
+    guildChoice:SetPoint("LEFT", search, "RIGHT", 12, 0)
     local SORTS = { { "name", L["Name"] }, { "seen", L["Last heard from"] }, { "version", L["Version"] } }
     local sortChoice = ns.NewDropdown(p)
     sortChoice:SetWidth(170)
-    sortChoice:SetPoint("TOPRIGHT", -24, -76)
+    sortChoice:SetPoint("TOPRIGHT", -24, -48)
     local sortLabel = NewLabel(p, L["Sort by"])
     sortLabel:SetPoint("RIGHT", sortChoice, "LEFT", -10, 0)
     sortChoice:SetupMenu(function(_, root)
@@ -1313,21 +1285,17 @@ function BuildNetworkPanel()
 
     -- The order stays put for SORT_EVERY seconds (whatever the sort): rows don't jump around as
     -- players answer or move up in "last heard from". Players new in the meantime go at the end
-    -- until the next sort. Favorites first, always. p.order = { at = GetTime(), rank = { [key] = n } }.
+    -- until the next sort. Favorites first, always. p.order[part] = { at, rank = { [key] = n } }.
     local SORT_EVERY = 10
     p.order = {}
-    local function Sorted(players)
+    local function Sorted(players, part)
         local mode = ns.db.allianceSort or "name"
         local fav = {}
         for _, pl in ipairs(players) do fav[pl.key] = ns.Favorites.Is(pl.name) end
-        local function Then(a, b)
-            if fav[a.key] ~= fav[b.key] then return fav[a.key] end
-            return nil
-        end
-        if not p.order.at or GetTime() - p.order.at >= SORT_EVERY then
-            local less = function(a, b)
-                local f = Then(a, b)
-                if f ~= nil then return f end
+        local cached = p.order[part]
+        if not cached or GetTime() - cached.at >= SORT_EVERY then
+            table.sort(players, function(a, b)
+                if fav[a.key] ~= fav[b.key] then return fav[a.key] end
                 if mode == "seen" and (a.seen or 0) ~= (b.seen or 0) then return (a.seen or 0) > (b.seen or 0) end
                 if mode == "version" then
                     -- Oldest version first (who needs to update), unknown last.
@@ -1335,22 +1303,18 @@ function BuildNetworkPanel()
                     if va and vb and va ~= vb then return ns.CompareVersions(va, vb) < 0 end
                     if (va ~= nil) ~= (vb ~= nil) then return va ~= nil end
                 end
-                -- Online before offline, then by name.
-                if (a.online or false) ~= (b.online or false) then return a.online == true end
                 return a.name < b.name
-            end
-            table.sort(players, less)
+            end)
             local rank = {}
             for i, pl in ipairs(players) do rank[pl.key] = i end
-            p.order = { at = GetTime(), rank = rank }
+            p.order[part] = { at = GetTime(), rank = rank }
             -- (Sorted again once it's due, even with nothing new arriving.)
             C_Timer.After(SORT_EVERY + 0.1, function() if p:IsShown() then p:Refresh() end end)
             return players
         end
-        local rank, last = p.order.rank, #players + 100000
+        local rank, last = cached.rank, #players + 100000
         table.sort(players, function(a, b)
-            local f = Then(a, b)
-            if f ~= nil then return f end
+            if fav[a.key] ~= fav[b.key] then return fav[a.key] end
             local ra, rb = rank[a.key] or last, rank[b.key] or last
             if ra ~= rb then return ra < rb end
             return a.name < b.name
@@ -1359,7 +1323,7 @@ function BuildNetworkPanel()
     end
 
     local list = NewScrollList(p, AllianceRowHeight, InitAllianceRow)
-    list:SetPoint("TOPLEFT", 0, -104)
+    list:SetPoint("TOPLEFT", 0, -78)
     list:SetPoint("BOTTOMRIGHT", -20, 0)
 
     -- Not set up yet: a short explanation, and the way to the setup for officers.
@@ -1371,33 +1335,21 @@ function BuildNetworkPanel()
     setup:SetPoint("TOP", emptyHint, "BOTTOM", 0, -12)
     setup:SetScript("OnClick", function() UI:ShowPage("officers") end)
 
-    -- A guild's relay lines for its tooltip (Relay.lua). entry: its relay, or nil;
-    -- playersOnline: someone of that guild with La Taverne is online (who could relay).
-    local function RelayLines(g, job, entry, playersOnline)
-        local lines = { "|cffffd100" .. format(L["Relay: %s"], ns.Relay.JobText(job)) .. "|r",
-            job == "map" and L["One La Taverne player of the guild passes on to the allied guilds the map positions of its members who share them through OpenMap without La Taverne: the relay. Picked on its own, as for the guild chat."]
-            or L["One La Taverne player of the guild passes on the guild chat of its members without La Taverne to the allied guilds: the relay. Picked on its own: players in a city first, then elsewhere, then those who just fought; in a raid group or away for long only as a last resort."] }
-        local _, why = ns.Relay:GetStatus(g.name, job)
+    -- A guild's relay, in a few words: who it is (me: "you" in green; another guild's not
+    -- checked yet: its mark), nobody, or turned off by the officers.
+    local RELAY_LABEL = { chat = "Chat relay: %s", map = "Map relay: %s" }
+    local function RelayWho(g, job)
+        local entry, why = ns.Relay:GetStatus(g.name, job)
+        local text
         if entry then
-            if entry.since then lines[#lines + 1] = format(L["Relaying since %s."], date("%H:%M", entry.since)) end
-            if entry.sent and job == "map" then
-                lines[#lines + 1] = format(L["Lately: %d positions sent, %d waiting at most."], entry.sent, entry.maxq or 0)
-            elseif entry.sent then
-                lines[#lines + 1] = format(L["Lately: %d lines sent, %d waiting at most."], entry.sent, entry.maxq or 0)
-            end
-            if entry.heard then lines[#lines + 1] = L["Last heard from:"] .. " " .. Ago(entry.heard) end
+            text = ns.IsMe(entry.name) and ("|cff40ff40" .. L["you"] .. "|r")
+                or (entry.name .. (not g.mine and ns.Vouch:Mark(entry.name, g.name) or ""))
         elseif why == "officers" or (g.mine and ns.Alliance:IsInfoKnown() and not ns.Alliance:RelayAllows(job)) then
-            lines[#lines + 1] = L["Turned off by the guild's officers (Guild Info)."]
-        elseif g.mine then
-            lines[#lines + 1] = L["Nobody relays right now: the allied guilds don't see your members without La Taverne."]
-        elseif playersOnline then
-            lines[#lines + 1] = L["Nobody relays right now: you don't see their members without La Taverne."]
+            text = "|cff808080" .. L["turned off"] .. "|r"
         else
-            lines[#lines + 1] = L["Nobody of this guild with La Taverne is online to relay."]
+            text = "|cff808080" .. L["nobody"] .. "|r"
         end
-        -- Advanced mode: how checked another guild's relay is (what it passes on is no more).
-        if entry and not g.mine and not ns.IsMe(entry.name) then AddTierLine(lines, ns.Vouch:TierLine(entry.name, g.name)) end
-        return lines
+        return format(L[RELAY_LABEL[job] or "Relay: %s"], text), entry
     end
 
     -- The guilds of the setup, mine first then the setup's order: { name, tag, mine, key }.
@@ -1425,14 +1377,13 @@ function BuildNetworkPanel()
         end
     end)
     search:SetScript("OnTextChanged", function(_, user) if user then wipe(p.order) p:Refresh() end end)
-    addFav:SetScript("OnClick", function()
-        local name = strtrim(search:GetText() or "")
-        if name == "" then return end
-        local _, byKey = Collect()
-        local known = byKey[ns.NameKey(name) or ""]
-        ns.Favorites.Set(known and known.name or name, true,
-            known and { class = known.class, level = known.level, tag = known.tag, guild = known.guild } or nil)
-    end)
+
+    -- A part's title: folds it (for the session).
+    local function Head(rows, part, text)
+        rows[#rows + 1] = { kind = "head", text = text, open = p.open[part],
+            onClick = function() p.open[part] = not p.open[part] p:Refresh() end }
+        return p.open[part]
+    end
 
     function p:Refresh()
         local active = ns.Alliance:IsActive()
@@ -1440,11 +1391,7 @@ function BuildNetworkPanel()
         setupPage:SetShown(officer)
         status:ClearAllPoints()
         if officer then status:SetPoint("RIGHT", setupPage, "LEFT", -14, 0) else status:SetPoint("TOPRIGHT", -8, -12) end
-        for _, w in ipairs({ list, status, search, addFav, guildChoice, favCheck, offlineCheck, sortLabel, sortChoice }) do
-            w:SetShown(active)
-        end
-        offlineCheck:SetChecked(ns.db.allianceOffline == true)
-        favCheck:SetChecked(self.favOnly == true)
+        for _, w in ipairs({ list, status, search, guildChoice, sortLabel, sortChoice }) do w:SetShown(active) end
         sortChoice:GenerateMenu()
         empty:SetShown(not active)
         emptyHint:SetShown(not active)
@@ -1483,11 +1430,14 @@ function BuildNetworkPanel()
         for _, pl in ipairs(everyone) do
             local key = GuildKey(pl)
             if key then
-                counts[key] = counts[key] or { online = 0, addon = 0 }
+                local c = counts[key] or { online = 0, addon = 0, known = 0, seen = 0 }
+                counts[key] = c
+                c.known = c.known + 1
                 if pl.online then
-                    counts[key].online = counts[key].online + 1
-                    if pl.addon then counts[key].addon = counts[key].addon + 1 end
+                    c.online = c.online + 1
+                    if pl.addon then c.addon = c.addon + 1 end
                 end
+                if (pl.seen or 0) > c.seen then c.seen = pl.seen end
             end
         end
         -- Activity per guild: open groups and available players (mine: no tag).
@@ -1508,78 +1458,92 @@ function BuildNetworkPanel()
         if ns.Players:IsActive() then Count(nil, "available") end
 
         local rows = {}
-        -- The Guilds part: one row each, folded or not for the session.
-        rows[#rows + 1] = { kind = "head", text = format(L["Guilds (%d)"], #guilds), open = self.guildsOpen,
-            onClick = function() self.guildsOpen = not self.guildsOpen self:Refresh() end }
-        if self.guildsOpen then
+        -- The Guilds part: one row each; a guild nobody of was ever seen last, greyed.
+        if Head(rows, "guilds", format(L["Guilds (%d)"], #guilds)) then
+            local seenGuilds, unseen = {}, {}
             for _, g in ipairs(guilds) do
-                local c = counts[g.key] or { online = 0, addon = 0 }
-                local act = activity[g.key]
+                local c = counts[g.key]
+                if g.mine or (c and c.known > 0) then seenGuilds[#seenGuilds + 1] = g else unseen[#unseen + 1] = g end
+            end
+            for _, g in ipairs(unseen) do seenGuilds[#seenGuilds + 1] = g end
+            for _, g in ipairs(seenGuilds) do
+                local c = counts[g.key] or { online = 0, addon = 0, known = 0, seen = 0 }
+                local act = activity[g.key] or { groups = 0, available = 0 }
+                local never = not g.mine and c.known == 0
                 local parts = {}
-                if act and act.groups > 0 then
+                if act.groups > 0 then
                     parts[#parts + 1] = "|cff20ff20" .. (act.groups == 1 and L["1 group"] or format(L["%d groups"], act.groups)) .. "|r"
                 end
-                if act and act.available > 0 then
+                if act.available > 0 then
                     parts[#parts + 1] = "|cff20ff20" .. (act.available == 1 and L["1 available"] or format(L["%d available"], act.available)) .. "|r"
                 end
-                parts[#parts + 1] = format(L["%d online, %d with La Taverne"], c.online, c.addon)
-                -- Its relays on the second line; the details in the tooltip.
-                local relay, tip = {}, { g.name .. "  |cff8fb8e8[" .. (g.tag or "?") .. "]|r", spaced = true }
-                if g.mine then tip[#tip + 1] = L["Allied players see you with this tag."] end
-                local whoName
+                parts[#parts + 1] = never and L["never seen"] or format(L["%d online"], c.online)
+                -- Its relays on the second line, in a few words.
+                local relay, whoName = {}, nil
                 for _, job in ipairs(ns.Relay:GetJobs()) do
-                    local state, entry = ns.Relay:StatusText(g.name, job, g.mine or c.addon > 0)
-                    relay[#relay + 1] = "|cffc0c0c0" .. ns.Relay.JobText(job) .. ":|r " .. state
-                    tip[#tip + 1] = ""
-                    for _, line in ipairs(RelayLines(g, job, entry, c.addon > 0)) do tip[#tip + 1] = line end
+                    local text, entry = RelayWho(g, job)
+                    relay[#relay + 1] = text
                     -- Another guild's relay not checked yet (or disputed): a /who of it on its row.
                     if not whoName and entry and not g.mine and not ns.IsMe(entry.name) and ns.Vouch:CanWho()
                         and ns.Vouch:Mark(entry.name, g.name) ~= "" then
                         whoName = entry.name
                     end
                 end
+                -- Its tooltip: a few things worth knowing, not how the relay works.
+                local tip = { g.name .. "  |cff8fb8e8[" .. (g.tag or "?") .. "]|r", spaced = true }
+                if never then
+                    tip[#tip + 1] = L["Nobody of this guild seen yet. Its players show up here once one of them is online."]
+                else
+                    tip[#tip + 1] = format(L["%d online now, %d of them with La Taverne."], c.online, c.addon)
+                    tip[#tip + 1] = format(L["%d players known."], c.known)
+                    if c.online == 0 and c.seen > 0 then tip[#tip + 1] = L["Last heard from:"] .. " " .. Ago(c.seen) end
+                    if act.groups + act.available > 0 then
+                        tip[#tip + 1] = format(L["Right now: %d open groups, %d available players."], act.groups, act.available)
+                    end
+                end
                 if g.mine then
                     tip[#tip + 1] = ""
-                    tip[#tip + 1] = "|cffffd100" .. L["You"] .. ":|r " .. ns.Relay:MyStateText()
-                    tip[#tip + 1] = L["On or off in Options, Shared guild chat."]
-                    for _, line in ipairs((ns.Relay:OthersLines())) do tip[#tip + 1] = line end
+                    tip[#tip + 1] = "|cff808080" .. L["Allied players see you with this tag."] .. "|r"
+                else
+                    tip[#tip + 1] = ""
+                    tip[#tip + 1] = "|cff808080" .. L["The relay passes on the guild chat and map positions of their members without La Taverne."] .. "|r"
                 end
-                local selected = self.guildFilter == g.key
-                ns.PlayerTip.Hint(tip, selected and L["Click: every guild's players again."] or L["Click: only this guild's players."])
-                rows[#rows + 1] = { kind = "guild", name = g.name, tag = g.tag, mine = g.mine, selected = selected,
-                    side = table.concat(parts, "  ·  "), relay = table.concat(relay, "     "), tooltip = tip, whoName = whoName,
-                    onClick = function()
-                        self.guildFilter = (self.guildFilter ~= g.key) and g.key or nil
-                        wipe(self.order)
-                        self:Refresh()
-                    end }
+                rows[#rows + 1] = { kind = "guild", name = g.name, tag = g.tag, mine = g.mine, never = never,
+                    side = table.concat(parts, "  ·  "), relay = table.concat(relay, "   ·   "), tooltip = tip, whoName = whoName }
             end
         end
 
-        -- The players: the filters, favorites first, then the sort.
+        -- The players: the filters, then online ones, then offline ones (folded); favorites
+        -- first in each, then the sort. While searching: offline matches too, unfolded.
         local needle = ns.NameKey(strtrim(search:GetText() or "")) or ""
-        local favOnly = self.favOnly == true
-        -- (offline ones too while looking for a name, or among the favorites)
-        local showOffline = ns.db.allianceOffline or favOnly or needle ~= ""
-        local shown = {}
+        local online, offline = {}, {}
         for _, pl in ipairs(everyone) do
-            if (pl.online or showOffline)
-                and (not favOnly or ns.Favorites.Is(pl.name))
-                and (not self.guildFilter or GuildKey(pl) == self.guildFilter)
+            if (not self.guildFilter or GuildKey(pl) == self.guildFilter)
                 and (needle == "" or pl.key:find(needle, 1, true)) then
-                shown[#shown + 1] = pl
+                if pl.online then online[#online + 1] = pl else offline[#offline + 1] = pl end
             end
         end
-        -- Add to favorites: a name typed that isn't one yet (nor me).
-        local typed = strtrim(search:GetText() or "")
-        addFav:SetEnabled(typed ~= "" and not ns.IsMe(typed) and not ns.Favorites.Is(typed))
         rows[#rows + 1] = { kind = "gap" }
-        rows[#rows + 1] = { kind = "head", text = format(L["Players (%d)"], #shown) }
-        if #shown == 0 then
-            rows[#rows + 1] = { kind = "note", text = (needle ~= "" or favOnly or self.guildFilter) and L["No player matches."]
-                or L["Nobody online right now."] }
+        if Head(rows, "players", format(L["Players (%d)"], #online)) then
+            if #online == 0 then
+                rows[#rows + 1] = { kind = "note", text = (needle ~= "" or self.guildFilter) and L["No player matches."]
+                    or L["Nobody online right now."] }
+            end
+            for _, pl in ipairs(Sorted(online, "online")) do rows[#rows + 1] = { kind = "player", player = pl } end
         end
-        for _, pl in ipairs(Sorted(shown)) do rows[#rows + 1] = { kind = "player", player = pl } end
+        if #offline > 0 then
+            rows[#rows + 1] = { kind = "gap" }
+            local searching = needle ~= ""
+            local open = Head(rows, "offline", format(L["Offline (%d)"], #offline))
+            if searching and not open then
+                -- (searching: shown anyway; its fold stays as it was for after)
+                rows[#rows].open = true
+                open = true
+            end
+            if open then
+                for _, pl in ipairs(Sorted(offline, "offline")) do rows[#rows + 1] = { kind = "player", player = pl } end
+            end
+        end
         SetListData(list, rows)
     end
     return p

@@ -79,6 +79,9 @@ function PlayerTip.Lines(name, info)
     for _, spec in ipairs(ns.ActiveParts(ns.playerLines)) do spec.lines(name, key, tav, info) end
     PlayerTip.Block(lines, info.entry)
     PlayerTip.Block(lines, tav)
+    -- My own note on them (Notes, below), a part of its own.
+    local note = ns.Notes and ns.Notes.Line(name)
+    if note then PlayerTip.Block(lines, { note }) end
     return lines
 end
 
@@ -122,7 +125,7 @@ function PlayerTip.Show(owner, name, info, extra)
     local lines = PlayerTip.Lines(name, info)
     if type(extra) == "function" then extra = extra() end
     PlayerTip.Block(lines, extra)
-    if not ns.IsMe(name) then PlayerTip.Hint(lines, L["Right-click: favorite, whisper."]) end
+    if not ns.IsMe(name) then PlayerTip.Hint(lines, L["Right-click: favorite, note, whisper."]) end
     ns.UIKit.ShowTooltip(owner, lines)
 end
 
@@ -150,6 +153,8 @@ end
 function PlayerTip.AddModuleLines(tooltip, name)
     local lines = {}
     for _, spec in ipairs(ns.ActiveParts(ns.playerLines)) do spec.lines(name, ns.NameKey(name), lines, {}) end
+    local note = ns.Notes and ns.Notes.Line(name)
+    if note then lines[#lines + 1] = note end
     for _, line in ipairs(lines) do tooltip:AddLine(line, 1, 1, 1, true) end
 end
 
@@ -268,11 +273,12 @@ function Favorites.MenuButton(root, name, info)
     end
 end
 
--- A player's right-click menu (the name's hover area): favorite, whisper.
+-- A player's right-click menu (the name's hover area): favorite, note, whisper.
 function PlayerTip.Menu(owner, name, info)
     ns.ContextMenu(owner, function(_, root)
         root:CreateTitle(name)
         Favorites.MenuButton(root, name, info)
+        ns.Notes.MenuButton(root, name)
         if not ns.IsMe(name) then root:CreateButton(L["Whisper"], function() ns.UIKit.Whisper(name) end) end
     end)
 end
@@ -281,3 +287,154 @@ end
 ns.RegisterPlayerLines({ order = 1, lines = function(name, _, lines)
     if Favorites.Is(name) then lines[#lines + 1] = Favorites.Star(12) .. " |cffffd100" .. L["Favorite"] .. "|r" end
 end })
+
+-- Personal notes -----------------------------------------------------------------------------
+-- My own note on a player (asked 2026-12-20): written from their right-click menu, shown in
+-- their tooltip everywhere (PlayerTip.Lines, the map's dots) and as a small bubble after their
+-- name in the lists. Saved for the account (ns.db.notes = { [name key] = { name, text, t } }),
+-- never sent, and kept whatever else is forgotten (a player not seen for months who comes back).
+
+local Notes = {}
+ns.Notes = Notes
+
+local NOTE_ICON = "Interface\\GossipFrame\\GossipGossipIcon"
+local NOTE_MAX = 500
+
+function Notes.Icon(size)
+    size = size or 13
+    return "|T" .. NOTE_ICON .. ":" .. size .. ":" .. size .. "|t"
+end
+
+function Notes.Get(name)
+    local key = name and ns.NameKey(name)
+    local rec = key and ns.db.notes and ns.db.notes[key]
+    return rec and rec.text or nil
+end
+
+function Notes.Set(name, text)
+    local key = name and ns.NameKey(name)
+    if not key then return end
+    text = strtrim(text or "")
+    if text == "" then
+        if ns.db.notes then ns.db.notes[key] = nil end
+        if ns.db.notes and not next(ns.db.notes) then ns.db.notes = nil end
+    else
+        ns.db.notes = ns.db.notes or {}
+        ns.db.notes[key] = { name = name, text = text:sub(1, NOTE_MAX), t = GetServerTime() }
+    end
+    if ns.UI and ns.UI.Refresh then ns.UI:Refresh() end
+end
+
+-- Its line in a tooltip: "Your note: ..." (nil without one).
+function Notes.Line(name)
+    local text = Notes.Get(name)
+    if not text then return nil end
+    return Notes.Icon(12) .. " |cffffd100" .. L["Your note:"] .. "|r |cffe6e6e6" .. text .. "|r"
+end
+
+-- After a name in a list: the favorite's star, then the note's bubble (each with a space before).
+function PlayerTip.Marks(name, size)
+    size = size or 13
+    return (Favorites.Is(name) and (" " .. Favorites.Star(size)) or "")
+        .. (Notes.Get(name) and (" " .. Notes.Icon(size)) or "")
+end
+
+-- The note window: one, for whoever's note is open.
+local noteFrame
+local function NoteFrame()
+    if noteFrame then return noteFrame end
+    local f = CreateFrame("Frame", "LaTaverneNoteDialog", UIParent, "ButtonFrameTemplate")
+    f:SetSize(440, 280)
+    f:SetPoint("TOP", 0, -135)
+    f:SetFrameStrata("DIALOG")
+    f:SetToplevel(true)
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    if ButtonFrameTemplate_HidePortrait then ButtonFrameTemplate_HidePortrait(f) end
+    if ButtonFrameTemplate_HideButtonBar then ButtonFrameTemplate_HideButtonBar(f) end
+    if ButtonFrameTemplate_HideAttic then ButtonFrameTemplate_HideAttic(f) end
+    if f.CloseButton then f.CloseButton:SetScript("OnClick", function() f:Hide() end) end
+    tinsert(UISpecialFrames, f:GetName())
+    if ns.EscapeFirst then ns.EscapeFirst(f) end
+    local inner = f.Inset or f
+
+    f.hint = inner:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    f.hint:SetPoint("TOPLEFT", 12, -10)
+    f.hint:SetPoint("RIGHT", -12, 0)
+    f.hint:SetJustifyH("LEFT")
+    f.hint:SetText(L["Only you see this note: it's kept on this computer for all your characters, never sent, and stays even if this player isn't seen for a long time."])
+
+    local holder = CreateFrame("Frame", nil, inner, "BackdropTemplate")
+    holder:SetPoint("TOPLEFT", f.hint, "BOTTOMLEFT", -2, -10)
+    holder:SetPoint("BOTTOMRIGHT", -10, 44)
+    if holder.SetBackdrop then
+        holder:SetBackdrop({
+            bgFile = "Interface\\Buttons\\WHITE8x8",
+            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+            edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 },
+        })
+        holder:SetBackdropColor(0, 0, 0, 0.5)
+        holder:SetBackdropBorderColor(0.5, 0.5, 0.5, 1)
+    end
+    local scroll = CreateFrame("ScrollFrame", nil, holder, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 6, -6)
+    scroll:SetPoint("BOTTOMRIGHT", -26, 6)
+    local edit = CreateFrame("EditBox", nil, scroll)
+    edit:SetMultiLine(true)
+    edit:SetFontObject(ChatFontNormal)
+    edit:SetWidth(370)
+    edit:SetAutoFocus(false)
+    edit:SetMaxLetters(NOTE_MAX)
+    edit:SetScript("OnEscapePressed", function() f:Hide() end)
+    scroll:SetScrollChild(edit)
+    holder:EnableMouse(true)
+    holder:SetScript("OnMouseDown", function() edit:SetFocus() end)
+    f:HookScript("OnHide", function() edit:ClearFocus() end)
+    f.edit = edit
+
+    local function Button(text, width)
+        local b = CreateFrame("Button", nil, inner, "UIPanelButtonTemplate")
+        b:SetSize(width, 24)
+        b:SetText(text)
+        return b
+    end
+    f.save = Button(L["Save"], 110)
+    f.save:SetPoint("BOTTOMRIGHT", -10, 12)
+    f.save:SetScript("OnClick", function()
+        Notes.Set(f.name, edit:GetText())
+        f:Hide()
+    end)
+    f.cancel = Button(L["Cancel"], 110)
+    f.cancel:SetPoint("RIGHT", f.save, "LEFT", -6, 0)
+    f.cancel:SetScript("OnClick", function() f:Hide() end)
+    f.delete = Button(L["Delete the note"], 140)
+    f.delete:SetPoint("BOTTOMLEFT", 10, 12)
+    f.delete:SetScript("OnClick", function()
+        Notes.Set(f.name, nil)
+        f:Hide()
+    end)
+    noteFrame = f
+    return f
+end
+
+function Notes.Edit(name)
+    if not name then return end
+    local f = NoteFrame()
+    f.name = name
+    if f.SetTitle then f:SetTitle(format(L["Note: %s"], name)) end
+    f.edit:SetText(Notes.Get(name) or "")
+    f.delete:SetShown(Notes.Get(name) ~= nil)
+    f:Show()
+    f.edit:SetFocus()
+    f.edit:SetCursorPosition(#(f.edit:GetText() or ""))
+end
+
+-- Its line in a right-click menu: Add a note, or Edit the note.
+function Notes.MenuButton(root, name)
+    if ns.IsMe(name) then return end
+    root:CreateButton(Notes.Icon(12) .. " " .. (Notes.Get(name) and L["Edit the note"] or L["Add a note"]),
+        function() Notes.Edit(name) end)
+end

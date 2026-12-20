@@ -1151,7 +1151,6 @@ if GetLocale() == "frFR" then
     L["Sort by"] = "Trier par"
     L["Last heard from"] = "Dernier signe"
     L["Version"] = "Version"
-    L["Show offline players"] = "Afficher les joueurs hors ligne"
     L["Nobody online right now."] = "Personne en ligne pour l'instant."
     L["1 group"] = "1 groupe"
     L["%d groups"] = "%d groupes"
@@ -1862,7 +1861,6 @@ if GetLocale() == "frFR" then
     L["Groups looking for players (%d)"] = "Groupes qui cherchent des joueurs (%d)"
     L["Players looking for a group (%d)"] = "Joueurs qui cherchent un groupe (%d)"
     L["Calls elsewhere (%d)"] = "Appels ailleurs (%d)"
-    L["Others online (%d)"] = "Autres en ligne (%d)"
     L["Groups, available players and zone calls in one list. Looking for...: post a group, say you're available, or call for help where you are."] = "Les groupes, les joueurs disponibles et les appels de zone dans une seule liste. Je cherche... : publiez un groupe, dites que vous êtes disponible ou appelez à l'aide là où vous êtes."
     L["To reach everyone, post an activity (Group finder)."] = "Pour joindre tout le monde, publiez une activité (Recherche de groupe)."
     L["Post a group"] = "Publier un groupe"
@@ -1891,7 +1889,7 @@ if GetLocale() == "frFR" then
     L["Add to favorites"] = "Ajouter aux favoris"
     L["Remove from favorites"] = "Retirer des favoris"
     L["%s is in your favorites."] = "%s est dans vos favoris."
-    L["Right-click: favorite, whisper."] = "Clic droit : favori, chuchoter."
+    L["Right-click: favorite, note, whisper."] = "Clic droit : favori, note, chuchoter."
     L["Favorites online (%d)"] = "Favoris en ligne (%d)"
     L["Last seen %s"] = "Vu %s"
 
@@ -1906,6 +1904,35 @@ if GetLocale() == "frFR" then
     L["Groups, Availability and Zone are now one tab: groups looking for players, players looking for a group and zone calls in one list. Looking for... posts yours."] = "Groupes, Disponibilité et Zone ne forment plus qu'un onglet : les groupes qui cherchent des joueurs, les joueurs qui cherchent un groupe et les appels de zone dans une seule liste. Je cherche... publie le vôtre."
     L["Right-click a player to add them to your favorites: a star after their name, and their own sections in the Group finder."] = "Clic droit sur un joueur pour l'ajouter à vos favoris : une étoile après son nom, et leurs propres sections dans la Recherche de groupe."
     L["Options, Modules: turn each part of La Taverne on or off. Auto-invite is off unless you showed its tab."] = "Options, Modules : activez ou désactivez chaque partie de La Taverne. L'invitation automatique est désactivée sauf si vous affichiez son onglet."
+
+    -- Alliance tab: every player in one list (2.0.0)
+    L["Search a player..."] = "Chercher un joueur..."
+    L["All guilds"] = "Toutes les guildes"
+    L["Guilds (%d)"] = "Guildes (%d)"
+    L["Players (%d)"] = "Joueurs (%d)"
+    L["No player matches."] = "Aucun joueur ne correspond."
+    L["Right-click: favorite, note, whisper, invite."] = "Clic droit : favori, note, chuchoter, inviter."
+    L["Right-click: /who, favorite, note, whisper, invite."] = "Clic droit : /who, favori, note, chuchoter, inviter."
+    L["Every player La Taverne knows is here: your guild's members, the allied guilds' players, and your favorites, first with their star. Right-click a player to add or remove a favorite, or to write a note only you see."] = "Tous les joueurs que La Taverne connaît sont ici : les membres de votre guilde, les joueurs des guildes alliées, et vos favoris, en premier avec leur étoile. Clic droit sur un joueur pour ajouter ou retirer un favori, ou écrire une note que vous seul voyez."
+    L["Offline (%d)"] = "Hors ligne (%d)"
+    L["%d online"] = "%d en ligne"
+    L["never seen"] = "jamais vue"
+    L["turned off"] = "désactivé"
+    L["Chat relay: %s"] = "Relais du chat : %s"
+    L["Map relay: %s"] = "Relais des positions : %s"
+    L["Nobody of this guild seen yet. Its players show up here once one of them is online."] = "Personne de cette guilde vu pour l'instant. Ses joueurs apparaissent ici dès que l'un d'eux est en ligne."
+    L["%d online now, %d of them with La Taverne."] = "%d en ligne en ce moment, dont %d avec La Taverne."
+    L["%d players known."] = "%d joueurs connus."
+    L["Right now: %d open groups, %d available players."] = "En ce moment : %d groupes ouverts, %d joueurs disponibles."
+    L["The relay passes on the guild chat and map positions of their members without La Taverne."] = "Le relais transmet le chat de guilde et les positions de leurs membres sans La Taverne."
+
+    -- Personal notes (2.0.0)
+    L["Your note:"] = "Votre note :"
+    L["Note: %s"] = "Note : %s"
+    L["Add a note"] = "Ajouter une note"
+    L["Edit the note"] = "Modifier la note"
+    L["Delete the note"] = "Supprimer la note"
+    L["Only you see this note: it's kept on this computer for all your characters, never sent, and stays even if this player isn't seen for a long time."] = "Vous seul voyez cette note : elle est gardée sur cet ordinateur pour tous vos personnages, jamais envoyée, et reste même si ce joueur n'est pas vu pendant longtemps."
 end
 
 -- Role helpers ----------------------------------------------------------------------
@@ -1958,21 +1985,4 @@ end
 if GetLocale() ~= "frFR" then
     L["None (activities)"] = "None"
     L["Any (activities)"] = "Any"
-
-    -- Alliance tab: every player in one list (2.0.0)
-    L["Every player La Taverne knows is here: your guild's members, the allied guilds' players, and your favorites, first with their star. Right-click a player to add or remove a favorite."] = "Tous les joueurs que La Taverne connaît sont ici : les membres de votre guilde, les joueurs des guildes alliées, et vos favoris, en premier avec leur étoile. Clic droit sur un joueur pour ajouter ou retirer un favori."
-    L["Search a player..."] = "Chercher un joueur..."
-    L["Type the player's full name in the search box, then click: they're in your favorites, even offline or never seen yet. Only you see your favorites."] = "Tapez le nom complet du joueur dans la recherche, puis cliquez : il est dans vos favoris, même hors ligne ou jamais vu. Vous seul voyez vos favoris."
-    L["All guilds"] = "Toutes les guildes"
-    L["Favorites only"] = "Favoris seulement"
-    L["Only your favorites, online or not."] = "Seulement vos favoris, en ligne ou non."
-    L["Players not online, greyed, in the list with the others: your guild's members, and allied players seen before."] = "Les joueurs hors ligne, en gris, dans la liste avec les autres : les membres de votre guilde, et les joueurs alliés déjà vus."
-    L["Guilds (%d)"] = "Guildes (%d)"
-    L["Players (%d)"] = "Joueurs (%d)"
-    L["No player matches."] = "Aucun joueur ne correspond."
-    L["%d online, %d with La Taverne"] = "%d en ligne, %d avec La Taverne"
-    L["Click: only this guild's players."] = "Clic : seulement les joueurs de cette guilde."
-    L["Click: every guild's players again."] = "Clic : les joueurs de toutes les guildes."
-    L["Right-click: favorite, whisper, invite."] = "Clic droit : favori, chuchoter, inviter."
-    L["Right-click: /who, favorite, whisper, invite."] = "Clic droit : /who, favori, chuchoter, inviter."
 end

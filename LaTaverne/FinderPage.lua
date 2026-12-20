@@ -404,7 +404,7 @@ local function BuildFinderPanel()
     K.WithTooltip(hiddenHit, { L["Hidden by the filters"], L["Click: reset the filters."] })
     p.hiddenHit = hiddenHit
 
-    -- Folded parts opened this session ("Calls elsewhere", "Others online", "Available, but not
+    -- Folded parts opened this session ("Calls elsewhere", "Available, but not
     -- for your group"); planned and in progress keep their saved choice (ns.db).
     p.unfolded = {}
     local function Fold(key, text, n, entries, list)
@@ -527,7 +527,7 @@ local function BuildFinderPanel()
 
         -- Players: available ones (here: named my zone), the others online. Calls: in my zone,
         -- elsewhere (activities and all only: a call is no dungeon).
-        local here, players, misfits, offline = {}, {}, {}, {}
+        local here, players, misfits = {}, {}, {}
         local listed = {} -- name key -> the available player's entry (a quest partner call joins it)
         local favOnline = {}
         local Fav = ns.Favorites
@@ -539,10 +539,9 @@ local function BuildFinderPanel()
                 e.kind, e.board, e.partnerCall = "player", "player", nil
                 local fav = Fav.Is(e.name)
                 if fav then Fav.Seen(e.name, e.class, e.level, e.tag) end
+                -- (not available: only my favorites, the others are on the Alliance tab)
                 if e.tier ~= "available" then
-                    if kind == "all" and not zoneOn then
-                        if fav then favOnline[#favOnline + 1] = e else offline[#offline + 1] = e end
-                    end
+                    if kind == "all" and not zoneOn and fav then favOnline[#favOnline + 1] = e end
                 elseif not PlayerPasses(e.avail) then
                     filtered = filtered + 1
                 elseif fitOnly and not P:FitsGroup(e.avail, mine) then
@@ -678,9 +677,6 @@ local function BuildFinderPanel()
             if open then
                 for _, e in ipairs(favOnline) do list[#list + 1] = e end
             end
-        end
-        if #offline > 0 then
-            Fold("others", L["Others online (%d)"], #offline, offline, list)
         end
         self.callRows = #callsHere > 0 or (#callsElsewhere > 0 and p.unfolded.calls == true)
         self.callCount = #C:All() + (C:Mine() and 1 or 0)
