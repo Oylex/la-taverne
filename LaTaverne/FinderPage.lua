@@ -537,7 +537,6 @@ local function BuildFinderPanel()
                     favSeen[ns.NameKey(e.name)] = true
                     Fav.Seen(e.name, e.class, e.level, e.tag)
                 end
-                if e.tier == "available" then listed[ns.NameKey(e.name)] = e end
                 if e.tier ~= "available" then
                     if kind == "all" and not zoneOn then
                         if fav then favOnline[#favOnline + 1] = e else offline[#offline + 1] = e end
@@ -545,12 +544,13 @@ local function BuildFinderPanel()
                 elseif not PlayerPasses(e.avail) then
                     filtered = filtered + 1
                 elseif fitOnly and not P:FitsGroup(e.avail, mine) then
-                    listed[ns.NameKey(e.name)] = nil
                     misfits[#misfits + 1] = e
                 elseif zone and not inside and FinderPage.NamesMyZone(e.avail) then
                     here[#here + 1] = e
+                    listed[ns.NameKey(e.name)] = e
                 else
                     players[#players + 1] = e
+                    listed[ns.NameKey(e.name)] = e
                 end
             end
         end
