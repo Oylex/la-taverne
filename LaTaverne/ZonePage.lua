@@ -40,8 +40,9 @@ local function InitRow(row, p)
         row.call:SetPoint("RIGHT", row.button, "LEFT", -10, 0)
         row.call:SetJustifyH("LEFT")
         row.call:SetWordWrap(false)
-        -- (one tooltip over the name and the call's line)
-        row.nameHit = ns.PlayerTip.Hit(row, row.name, row.call)
+        -- One hover area, the whole row (its button keeps its own): the player's tooltip with
+        -- the call in it; right-click: favorite, whisper.
+        ns.PlayerTip.Row(row)
     end
     row.person = p
     local k = p.call and ns.Calls.Kind(p.call.kind)
@@ -67,14 +68,24 @@ local function InitRow(row, p)
     else
         row.call:Hide()
     end
-    -- (its tooltip, over the name and the call's line: the player, then the call, on one line,
-    -- and its note)
-    row.nameHit:Set(p.name, { class = p.class, level = p.level, tag = p.tag }, k and function()
-        local lines = { "|T" .. k.icon .. ":14:14|t " .. k.text .. "  |cff808080" .. ns.Calls.AgoText(p.call) .. "|r",
-            nowrap = { true } }
-        if p.call.note then lines[2] = "\"" .. p.call.note .. "\"" end
-        return lines
-    end or nil)
+    -- (its tooltip: the player, the call in the middle (on one line, its zone, how long ago, its
+    -- note), then La Taverne's part; read when shown: "4 min ago" moves on)
+    local info = { class = p.class, level = p.level, tag = p.tag }
+    row.tipLines = function()
+        if k then
+            local zone = ns.ZoneName(p.call.zone)
+            info.entry = { "|T" .. k.icon .. ":14:14|t |cff59bfff" .. k.text .. "|r"
+                .. (zone and ("  |cffb0b0b0" .. zone .. "|r") or "") .. "  |cff808080" .. ns.Calls.AgoText(p.call) .. "|r",
+                nowrap = { true } }
+            if p.call.note then info.entry[2] = "\"" .. p.call.note .. "\"" end
+        else
+            info.entry = nil
+        end
+        local tip = ns.PlayerTip.Lines(p.name, info)
+        if not ns.IsMe(p.name) then ns.PlayerTip.Hint(tip, L["Right-click: favorite, whisper."]) end
+        return tip
+    end
+    row.tipName, row.tipInfo = p.name, info
     -- (mine: green Your call, like Your group on the Groups list; it opens its form)
     row.button:SetText(p.mine and ("|cff20ff20" .. L["Your call"] .. "|r") or L["Whisper"])
 end

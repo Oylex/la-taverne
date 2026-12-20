@@ -5,8 +5,9 @@ ns.PerfMark("PlayerTip")
 -- leader, My group, zone calls, the Alliance page...): the same first lines everywhere, then what
 -- the modules add (ns.RegisterPlayerLines, Core.lua), then the place's own lines. In blocks, an
 -- empty line between them (lines.spaced: ShowTooltip adds none of its own):
---   who: name, level and class, guild; La Taverne: version, checked or not, last heard, the
---   modules' lines; the place's own lines (PlayerTip.Block); the right-click hint (PlayerTip.Hint).
+--   who: name, level and class, guild; what the row is for (info.entry: a group, what they're
+--   available for, a zone call); La Taverne: version, checked or not, last heard, the modules'
+--   lines; the place's own lines (PlayerTip.Block); the right-click hint (PlayerTip.Hint).
 --   1. name in class colour, allied guild's tag (and the crown for a group's leader);
 --   2. level and class, AFK, offline;
 --   3. the guild: mine in green with the rank, an allied one in blue;
@@ -23,7 +24,9 @@ ns.PlayerTip = PlayerTip
 
 -- info (all optional, what the place knows better): class, level, tag, guild, crown, afk,
 -- offline, seen; noState: no checked-or-not line; stateLines: the place's own lines for it (the
--- Alliance page). Returns the lines, the first one the title (as UIKit's ShowTooltip takes them).
+-- Alliance page); entry: a block of lines (its own empty lines inside, entry.nowrap[i]) between
+-- who they are and La Taverne's part. Returns the lines, the first one the title (as UIKit's
+-- ShowTooltip takes them).
 function PlayerTip.Lines(name, info)
     info = info or {}
     local K = ns.UIKit
@@ -74,6 +77,7 @@ function PlayerTip.Lines(name, info)
     if info.seen then tav[#tav + 1] = "|cff808080" .. L["Last heard from:"] .. " " .. K.Ago(info.seen) .. "|r" end
 
     for _, spec in ipairs(ns.ActiveParts(ns.playerLines)) do spec.lines(name, key, tav, info) end
+    PlayerTip.Block(lines, info.entry)
     PlayerTip.Block(lines, tav)
     return lines
 end
@@ -120,6 +124,26 @@ function PlayerTip.Show(owner, name, info, extra)
     PlayerTip.Block(lines, extra)
     if not ns.IsMe(name) then PlayerTip.Hint(lines, L["Right-click: favorite, whisper."]) end
     ns.UIKit.ShowTooltip(owner, lines)
+end
+
+-- A whole row as one hover area (the Group finder): frame:EnableMouse, its tooltip, and the
+-- right-click menu of its player. Buttons on it keep their own (they're above it). Set
+-- frame.tipLines (lines, or a function giving them, read when shown) and frame.tipName (the
+-- player of the right-click menu, nil for none).
+function PlayerTip.Row(frame)
+    frame:EnableMouse(true)
+    frame:SetScript("OnEnter", function(self)
+        local lines = self.tipLines
+        if type(lines) == "function" then lines = lines() end
+        if lines then ns.UIKit.ShowTooltip(self, lines) end
+    end)
+    frame:SetScript("OnLeave", GameTooltip_Hide)
+    frame:SetScript("OnMouseUp", function(self, button)
+        if button == "RightButton" and self.tipName and not ns.IsMe(self.tipName) then
+            GameTooltip:Hide()
+            PlayerTip.Menu(self, self.tipName, self.tipInfo)
+        end
+    end)
 end
 
 -- Only the modules' lines, added to a tooltip that has its own look (the map's dots).

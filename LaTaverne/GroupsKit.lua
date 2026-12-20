@@ -682,6 +682,42 @@ local function GroupTip(owner, l)
     DungeonTip(owner, l.dungeon, DungeonTitle(l, nil, true), extra)
 end
 
+-- A group's part of its row's tooltip (the leader's tooltip around it, PlayerTip): its whole
+-- title in gold, its other names, a battleground's size; its time; who's in it (role, name) and
+-- what's missing; its own lines (note, flags, a planned group's counts). An empty line between.
+local function GroupBlock(l)
+    local out = { nowrap = {} }
+    local function Add(line, nowrap)
+        out[#out + 1] = line
+        if nowrap then out.nowrap[#out] = true end
+    end
+    local d = ns.DungeonByKey(ns.DungeonKey(l.dungeon))
+    Add("|cffffd100" .. DungeonTitle(l, nil, true) .. "|r", true)
+    for _, line in ipairs(d and ns.DungeonOtherNames(d) or {}) do Add(line, true) end
+    if d and d.bg and d.players then
+        Add(format(L["%d against %d. The game queues a group of 5 at most."], d.players, d.players))
+    end
+    Add(WhenLine(l), true)
+    Add("")
+    local leaderKey = ns.NameKey(l.leader)
+    for _, slot in ipairs(BuildSlots(l)) do
+        local person = slot.person
+        if person then
+            local e = person.entry
+            Add((e.role and ns.RoleIcon(e.role) or "") .. " " .. NameText(e.name, e.class, e.tag or e.guest)
+                .. (e.key == leaderKey and (" " .. CROWN) or "")
+                .. (person.kind == "accepted" and ("  |cff808080" .. L["Accepted, waiting to join"] .. "|r") or ""), true)
+        end
+    end
+    Add(MissingLine(l), true)
+    local own = GroupLines(l)
+    if #own > 0 then
+        Add("")
+        for i, line in ipairs(own) do Add(line, own.nowrap[i]) end
+    end
+    return out
+end
+
 -- A hover area over a text that starts with a dungeon's name (titles): as wide as the text.
 -- Set hit.dungeon (and hit.listing for a group's title: its whole title in the tooltip), then hit:Fit() after
 -- changing the text.
@@ -1186,67 +1222,47 @@ local function BuildListingRow(row, rightMargin)
     row.slots = {}
     for i = 1, MAX_SLOTS do row.slots[i] = NewSlot(row) end
     row.fill = NewLabel(row, nil, "GameFontHighlightSmall")
+    -- The leader first (the same size as the players' names in the other rows), then what the
+    -- group is (its title), a planned group's time, its note: a line each.
+    row.leader = NewLabel(row, nil, "GameFontHighlight")
+    row.leader:SetPoint("TOPLEFT", 8, -8)
+    row.leader:SetJustifyH("LEFT")
+    row.leader:SetWordWrap(false)
     row.title = NewLabel(row, nil, "GameFontNormal")
-    row.title:SetPoint("TOPLEFT", 8, -9)
+    row.title:SetPoint("TOPLEFT", row.leader, "BOTTOMLEFT", 0, -5)
     row.title:SetJustifyH("LEFT")
     row.title:SetWordWrap(false)
-    row.titleHit = NewDungeonHover(row, row.title)
     row.when = NewLabel(row, nil, "GameFontHighlightSmall")
     row.when:SetPoint("TOPLEFT", row.title, "BOTTOMLEFT", 0, -4)
     row.when:SetJustifyH("LEFT")
     row.when:SetWordWrap(false)
-    -- (the same size as the players' names in the other rows)
-    row.leader = NewLabel(row, nil, "GameFontHighlight")
-    row.leader:SetJustifyH("LEFT")
-    row.leader:SetWordWrap(false)
     row.note = NewLabel(row, nil, "GameFontHighlightSmall")
-    row.note:SetPoint("TOPLEFT", row.leader, "BOTTOMLEFT", 0, -4)
     row.note:SetJustifyH("LEFT")
     row.note:SetWordWrap(false)
     row.backups = NewCountBadge(row, BACKUP_ICON, { 1, 1, 1 })
     row.waiting = NewCountBadge(row, WAITING_ICON, { 1, 0.25, 0.25 })
-    -- A planned group's counts: what each icon is, in a tooltip.
-    row.fillHit = CreateFrame("Frame", nil, row)
-    row.fillHit:SetScript("OnEnter", function(self) if self.tooltip then ShowTooltip(self, self.tooltip) end end)
-    row.fillHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    -- The hover area covers the text itself (sized in FillListingRow), not the whole line up
-    -- to the role spots: the tooltip then opens right next to the text.
-    row.leaderHit = CreateFrame("Frame", nil, row)
-    row.leaderHit:SetPoint("TOPLEFT", row.leader, "TOPLEFT")
-    row.leaderHit:SetPoint("BOTTOMLEFT", row.leader, "BOTTOMLEFT")
-    row.leaderHit:EnableMouse(true)
-    row.leaderHit:SetScript("OnEnter", function(self) ShowTooltip(self, self.tooltip) end)
-    row.leaderHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    -- (right-click: favorite, whisper, as on any player's name)
-    row.leaderHit:SetScript("OnMouseUp", function(self, button)
-        if button == "RightButton" and self.name and not ns.IsMe(self.name) then
-            GameTooltip:Hide()
-            ns.PlayerTip.Menu(self, self.name)
-        end
-    end)
-    -- The group's whole text (title, time, note), under the leader's name: the group's tooltip.
-    -- (one area from the title down to the last line, below the leader's area)
-    row.groupHit = CreateFrame("Frame", nil, row)
-    row.groupHit:EnableMouse(true)
-    row.groupHit:SetScript("OnEnter", function(self)
-        local l = row.titleHit.listing
-        if l then GroupTip(self, l) end
-    end)
-    row.groupHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    row.groupHit:SetFrameLevel(row:GetFrameLevel() + 1)
-    row.leaderHit:SetFrameLevel(row:GetFrameLevel() + 3)
+    -- One hover area, the whole row (its buttons keep their own): the leader's tooltip with
+    -- the group in it (GroupRowTip); right-click: the leader's menu. Its spots: none of their
+    -- own (who's in it is in that tooltip).
+    for _, slot in ipairs(row.slots) do slot:EnableMouse(false) end
+    ns.PlayerTip.Row(row)
 end
 
--- A hover area over a label's text (not the empty end of its line).
-local function FitHit(hit, label, show)
-    hit:ClearAllPoints()
-    hit:SetShown(show and true or false)
-    if not show then return end
-    hit:SetPoint("TOPLEFT", label, "TOPLEFT")
-    hit:SetPoint("BOTTOMLEFT", label, "BOTTOMLEFT")
-    local textWidth, lineWidth = label:GetStringWidth() or 0, label:GetWidth() or 0
-    hit:SetWidth(math.max(20, (lineWidth > 0 and math.min(textWidth, lineWidth)) or textWidth))
+-- A group row's tooltip: its leader's, the group in the middle (GroupBlock), the hint last.
+local function GroupRowTip(l)
+    local leaderMember = l.members[ns.NameKey(l.leader)]
+    local entry = GroupBlock(l)
+    -- (an allied leader not checked yet, with no state of its own yet: said here, the guild known)
+    local vouch = l.tag and ns.Vouch and ns.Vouch:GetState(l.leader)
+    local tip = ns.PlayerTip.Lines(l.leader, { class = LeaderClass(l), level = leaderMember and leaderMember.level,
+        tag = l.tag, crown = true, entry = entry })
+    if vouch == "unverified" and not ns.Vouch:Describe(l.leader) then
+        ns.PlayerTip.Block(tip, { format(L["Not checked yet: nobody from [%s] was online to confirm this player is a member."], l.tag) })
+    end
+    if not ns.IsMe(l.leader) then ns.PlayerTip.Hint(tip, L["Right-click: favorite, whisper."]) end
+    return tip
 end
+
 
 -- A group with more spots than a row can draw (MAX_SLOTS), or a planned group: one count per
 -- role instead, e.g. "[tank] 2/2  [healer] 1/4  [dps] 5/14   (8/20)". Taken counts the spots
@@ -1278,9 +1294,6 @@ local function FillListingRow(row, l)
     local slots = BuildSlots(l)
     local first
     row.fill:ClearAllPoints()
-    row.fillHit.tooltip = nil
-    row.fillHit:EnableMouse(false)
-    row.fillHit:ClearAllPoints()
     row.backups:Hide()
     row.waiting:Hide()
     if #slots > MAX_SLOTS or l.scheduled then
@@ -1303,12 +1316,6 @@ local function FillListingRow(row, l)
         row.fill:SetPoint("RIGHT", row, "RIGHT", -right, 0)
         row.fill:SetFontObject("GameFontHighlight")
         row.fill:SetText(CompactSpots(slots, counts))
-        if counts then
-            row.fillHit.tooltip = { Planned.PlannedCounts(l.scheduled, l.start) }
-            row.fillHit:EnableMouse(true)
-            row.fillHit:SetPoint("TOPLEFT", row.fill, "TOPLEFT", 0, 4)
-            row.fillHit:SetPoint("BOTTOMRIGHT", last or row.fill, "BOTTOMRIGHT", 0, -4)
-        end
         first = row.fill
     else
         local count, taken = RenderSlots(row.slots, l)
@@ -1330,45 +1337,21 @@ local function FillListingRow(row, l)
     -- (its icons, new players welcome...: after the title, in its tooltip)
     local icons = FlagIcons(l)
     row.title:SetText(DungeonTitle(l, true) .. (icons ~= "" and ("  " .. icons) or ""))
-    -- A planned group's time on its own line; the leader under it (or under the title).
+    -- A planned group's time on its own line under the title; the note under the last one.
     row.when:SetShown(l.scheduled ~= nil)
     row.when:SetText(l.scheduled and Planned.PlannedWhen(l) or "")
-    row.leader:ClearAllPoints()
-    row.leader:SetPoint("TOPLEFT", l.scheduled and row.when or row.title, "BOTTOMLEFT", 0, l.scheduled and -4 or -6)
-    row.leader:SetPoint("RIGHT", first, "LEFT", -12, 0)
-    row.titleHit.dungeon = l.dungeon
-    row.titleHit.listing = l
-    row.titleHit:Fit()
-    -- An allied leader nobody from their guild could confirm yet, or disputed: said in the
-    -- tooltip only (read now: it changes while the listing stays).
-    local vouch = l.tag and ns.Vouch and ns.Vouch:GetState(l.leader)
     local hasNote = l.note and l.note ~= ""
     row.note:SetShown(hasNote and true or false)
     row.note:SetText(hasNote and ("|cffb0b0b0\194\171 " .. l.note:gsub("\n", " ") .. " \194\187|r") or "")
-    row.leader:SetText(NameText(l.leader, LeaderClass(l), l.tag) .. " " .. CROWN)
-    local leaderMember = l.members[ns.NameKey(l.leader)]
-    local tip = ns.PlayerTip.Lines(l.leader, { class = LeaderClass(l), level = leaderMember and leaderMember.level,
-        tag = l.tag, crown = true })
-    -- (not checked yet, with no state of its own yet: said here, the group's guild known)
-    if vouch == "unverified" and not ns.Vouch:Describe(l.leader) then
-        ns.PlayerTip.Block(tip, { format(L["Not checked yet: nobody from [%s] was online to confirm this player is a member."], l.tag) })
-    end
-    if not ns.IsMe(l.leader) then ns.PlayerTip.Hint(tip, L["Right-click: favorite, whisper."]) end
-    row.leaderHit.tooltip = tip
-    row.leaderHit.name = l.leader
-    -- The leader's: over the name and crown. The group's: the title and its icons, the time, the note.
-    FitHit(row.leaderHit, row.leader, true)
-    local width = 20
-    for _, label in ipairs({ row.title, row.when, row.leader, row.note }) do
-        if label:IsShown() then
-            local textWidth, lineWidth = label:GetStringWidth() or 0, label:GetWidth() or 0
-            width = math.max(width, (lineWidth > 0 and math.min(textWidth, lineWidth)) or textWidth)
-        end
-    end
-    row.groupHit:ClearAllPoints()
-    row.groupHit:SetPoint("TOPLEFT", row.title, "TOPLEFT", 0, 2)
-    row.groupHit:SetPoint("BOTTOMLEFT", hasNote and row.note or row.leader, "BOTTOMLEFT", 0, -2)
-    row.groupHit:SetWidth(width)
+    row.note:ClearAllPoints()
+    row.note:SetPoint("TOPLEFT", l.scheduled and row.when or row.title, "BOTTOMLEFT", 0, -4)
+    row.note:SetPoint("RIGHT", first, "LEFT", -12, 0)
+    -- The leader, with their favorite star (an allied one: their tag).
+    row.leader:SetText(NameText(l.leader, LeaderClass(l), l.tag) .. " " .. CROWN
+        .. (ns.Favorites.Is(l.leader) and (" " .. ns.Favorites.Star(13)) or ""))
+    -- (the tooltip read when shown: an allied leader's checked state changes while it's listed)
+    row.tipLines = function() return GroupRowTip(l) end
+    row.tipName = l.leader
 end
 
 local LISTING_ROW_HEIGHT = 58
@@ -2827,17 +2810,9 @@ function InitPlayerRow(row, e)
         row.detail:SetPoint("RIGHT", row.player, "RIGHT", -150, 0)
         row.detail:SetJustifyH("LEFT")
         row.detail:SetWordWrap(false)
-        -- Their La Taverne version, in the tooltip of the name.
-        -- (over the name and, for an available player, their second line: one tooltip, it stays
-        -- put while the mouse moves from one to the other)
-        row.nameHit = CreateFrame("Frame", nil, row.player)
-        row.nameHit:EnableMouse(true)
-        row.nameHit:SetScript("OnEnter", function(self) if self.tooltip then ShowTooltip(self, self.tooltip) end end)
-        row.nameHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        -- Right-click: favorite, whisper (PlayerTip.lua).
-        row.nameHit:SetScript("OnMouseUp", function(self, button)
-            if button == "RightButton" and self.name then ns.PlayerTip.Menu(self, self.name, self.info) end
-        end)
+        -- One hover area, the whole row (its buttons keep their own): the player's tooltip, what
+        -- they're available for in it; right-click: favorite, whisper (PlayerTip.lua).
+        ns.PlayerTip.Row(row.player)
         row.whisper = NewIconButton(row.player, "whisper", L["Whisper"], 22)
         row.whisper:SetPoint("RIGHT", -12, 0)
         row.invite = NewButton(row.player, L["Invite"], 90, 22)
@@ -2912,24 +2887,25 @@ function InitPlayerRow(row, e)
         or NameText(e.name, e.class, tag)) .. star .. callMark .. vouchMark .. afk .. verText)
     local nameInfo = { class = e.class, level = e.level or (a and a.level), tag = tag, afk = a and a.afk,
         offline = offline or nil, seen = offline and e.seen or nil }
-    local nameTip = ns.PlayerTip.Lines(e.name, nameInfo)
-    -- Available: what they're available for (roles, what they want, their note), in the same
-    -- tooltip, over their name or that line.
+    -- Available: what they're available for (roles, what they want, their note), and their
+    -- quest partner call, in the middle of their tooltip.
     local available = e.tier == "available"
-    if available then
-        local avail = AvailTooltip(a.roles, a.dungeons, ns.Players.AnyOf(a), a.note, a.zones)
-        ns.PlayerTip.Block(nameTip, avail)
-    end
+    local entry
+    if available then entry = AvailTooltip(a.roles, a.dungeons, ns.Players.AnyOf(a), a.note, a.zones) end
     if pk then
-        nameTip[#nameTip + 1] = ""
-        nameTip.nowrap = nameTip.nowrap or {}
-        nameTip.nowrap[#nameTip + 1] = true
-        nameTip[#nameTip + 1] = "|T" .. pk.icon .. ":14:14|t |cff59bfff" .. pk.text .. "|r  |cffb0b0b0"
+        entry = entry or { nowrap = {} }
+        if #entry > 0 then entry[#entry + 1] = "" end
+        entry[#entry + 1] = "|T" .. pk.icon .. ":14:14|t |cff59bfff" .. pk.text .. "|r  |cffb0b0b0"
             .. (ns.ZoneName(pc.zone) or "") .. ", " .. format(L["%d min left"], math.max(1, math.ceil(((pc.ends or 0) - GetTime()) / 60))) .. "|r"
+        entry.nowrap[#entry] = true
     end
-    if not ns.IsMe(e.name) then ns.PlayerTip.Hint(nameTip, L["Right-click: favorite, whisper."]) end
-    row.nameHit.tooltip = nameTip
-    row.nameHit.name, row.nameHit.info = e.name, nameInfo
+    nameInfo.entry = entry
+    row.player.tipLines = function()
+        local tip = ns.PlayerTip.Lines(e.name, nameInfo)
+        if not ns.IsMe(e.name) then ns.PlayerTip.Hint(tip, L["Right-click: favorite, whisper."]) end
+        return tip
+    end
+    row.player.tipName, row.player.tipInfo = e.name, nameInfo
     -- Available: a second line (roles, dungeons, note). The others: one line, the name centered.
     row.name:ClearAllPoints()
     if available then
@@ -2942,16 +2918,6 @@ function InitPlayerRow(row, e)
     row.detail:SetShown(available)
     -- (AFK, or without La Taverne: the whole line faded, so they read apart at a glance)
     row.player:SetAlpha((a and a.afk) and 0.5 or (e.tier == "none" and 0.6) or 1)
-    -- The hover area covers the text, not the empty end of the lines.
-    local width = 20
-    for _, label in ipairs(available and { row.name, row.detail } or { row.name }) do
-        local textWidth, lineWidth = label:GetStringWidth() or 0, label:GetWidth() or 0
-        width = math.max(width, (lineWidth > 0 and math.min(textWidth, lineWidth)) or textWidth)
-    end
-    row.nameHit:ClearAllPoints()
-    row.nameHit:SetPoint("TOPLEFT", row.name, "TOPLEFT", -2, 2)
-    row.nameHit:SetPoint("BOTTOMLEFT", available and row.detail or row.name, "BOTTOMLEFT", -2, -2)
-    row.nameHit:SetWidth(width + 4)
     row.invite:SetShown(e.tier ~= "none" and not offline)
     row.whisper:SetShown(not offline)
     -- (offline: when last seen, in the invite button's place)
