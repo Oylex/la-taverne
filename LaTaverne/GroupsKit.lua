@@ -1182,7 +1182,7 @@ local function BuildListingRow(row, rightMargin)
             ns.PlayerTip.Menu(self, self.name)
         end
     end)
-    -- The group's time, its note and its icons after the leader: the group's tooltip, as its title.
+    -- The group's time and its note: the group's tooltip, as its title.
     local function GroupHover()
         local hit = CreateFrame("Frame", nil, row)
         hit:EnableMouse(true)
@@ -1193,7 +1193,7 @@ local function BuildListingRow(row, rightMargin)
         hit:SetScript("OnLeave", function() GameTooltip:Hide() end)
         return hit
     end
-    row.whenHit, row.noteHit, row.flagsHit = GroupHover(), GroupHover(), GroupHover()
+    row.whenHit, row.noteHit = GroupHover(), GroupHover()
 end
 
 -- A hover area over a label's text (not the empty end of its line).
@@ -1286,7 +1286,9 @@ local function FillListingRow(row, l)
     row.leader:SetPoint("RIGHT", first, "LEFT", -12, 0)
     row.note:SetPoint("RIGHT", first, "LEFT", -12, 0)
 
-    row.title:SetText(DungeonTitle(l, true))
+    -- (its icons, new players welcome...: after the title, in its tooltip)
+    local icons = FlagIcons(l)
+    row.title:SetText(DungeonTitle(l, true) .. (icons ~= "" and ("  " .. icons) or ""))
     -- A planned group's time on its own line; the leader under it (or under the title).
     row.when:SetShown(l.scheduled ~= nil)
     row.when:SetText(l.scheduled and Planned.PlannedWhen(l) or "")
@@ -1302,12 +1304,7 @@ local function FillListingRow(row, l)
     local hasNote = l.note and l.note ~= ""
     row.note:SetShown(hasNote and true or false)
     row.note:SetText(hasNote and ("|cffb0b0b0\194\171 " .. l.note:gsub("\n", " ") .. " \194\187|r") or "")
-    local icons = FlagIcons(l)
-    -- (the name and crown alone first: the leader's hover area ends there, the icons' starts)
     row.leader:SetText(NameText(l.leader, LeaderClass(l), l.tag) .. " " .. CROWN)
-    local nameWidth = row.leader:GetStringWidth() or 0
-    row.leader:SetText(NameText(l.leader, LeaderClass(l), l.tag) .. " " .. CROWN
-        .. (icons ~= "" and ("  " .. icons) or ""))
     local leaderMember = l.members[ns.NameKey(l.leader)]
     local tip = ns.PlayerTip.Lines(l.leader, { class = LeaderClass(l), level = leaderMember and leaderMember.level,
         tag = l.tag, crown = true })
@@ -1318,19 +1315,8 @@ local function FillListingRow(row, l)
     if not ns.IsMe(l.leader) then ns.PlayerTip.Hint(tip, L["Right-click: favorite, whisper."]) end
     row.leaderHit.tooltip = tip
     row.leaderHit.name = l.leader
-    -- The leader's: over the name and crown. The group's: the icons after them, the time, the note.
-    local lineWidth = row.leader:GetWidth() or 0
-    local fullWidth = row.leader:GetStringWidth() or 0
-    if lineWidth > 0 then nameWidth, fullWidth = math.min(nameWidth, lineWidth), math.min(fullWidth, lineWidth) end
-    row.leaderHit:ClearAllPoints()
-    row.leaderHit:SetPoint("TOPLEFT", row.leader, "TOPLEFT")
-    row.leaderHit:SetPoint("BOTTOMLEFT", row.leader, "BOTTOMLEFT")
-    row.leaderHit:SetWidth(math.max(20, nameWidth))
-    row.flagsHit:ClearAllPoints()
-    row.flagsHit:SetShown(icons ~= "" and fullWidth > nameWidth + 4)
-    row.flagsHit:SetPoint("TOPLEFT", row.leaderHit, "TOPRIGHT")
-    row.flagsHit:SetPoint("BOTTOMLEFT", row.leaderHit, "BOTTOMRIGHT")
-    row.flagsHit:SetWidth(math.max(1, fullWidth - nameWidth))
+    -- The leader's: over the name and crown. The group's: the title and its icons, the time, the note.
+    FitHit(row.leaderHit, row.leader, true)
     FitHit(row.whenHit, row.when, l.scheduled ~= nil)
     FitHit(row.noteHit, row.note, hasNote)
 end
