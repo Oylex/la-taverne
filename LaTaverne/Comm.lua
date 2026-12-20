@@ -307,7 +307,11 @@ local function Dispatch(scope, msgType, sender, payload, protocol, size, via)
     if not isSelf then
         local bad = type(payload.ver) ~= "string"
             or (scope == "ally" and (type(payload.g) ~= "string" or type(payload.n) ~= "number"))
-        if not list then
+        local feature = not list and ns.FeatureOfType(msgType)
+        if feature and not ns.FeatureOn(feature) then
+            -- (turned off here, /taverne modules: dropped on purpose, not unusual)
+            if msgLog.on then Trace("in", scope, msgType, sender, size, "dropped: " .. feature .. " is off", payload) end
+        elseif not list then
             local v = type(payload.ver) == "string" and payload.ver or "?"
             Trace("in", scope, msgType, sender, size, "no handler (sender has " .. v .. ")", payload, "unknown type")
         elseif msgLog.on or bad then

@@ -237,6 +237,27 @@ function ns.NewModule(name, feature)
     return module
 end
 
+-- Each feature's message types (the test window's expected handlers, the message log's "feature
+-- off"). A new message type of a feature goes here.
+ns.FEATURE_TYPES = {
+    chat = { "GCHAT", "CHAT", "RCHAT" },
+    map = { "POS", "RMAP", "OMLOC" },
+    groupfinder = { "CALL", "CALL_END", "HANDOVER", "HANDOVER_OK", "ANNOUNCE", "LIST", "DELIST", "SYNC_REQ",
+        "APPLY", "APPLY_ACK", "APPLY_CANCEL", "DECIDE", "INVITE_REPLY", "ROLE_CHANGE", "AVAIL", "AVAIL_OFF",
+        "SCH", "SCH_SYNC", "SCH_SIGN", "SCH_ACK" },
+    professions = { "PQ", "PA", "RQ", "RA" },
+    recruiting = { "RCT", "RCT_OFF", "JOIN", "JOIN_OFF" },
+    autoinvite = { "INVITING", "INVITING_Q" },
+}
+-- The feature a message type belongs to (nil: the core's).
+function ns.FeatureOfType(msgType)
+    for feature, types in pairs(ns.FEATURE_TYPES) do
+        for _, k in ipairs(types) do
+            if k == msgType then return feature end
+        end
+    end
+end
+
 -- Is this feature on? (nil: the core, always on.) Read once at load: a change needs a /reload.
 local featuresOff -- [key] = true, from ns.db.modules at ADDON_LOADED
 function ns.FeatureOn(key)

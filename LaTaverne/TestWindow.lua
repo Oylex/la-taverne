@@ -51,22 +51,12 @@ local EXPECTED = {
 
 -- The message types each feature handles (all of their handlers, both channels): none expected
 -- while that feature is off (/taverne modules). The rest are the core's.
-local FEATURE_TYPES = {
-    chat = { "GCHAT", "CHAT", "RCHAT" },
-    map = { "POS", "RMAP", "OMLOC" },
-    groupfinder = { "CALL", "CALL_END", "HANDOVER", "HANDOVER_OK", "ANNOUNCE", "LIST", "DELIST", "SYNC_REQ",
-        "APPLY", "APPLY_ACK", "APPLY_CANCEL", "DECIDE", "INVITE_REPLY", "ROLE_CHANGE", "AVAIL", "AVAIL_OFF",
-        "SCH", "SCH_SYNC", "SCH_SIGN", "SCH_ACK" },
-    professions = { "PQ", "PA", "RQ", "RA" },
-    recruiting = { "RCT", "RCT_OFF", "JOIN", "JOIN_OFF" },
-    autoinvite = { "INVITING", "INVITING_Q" },
-}
 
 -- EXPECTED, with 0 for the types of the features turned off.
 local function Expected(scope)
     local want = {}
     for k, n in pairs(EXPECTED[scope]) do want[k] = n end
-    for feature, types in pairs(FEATURE_TYPES) do
+    for feature, types in pairs(ns.FEATURE_TYPES) do
         if not ns.FeatureOn(feature) then
             for _, k in ipairs(types) do
                 if want[k] then want[k] = 0 end
