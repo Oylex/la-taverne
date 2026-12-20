@@ -391,6 +391,7 @@ local function InitAnswer(row, answer)
         K.RowBackground(row)
         row.name = K.NewLabel(row, "")
         row.name:SetPoint("TOPLEFT", 6, -4)
+        row.nameHit = ns.PlayerTip.Hit(row, row.name)
         -- (left: cut short, it's given a width, where it was centered)
         row.name:SetJustifyH("LEFT")
         -- Available to help: a green flag, just left of Whisper (hover: what it means). The
@@ -493,6 +494,7 @@ local function InitAnswer(row, answer)
         row.name:SetWidth(room)
         row.name:SetWordWrap(false)
     end
+    row.nameHit:Set(not answer.mine and answer.from or nil, { offline = cached and not online or nil })
     local bits = {}
     if zone then bits[1] = "|cff808080" .. zone:gsub("|", "||") .. "|r" end
     if cached and tonumber(answer.t) then

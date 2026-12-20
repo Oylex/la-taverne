@@ -477,6 +477,7 @@ local function ShowTooltip(pin)
         GameTooltip:AddLine(who, 0.6, 0.8, 1)
         if ago >= 20 then GameTooltip:AddLine(L["Updated %d s ago"]:format(ago), 0.6, 0.6, 0.6) end
         if e.relayedBy then GameTooltip:AddLine(RelayedLine(e), 0.6, 0.6, 0.6) end
+        if e.name and ns.PlayerTip then ns.PlayerTip.AddModuleLines(GameTooltip, e.name) end
         GameTooltip:Show()
         return
     end
@@ -489,6 +490,8 @@ local function ShowTooltip(pin)
     GameTooltip:AddLine(("%s  %.1f, %.1f"):format(info and info.name or "?", e.x * 100, e.y * 100), 1, 1, 1)
     if ago >= 20 then GameTooltip:AddLine(L["Updated %d s ago"]:format(ago), 0.6, 0.6, 0.6) end
     if e.relayedBy then GameTooltip:AddLine(RelayedLine(e), 0.6, 0.6, 0.6) end
+    -- (the modules' lines about this player, as in La Taverne's own tooltips)
+    if e.name and ns.PlayerTip then ns.PlayerTip.AddModuleLines(GameTooltip, e.name) end
     GameTooltip:Show()
 end
 

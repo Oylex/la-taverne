@@ -52,6 +52,7 @@ local function InitCandidate(row, e)
         row.name:SetPoint("RIGHT", -80, 0)
         row.name:SetJustifyH("LEFT")
         row.name:SetWordWrap(false)
+        row.nameHit = ns.PlayerTip.Hit(row, row.name)
         row.note = K.NewLabel(row, "", "GameFontHighlightSmall")
         row.note:SetPoint("TOPLEFT", 6, -22)
         row.note:SetPoint("RIGHT", -80, 0)
@@ -64,6 +65,7 @@ local function InitCandidate(row, e)
     row.entry = e
     row.name:SetText(Who(e) .. (e.level and ("  |cff808080" .. format(L["Level %d"], e.level) .. "|r") or ""))
     row.note:SetText(e.note or ("|cff808080" .. L["No note."] .. "|r"))
+    row.nameHit:Set(e.name, { class = e.class, level = e.level, tag = e.tag })
 end
 
 local function InitRecruiter(row, e)
@@ -76,6 +78,7 @@ local function InitRecruiter(row, e)
         row.name:SetPoint("RIGHT", -80, 0)
         row.name:SetJustifyH("LEFT")
         row.name:SetWordWrap(false)
+        row.nameHit = ns.PlayerTip.Hit(row, row.name)
         row.info = K.NewLabel(row, "", "GameFontHighlightSmall")
         row.info:SetPoint("TOPLEFT", 6, -22)
         row.info:SetPoint("RIGHT", -80, 0)
@@ -90,6 +93,7 @@ local function InitRecruiter(row, e)
     row.name:SetText(e.me and (K.ClassColored(e.name, e.class) .. "  |cff40ff40" .. L["(you)"] .. "|r"
         .. (e.tag and ("  |cff8fb8e8[" .. e.tag .. "]|r") or "")) or Who(e))
     row.whisper:SetShown(not e.me)
+    row.nameHit:Set(not e.me and e.name or nil, { class = e.class, level = e.level, tag = e.tag, guild = e.guild })
     row.info:SetText((e.guild or "?"):gsub("|", "||") .. (e.inst and ("  |cff808080(" .. L["in a dungeon"] .. ")|r") or ""))
 end
 

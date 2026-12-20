@@ -711,6 +711,21 @@ function Vouch:Find(name)
     return nil
 end
 
+-- What I know of an allied player, heard this session or remembered: { name, guild, class,
+-- level, seen } (class, level, seen may be nil), or nil. Never for a denied one.
+function Vouch:Looks(name)
+    local key = ns.NameKey(name) or ""
+    local entry = players[key]
+    local item = (Memory() or {})[key]
+    if entry and StateOf(entry) == "denied" then return nil end
+    if not (entry or item) then return nil end
+    return {
+        name = (entry and entry.name) or item.name, guild = (entry and entry.guild) or (item and item.guild),
+        class = (entry and entry.class) or (item and item.class), level = (entry and entry.level) or (item and item.level),
+        seen = (entry and entry.seen) or (item and item.seen),
+    }
+end
+
 -- Allied players we heard from whose name contains the text, for name autocomplete.
 -- online: heard from in the last 10 minutes.
 function Vouch:Search(text, limit)

@@ -1129,9 +1129,8 @@ local function InitAllianceRow(row, item)
             row.state:SetText(not p.online and ("|cff808080" .. L["offline"] .. "|r")
                 or ("|cff808080" .. (ver and ("La Taverne v" .. ver) or "La Taverne") .. "|r"
                     .. (old and ("  |cffff9900" .. L["(old version)"] .. "|r") or "")))
-            row.hit.tooltip = { NameText(p.name, p.class),
-                ver and ("La Taverne v" .. ver) or "La Taverne",
-                p.seen and (L["Last heard from:"] .. " " .. Ago(p.seen)) or nil }
+            row.hit.tooltip = ns.PlayerTip.Lines(p.name, { class = p.class, level = p.level,
+                offline = not p.online, seen = p.seen })
         else
             local short = VOUCH_SHORT[p.state]
             row.name:SetText(p.online and NameText(p.name, p.class) or ("|cff9d9d9d" .. p.name .. "|r"))
@@ -1143,16 +1142,15 @@ local function InitAllianceRow(row, item)
                     or ("|cff808080" .. (p.state and L["Checking..."] or L["online, not checked yet"]) .. "|r"))
                     .. ((p.hidden or 0) > 0 and ("  |cffff4040" .. format(L["%d hidden"], p.hidden) .. "|r") or ""))
             end
-            row.hit.tooltip = { NameText(p.name, p.class) .. "  |cff8fb8e8[" .. (p.tag or p.guild or "?") .. "]|r",
-                p.remembered and L["Seen before, not heard from since you logged in."] or ns.Vouch.StateText(p) }
+            row.hit.tooltip = ns.PlayerTip.Lines(p.name, { class = p.class, level = p.level, tag = p.tag,
+                guild = p.guild, offline = not p.online, noState = true })
+            table.insert(row.hit.tooltip, p.remembered and L["Seen before, not heard from since you logged in."] or ns.Vouch.StateText(p))
             if (p.hidden or 0) > 0 then
                 row.hit.tooltip[#row.hit.tooltip + 1] = format(L["%d messages hidden this session."], p.hidden)
             end
             if p.seen then row.hit.tooltip[#row.hit.tooltip + 1] = L["Last heard from:"] .. " " .. Ago(p.seen) end
             if not p.remembered then AddTierLine(row.hit.tooltip, p.tierLine) end
         end
-        local level = LevelLine(p.level)
-        if level then table.insert(row.hit.tooltip, 2, level) end
         row.hit.tooltip[#row.hit.tooltip + 1] = "|cff808080"
             .. ((item.mine or p.state == "confirmed" or not ns.Vouch:CanWho()) and L["Right-click: whisper, invite."]
                 or L["Right-click: /who, whisper, invite."]) .. "|r"

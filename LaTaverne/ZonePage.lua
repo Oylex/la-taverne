@@ -27,6 +27,7 @@ local function InitRow(row, p)
         row.icon:SetSize(18, 18)
         row.icon:SetPoint("LEFT", 6, 0)
         row.name = K.NewLabel(row, "")
+        row.nameHit = ns.PlayerTip.Hit(row, row.name)
         row.button = K.NewButton(row, L["Whisper"], 86)
         row.button:SetPoint("RIGHT", -4, 0)
         row.button:SetScript("OnClick", function(self)
@@ -55,6 +56,12 @@ local function InitRow(row, p)
         .. (p.level and ("  |cff808080" .. p.level .. "|r") or "")
         .. (p.tag and ("  |cff8fb8e8[" .. p.tag .. "]|r") or "")
         .. (p.where and ("  |cff808080\194\183 " .. p.where .. "|r") or ""))
+    -- (its tooltip: the player, then the call and its note)
+    row.nameHit:Set(p.name, { class = p.class, level = p.level, tag = p.tag }, k and function()
+        local lines = { "|T" .. k.icon .. ":14:14|t " .. k.text .. "  |cff808080" .. ns.Calls.AgoText(p.call) .. "|r" }
+        if p.call.note then lines[2] = "\"" .. p.call.note .. "\"" end
+        return lines
+    end or nil)
     if k then
         row.call:SetText(format("|cff%02x%02x%02x%s|r  |cff808080%s|r", k.color[1] * 255, k.color[2] * 255,
             k.color[3] * 255, k.text, ns.Calls.AgoText(p.call))

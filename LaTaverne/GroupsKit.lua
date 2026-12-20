@@ -1258,12 +1258,13 @@ local function FillListingRow(row, l)
     local icons = FlagIcons(l)
     row.leader:SetText(NameText(l.leader, LeaderClass(l), l.tag) .. " " .. CROWN
         .. (icons ~= "" and ("  " .. icons) or ""))
-    local tip = { NameText(l.leader, LeaderClass(l), l.tag) .. " " .. CROWN }
     local leaderMember = l.members[ns.NameKey(l.leader)]
-    local leaderLevel = LevelLine(leaderMember and leaderMember.level)
-    if leaderLevel then tip[#tip + 1] = leaderLevel end
-    if vouch == "unverified" then tip[#tip + 1] = format(L["Not checked yet: nobody from [%s] was online to confirm this player is a member."], l.tag) end
-    if vouch == "disputed" then tip[#tip + 1] = ns.Vouch:Describe(l.leader) end
+    local tip = ns.PlayerTip.Lines(l.leader, { class = LeaderClass(l), level = leaderMember and leaderMember.level,
+        tag = l.tag, crown = true })
+    -- (not checked yet, with no state of its own yet: said here, the group's guild known)
+    if vouch == "unverified" and not ns.Vouch:Describe(l.leader) then
+        tip[#tip + 1] = format(L["Not checked yet: nobody from [%s] was online to confirm this player is a member."], l.tag)
+    end
     if l.note and l.note ~= "" then tip[#tip + 1] = "|cffffd100" .. L["Note"] .. ":|r " .. l.note end
     for _, line in ipairs(FlagLines(l)) do tip[#tip + 1] = line end
     if l.scheduled then
@@ -1300,6 +1301,7 @@ local function MemberRowInitializer(canEdit, setRole, canManage)
             RowBackground(row)
             row.name = NewLabel(row)
             row.name:SetPoint("LEFT", 8, 0)
+            row.nameHit = ns.PlayerTip.Hit(row, row.name)
             row.status = NewLabel(row, nil, "GameFontDisableSmall")
             row.status:SetPoint("LEFT", 270, 0)
             row.roleText = NewLabel(row)
@@ -1321,6 +1323,8 @@ local function MemberRowInitializer(canEdit, setRole, canManage)
         end
         row.member = m
         row.name:SetText(NameText(m.name, m.class, m.tag or m.guest, m.newbie))
+        row.nameHit:Set(m.name, { class = m.class, level = m.level, tag = m.tag },
+            m.newbie and { ns.NewbieIcon(12) .. " |cff9fdf7f" .. L["New player"] .. "|r" } or nil)
         local pending = m.pendingStatus
         if pending == "invited" then
             row.status:SetText("|cffb0b0b0" .. L["Invited, no answer yet"] .. "|r")
@@ -1400,6 +1404,7 @@ local function InitPendingRow(row, p)
         RowBackground(row)
         row.name = NewLabel(row)
         row.name:SetPoint("TOPLEFT", 8, -6)
+        row.nameHit = ns.PlayerTip.Hit(row, row.name)
         row.detail = NewLabel(row, nil, "GameFontDisableSmall")
         row.detail:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 18, -3)
         -- A request's note, on its own line under that (the row is taller then).
@@ -1436,6 +1441,10 @@ local function InitPendingRow(row, p)
     -- could confirm them ("disputed" when someone says they aren't in it). Read now: it changes.
     row.name:SetText(NameText(p.name, p.class, p.tag)
         .. (p.tag and ns.Vouch and ns.Vouch:Mark(p.name) or ""))
+    local extra = {}
+    if p.newbie then extra[#extra + 1] = ns.NewbieIcon(12) .. " |cff9fdf7f" .. L["New player"] .. "|r" end
+    if p.status == "request" and p.note then extra[#extra + 1] = "|cffffd100" .. L["Note"] .. ":|r " .. p.note end
+    row.nameHit:Set(p.name, { class = p.class, level = p.level, tag = p.tag }, extra)
     -- Under the name: level, and "new player" once, as words (a leader wants to know).
     local detail = {}
     if p.level then detail[#detail + 1] = format(L["Level %d"], p.level) end
@@ -2802,15 +2811,12 @@ function InitPlayerRow(row, e)
     local pk = pc and ns.Calls.Kind(pc.kind)
     local callMark = pk and (" |T" .. pk.icon .. ":14:14|t") or ""
     row.name:SetText(NameText(e.name, e.class, tag) .. callMark .. vouchMark .. level .. afk .. verText)
-    local nameTip = { NameText(e.name, e.class, tag) }
-    local lvl = e.level or (a and a.level)
-    if lvl then nameTip[#nameTip + 1] = "|cffffffff" .. format(L["Level %d"], lvl) .. "|r" end
+    local nameTip = ns.PlayerTip.Lines(e.name, { class = e.class, level = e.level or (a and a.level), tag = tag,
+        afk = a and a.afk })
     if pk then
         nameTip[#nameTip + 1] = "|T" .. pk.icon .. ":14:14|t |cff59bfff" .. pk.text .. "|r  |cffb0b0b0"
             .. (ns.ZoneName(pc.zone) or "") .. ", " .. format(L["%d min left"], math.max(1, math.ceil(((pc.ends or 0) - GetServerTime()) / 60))) .. "|r"
     end
-    nameTip[#nameTip + 1] = ver and ("La Taverne v" .. ver) or ("|cff808080" .. L["Doesn't have the La Taverne addon"] .. "|r")
-    if vouchMark ~= "" then nameTip[#nameTip + 1] = ns.Vouch:Describe(e.name) end
     row.nameHit.tooltip = nameTip
     -- Available: a second line (roles, dungeons, note). The others: one line, the name centered.
     local available = e.tier == "available"

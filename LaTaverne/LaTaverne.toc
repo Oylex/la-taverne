@@ -46,6 +46,7 @@ Lynx.lua
 Demo.lua
 
 UI.lua
+PlayerTip.lua
 GroupsKit.lua
 GroupsPage.lua
 AvailabilityPage.lua

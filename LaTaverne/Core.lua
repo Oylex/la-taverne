@@ -325,8 +325,12 @@ end
 --     (title, info), kit.Row(label) -> rowY, kit.Check(text, tooltip, get, set, rowY, x),
 --     kit.Choice(rowY, width, choices, get, set, tooltip), kit.BindBox(label, binding),
 --     kit.Label(text, font), kit.Shift(dy), kit.OnRefresh(fn), kit.CONTROL_X, kit.c (its frame).
-ns.tabs, ns.minimapParts, ns.tutorialSteps, ns.optionSections = {}, {}, {}, {}
+--   ns.RegisterPlayerLines(spec): lines of its own in every player's tooltip (PlayerTip.lua),
+--     after the core's (name, level and class, guild, La Taverne version, checked or not). order,
+--     lines(name, key, lines, info): appends its lines (strings, colour codes allowed) to lines.
+ns.tabs, ns.minimapParts, ns.tutorialSteps, ns.optionSections, ns.playerLines = {}, {}, {}, {}, {}
 function ns.RegisterOptions(spec) table.insert(ns.optionSections, spec) end
+function ns.RegisterPlayerLines(spec) table.insert(ns.playerLines, spec) end
 function ns.RegisterTab(spec) table.insert(ns.tabs, spec) end
 function ns.RegisterTutorialStep(spec) table.insert(ns.tutorialSteps, spec) end
 function ns.RegisterMinimap(spec) table.insert(ns.minimapParts, spec) end

@@ -43,7 +43,7 @@ read_globals = {
     "ChatFrame_RemoveChannel", "ChatFrame_SendTell", "ClearOverrideBindings",
     "CreateAtlasMarkup", "CreateDataProvider", "CreateFrame", "CreateFramePool",
     "CreateScrollBoxListLinearView", "CreateUnsecuredRegionPoolInstance", "CreateVector2D",
-    "FlashClientIcon", "GameTooltip_AddErrorLine", "GameTooltip_Hide", "GameTooltip_SetTitle",
+    "FlashClientIcon", "LOCALIZED_CLASS_NAMES_MALE", "GameTooltip_AddErrorLine", "GameTooltip_Hide", "GameTooltip_SetTitle",
     "GetAddOnMetadata", "GetBindingKey", "GetBindingText", "GetBuildInfo", "GetCVar",
     "GetCVarBool", "GetGameTime", "GameTime_GetFormattedTime", "C_DateAndTime", "GetChannelDisplayInfo", "GetChannelName", "GetChatTimestampFormat",
     "GetChatWindowInfo", "GetCurrentBindingSet", "GetCurrentKeyBoardFocus", "GetCursorPosition",
