@@ -65,4 +65,5 @@ GuildExport.lua
 Tests.lua
 DebugUI.lua
 TestWindow.lua
+API.lua
 Perf.lua

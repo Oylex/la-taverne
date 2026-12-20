@@ -2,7 +2,8 @@
 
 A World of Warcraft addon (the `LaTaverne/` folder) for dungeon groups, availability and guild chat
 shared with allied guilds. The game runs Lua 5.1. `README.md` is for players, `GUILD-RELAY.md`
-explains the guild relay, `TESTING.md` lists what still needs testing in game.
+explains the guild relay, `MODULES.md` the public API for other addons' modules (`API.lua`, example in
+`examples/`), `TESTING.md` lists what still needs testing in game.
 
 `CURSEFORGE.md` is `README.md` for the CurseForge page (the user pastes it there). Keep both the same:
 any change to one goes in the other. They differ only where CurseForge needs it: `style="text-align:center;"`

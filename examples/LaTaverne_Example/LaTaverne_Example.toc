@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: La Taverne Example module
+## Notes: A small module for La Taverne, to copy from: a tab, an Options line, a tooltip line and one message.
+## Author: Oylex
+## Version: 1.0
+## Dependencies: LaTaverne
+## SavedVariables: LaTaverneExampleDB
+
+Example.lua

@@ -1566,7 +1566,9 @@ local function BuildOptionsPanel()
         cb:SetPoint("TOPLEFT", 12, modY + 2)
         cb.key = key
         WithTooltip(cb, { L[info.name], L[info.text], L["On or off after a reload: Reload now, or the next time you log in."] })
-        NewLabel(c, L[info.text], "GameFontDisableSmall"):SetPoint("TOPLEFT", CONTROL_X, modY - 6)
+        -- (another addon's module: "from MyAddon" after its line)
+        NewLabel(c, L[info.text] .. (info.addon and ("  |cff8fb8e8" .. format(L["from %s"], info.addon) .. "|r") or ""),
+            "GameFontDisableSmall"):SetPoint("TOPLEFT", CONTROL_X, modY - 6)
         p.modChecks[#p.modChecks + 1] = cb
     end
     local reloadY = Row()

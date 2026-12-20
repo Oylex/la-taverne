@@ -19,6 +19,7 @@ globals = {
     "SLASH_LATAVERNE1", "SlashCmdList",
     "BINDING_HEADER_LATAVERNE", "BINDING_NAME_LATAVERNE_TOGGLE", "BINDING_NAME_LATAVERNE_WAITING", "BINDING_NAME_LATAVERNE_CALL",
     "LaTaverne_Toggle", "LaTaverne_ShowWaiting", "LaTaverne_ZoneCall",
+    "LaTaverne", -- the public API (API.lua)
     "WorldMapFrame", -- its pinPools gets our pool
 }
 

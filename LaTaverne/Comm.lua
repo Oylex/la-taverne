@@ -32,8 +32,12 @@ Comm.MAP_PREFIX = "LaTaverneM"
 -- their own prefix too, so a burst of answers never slows the allied chat or the relay. (In my
 -- guild they go on the guild prefix: few, and small.)
 Comm.RECIPE_PREFIX = "LaTaverneT"
+-- Modules of other addons (API.lua): their messages on one prefix of their own, in the guild and
+-- to the allied guilds, so a busy one never slows La Taverne's. Old versions never registered
+-- it: they hear none of it.
+Comm.EXT_PREFIX = "LaTaverneX"
 local ALLY_PREFIXES = { [ALLY_PREFIX] = true, [Comm.RELAY_PREFIX] = true, [Comm.MAP_PREFIX] = true,
-    [Comm.RECIPE_PREFIX] = true }
+    [Comm.RECIPE_PREFIX] = true, [Comm.EXT_PREFIX] = true }
 local PROTOCOL = 1
 local JOIN_DELAY = 8   -- seconds after login, so the game's own channels (General, Trade...) keep their numbers
 local MAX_QUEUE = 50
@@ -1137,7 +1141,7 @@ function Comm:SentText()
 end
 
 -- onDone(ok, code): once the game really took the whole message, or refused a part of it.
-local function SendGuildText(text, priority, onDone)
+local function SendGuildText(text, priority, onDone, prefix)
     local distribution, target = Route()
     if not distribution then return false end
     local callback
@@ -1154,7 +1158,7 @@ local function SendGuildText(text, priority, onDone)
             end
         end
     end
-    Comm:SendCommMessage(PREFIX, text, distribution, target, priority or "NORMAL", callback)
+    Comm:SendCommMessage(prefix or PREFIX, text, distribution, target, priority or "NORMAL", callback)
     Comm.stats.sent = Comm.stats.sent + 1
     return true
 end
@@ -1162,8 +1166,9 @@ end
 -- Broadcast a message to the guild (or the sandbox channel).
 -- priority: "BULK", "NORMAL" (default) or "ALERT" (chat).
 -- noQueue: dropped instead of queued when it can't go now (a position: an old one is worth nothing).
--- onSent: called once the game really sent it (SendGuildText).
-function Comm:Send(msgType, payload, priority, noQueue, onSent)
+-- onSent: called once the game really sent it (SendGuildText). prefix: Comm.EXT_PREFIX for other
+-- addons' modules (API.lua), nil otherwise.
+function Comm:Send(msgType, payload, priority, noQueue, onSent, prefix)
     if ns.reloadPending then return false end -- test mode switched, the reload comes next
     if ns.demo then return false end -- demo mode: nothing goes out
     payload = payload or {}
@@ -1174,7 +1179,7 @@ function Comm:Send(msgType, payload, priority, noQueue, onSent)
         NoteDone(e, ok, code)
         if ok == true and onSent then onSent() end
     end
-    if SendGuildText(text, priority, onDone) then
+    if SendGuildText(text, priority, onDone, prefix) then
         Trace("out", "guild", msgType, nil, #text, "sent", payload)
         return true
     end
@@ -1185,7 +1190,7 @@ function Comm:Send(msgType, payload, priority, noQueue, onSent)
     end
     if e then e.state = "queued in La Taverne" end
     if #queues.guild < MAX_QUEUE then
-        queues.guild[#queues.guild + 1] = { text = text, priority = priority, msgType = msgType, onDone = onDone, e = e }
+        queues.guild[#queues.guild + 1] = { text = text, priority = priority, msgType = msgType, onDone = onDone, e = e, prefix = prefix }
         Trace("out", "guild", msgType, nil, #text, "queued (" .. #queues.guild .. " waiting)", payload,
             #queues.guild == 10 and "queue growing" or nil)
     else
@@ -1227,6 +1232,13 @@ local function Hold(list, entry, sender)
     list[#list + 1] = entry
 end
 
+-- Other addons' modules (API.lua) only on their own prefix, with their namespaced types
+-- ("MyAddon_Raids.SIGN"), and nothing else there: a module can't speak as La Taverne, and
+-- La Taverne's prefixes carry no module's message.
+local function PrefixFits(prefix, msgType)
+    return (prefix == Comm.EXT_PREFIX) == (msgType:find(".", 1, true) ~= nil)
+end
+
 local function OnGuildReceive(prefix, text, distribution, sender)
     -- Held ones first, once the roster is read.
     if not replaying and #earlyGuild > 0 and RosterRead() then ReplayGuild() end
@@ -1244,6 +1256,11 @@ local function OnGuildReceive(prefix, text, distribution, sender)
     if not ok or type(msgType) ~= "string" or type(payload) ~= "table" then
         Comm.stats.rejected = Comm.stats.rejected + 1
         Trace("in", "guild", ok and msgType or "?", sender, #text, "rejected: unreadable", nil, "unreadable")
+        return
+    end
+    if not PrefixFits(prefix, msgType) then
+        Comm.stats.rejected = Comm.stats.rejected + 1
+        Trace("in", "guild", msgType, sender, #text, "rejected: wrong prefix (" .. tostring(prefix) .. ")", nil, "wrong prefix")
         return
     end
     if not ns.Guild:IsMember(sender) then
@@ -1452,7 +1469,7 @@ FlushQueue = function()
         -- ("handed" before: ChatThrottleLib may send it, and call back, right away.)
         local before = item.e and item.e.state
         if item.e then item.e.state = "handed" end
-        if not SendGuildText(item.text, item.priority, item.onDone) then
+        if not SendGuildText(item.text, item.priority, item.onDone, item.prefix) then
             if item.e then item.e.state = before end
             break
         end
@@ -1530,11 +1547,16 @@ local function AlreadySeen(sender, n)
     return false
 end
 
-local function OnAllyMessage(text, sender)
+local function OnAllyMessage(text, sender, prefix)
     local ok, protocol, msgType, payload = AceSerializer:Deserialize(text)
     if not ok or type(msgType) ~= "string" or type(payload) ~= "table" then
         Comm.stats.rejected = Comm.stats.rejected + 1
         Trace("in", "ally", ok and msgType or "?", sender, #text, "rejected: unreadable", nil, "unreadable")
+        return
+    end
+    if prefix and not PrefixFits(prefix, msgType) then
+        Comm.stats.rejected = Comm.stats.rejected + 1
+        Trace("in", "ally", msgType, sender, #text, "rejected: wrong prefix (" .. tostring(prefix) .. ")", nil, "wrong prefix")
         return
     end
     -- The sender's guild must be one of ours, and a member of our own guild can't pose as another one.
@@ -1661,7 +1683,7 @@ local function OnAllyAddon(prefix, message, distribution, sender, target, zoneCh
     end
     local mark, body = message:sub(1, 1), message:sub(2)
     if mark == "0" then
-        OnAllyMessage(body, sender)
+        OnAllyMessage(body, sender, prefix)
         return
     end
     -- Parts are put together per sender, per prefix, per channel (two channels during a key
@@ -1682,7 +1704,7 @@ local function OnAllyAddon(prefix, message, distribution, sender, target, zoneCh
         p.time = GetTime()
         if mark == "3" then
             partial[slot] = nil
-            OnAllyMessage(p.text, sender)
+            OnAllyMessage(p.text, sender, prefix)
         end
     end
 end
@@ -1797,6 +1819,7 @@ function Comm:OnLogin()
     C_ChatInfo.RegisterAddonMessagePrefix(PROBE_PREFIX)
     for prefix in pairs(ALLY_PREFIXES) do C_ChatInfo.RegisterAddonMessagePrefix(prefix) end
     self:RegisterComm(PREFIX, OnGuildReceive)
+    self:RegisterComm(Comm.EXT_PREFIX, OnGuildReceive)
     C_Timer.After(JOIN_DELAY, function()
         loggedIn = true
         ns.Alliance:Refresh() -- joins the test guild channel and the alliance channel

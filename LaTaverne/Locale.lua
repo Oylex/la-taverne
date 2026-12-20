@@ -1909,6 +1909,7 @@ if GetLocale() == "frFR" then
     L["Show allied lines that arrive late"] = "Afficher les messages alliés arrivés en retard"
     L["A line typed during a boss fight can only leave once the fight is over: it shows then, with the time it was typed."] = "Un message écrit pendant un combat de boss ne part qu'une fois le combat fini : il s'affiche alors, avec l'heure où il a été écrit."
     L["Off: those late lines are left out. Usually their guild's relay already passed them on in time; when it didn't, you miss them."] = "Désactivé : ces messages en retard sont ignorés. D'habitude, le relais de leur guilde les a déjà transmis à temps ; sinon, vous les manquez."
+    L["from %s"] = "de %s"
 end
 
 -- Role helpers ----------------------------------------------------------------------

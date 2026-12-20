@@ -259,8 +259,11 @@ ns.FEATURE_TYPES = {
     recruiting = { "RCT", "RCT_OFF", "JOIN", "JOIN_OFF" },
     autoinvite = { "INVITING", "INVITING_Q" },
 }
--- The feature a message type belongs to (nil: the core's).
+-- The feature a message type belongs to (nil: the core's). Another addon's module: its key,
+-- before the dot ("MyAddon_Raids.SIGN").
 function ns.FeatureOfType(msgType)
+    local ext = type(msgType) == "string" and msgType:match("^(.-)%.")
+    if ext and ns.FEATURE_INFO[ext] then return ext end
     for feature, types in pairs(ns.FEATURE_TYPES) do
         for _, k in ipairs(types) do
             if k == msgType then return feature end
@@ -276,6 +279,25 @@ function ns.FeatureOn(key)
 end
 
 local function ModuleOn(module) return ns.FeatureOn(module.feature) end
+
+-- A feature from another addon (API.lua): listed after La Taverne's own, on or off like them.
+-- Registered before La Taverne's saved data is read: its state comes with the others';
+-- after: read now (and fixed until the next reload, as the others).
+function ns.AddFeature(key, info)
+    ns.FEATURE_INFO[key] = info
+    ns.FEATURES[#ns.FEATURES + 1] = key
+    if featuresOff and ns.db then
+        local on = ns.db.modules and ns.db.modules[key]
+        if on == false or (on == nil and info.offByDefault) then featuresOff[key] = true end
+    end
+end
+
+-- Code to run once La Taverne's saved data is read and its modules are on (right away if they
+-- are already): other addons' modules (API.lua).
+local readyQueue = {}
+function ns.WhenReady(fn)
+    if readyQueue then readyQueue[#readyQueue + 1] = fn else fn() end
+end
 
 -- Its saved switch: what it will be after the next /reload (Options, Modules; /taverne modules).
 function ns.FeatureSaved(key)
@@ -514,6 +536,9 @@ ns.On("ADDON_LOADED", function(name)
     for _, module in ipairs(ns.modules) do
         if module.OnInit then MeasuredStep("init", module, module.OnInit) end
     end
+    local queued = readyQueue
+    readyQueue = nil
+    for _, fn in ipairs(queued) do xpcall(fn, geterrorhandler()) end
 end)
 
 ns.On("PLAYER_LOGIN", function()
