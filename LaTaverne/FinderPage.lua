@@ -351,7 +351,8 @@ local function BuildFinderPanel()
     K.PlaceAfterLabel(fp.fit, fp.zone, 20)
 
     local reset = K.NewButton(fp, L["Reset"], 120, 22)
-    reset:SetPoint("BOTTOMRIGHT", -8, 7)
+    -- (on the Groups / Players row's right end: the boxes' row is full with a long language)
+    reset:SetPoint("TOPRIGHT", -8, -37)
     reset:SetScript("OnClick", function() Gr:ClearFilters() end)
     K.WithTooltip(reset, { L["Reset"], L["Shows everything again: all, no dungeon or type chosen, every box unticked. Your roles and New player stay."] })
     fp.reset = reset
