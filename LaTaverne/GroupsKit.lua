@@ -623,18 +623,24 @@ end
 -- A dungeon's tooltip: its name in the other languages switched on in Options, and a
 -- battleground's size. Nothing when there's neither. head: the first line instead of the dungeon's name
 -- (a group's whole title, which can be cut on screen); then the tooltip always shows.
--- extra: more lines after an empty line (a group's: GroupLines).
-local function DungeonTip(owner, d, head, extra)
+-- extra: more lines after an empty line (a group's: GroupLines). extraNoWrap: extra's first line
+-- on one line (a group's time).
+local function DungeonTip(owner, d, head, extra, extraNoWrap)
     if type(d) == "string" then d = ns.DungeonByKey(ns.DungeonKey(d)) end
     local others = d and ns.DungeonOtherNames(d) or {}
     -- A battleground: its size, and the group's (5 at most).
     local bg = d and d.bg and d.players
     if not head and #others == 0 and not bg and not (extra and #extra > 0) then return end
-    local lines = { head or ns.DungeonLabel(d), spaced = true }
-    for _, line in ipairs(others) do lines[#lines + 1] = line end
+    -- (its other names on one line each, never cut in two)
+    local lines = { head or ns.DungeonLabel(d), spaced = true, nowrap = {} }
+    for _, line in ipairs(others) do
+        lines[#lines + 1] = line
+        lines.nowrap[#lines] = true
+    end
     if bg then lines[#lines + 1] = format(L["%d against %d. The game queues a group of 5 at most."], d.players, d.players) end
     if extra and #extra > 0 then
         lines[#lines + 1] = ""
+        if extraNoWrap then lines.nowrap[#lines + 1] = true end
         for _, line in ipairs(extra) do lines[#lines + 1] = line end
     end
     ShowTooltip(owner, lines)
@@ -661,7 +667,7 @@ local function GroupTip(owner, l)
         extra[#extra + 1] = ""
         for _, line in ipairs(own) do extra[#extra + 1] = line end
     end
-    DungeonTip(owner, l.dungeon, DungeonTitle(l, nil, true), extra)
+    DungeonTip(owner, l.dungeon, DungeonTitle(l, nil, true), extra, true)
 end
 
 -- A hover area over a text that starts with a dungeon's name (titles): as wide as the text.

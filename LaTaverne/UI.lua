@@ -295,7 +295,8 @@ local function ShowTooltip(owner, lines)
         if not lines.spaced and i > 2 and (#lines[i] > PARAGRAPH or #lines[i - 1] > PARAGRAPH) then
             GameTooltip:AddLine(" ")
         end
-        GameTooltip:AddLine(lines[i] == "" and " " or lines[i], 1, 1, 1, true)
+        -- (lines.nowrap[i]: that line on one line, however long: a name, a date)
+        GameTooltip:AddLine(lines[i] == "" and " " or lines[i], 1, 1, 1, not (lines.nowrap and lines.nowrap[i]))
     end
     GameTooltip:Show()
 end
