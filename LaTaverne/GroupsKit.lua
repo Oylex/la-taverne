@@ -2287,17 +2287,17 @@ end
 
 -- Tooltip lines with everything: roles, what they want by kind (a title, its choices close
 -- under it, an empty line before the next; the activities start with their zones), the note.
--- level: nil when unknown.
-local function AvailTooltip(title, level, roles, dungeons, any, note, zones)
-    local lines = { title, spaced = true }
-    if tonumber(level) and tonumber(level) > 0 then lines[#lines + 1] = format(L["Level %d"], level) end
+-- No title: the lines go under the player's own (PlayerTip.Block). A dungeon with its name in
+-- the other languages stays on one line (nowrap).
+local function AvailTooltip(roles, dungeons, any, note, zones)
+    local lines = { spaced = true, nowrap = {} }
     local roleNames = {}
     for _, role in ipairs(ns.Groups.ROLES) do
         if roles and roles[role] then roleNames[#roleNames + 1] = ns.RoleIcon(role) .. " " .. ns.RoleLabel(role) end
     end
     if #roleNames > 0 then lines[#lines + 1] = table.concat(roleNames, "   ") end
     for _, w in ipairs(WantedByKind(dungeons, any)) do
-        if #lines > 1 then lines[#lines + 1] = "" end
+        if #lines > 0 then lines[#lines + 1] = "" end
         lines[#lines + 1] = "|cffffd100" .. AVAIL_KIND[w.kind] .. ":|r"
         local names = w.kind == "activities" and ZoneNames(dungeons, any, zones)
         if names then
@@ -2316,10 +2316,11 @@ local function AvailTooltip(title, level, roles, dungeons, any, note, zones)
             end
             lines[#lines + 1] = "|cff9fdf7f" .. ns.KindName(key) .. "|r"
                 .. (#others > 0 and ("  |cff808080(" .. table.concat(others, ", ") .. ")|r") or "")
+            lines.nowrap[#lines] = true
         end
     end
     if note and strtrim(note) ~= "" then
-        if #lines > 1 then lines[#lines + 1] = "" end
+        if #lines > 0 then lines[#lines + 1] = "" end
         lines[#lines + 1] = "\"" .. strtrim(note) .. "\""
     end
     return lines
@@ -2732,8 +2733,7 @@ local function BuildAvailabilityForm(parent, onDone)
         self.preview.name:SetText(NameText(me, class))
         self.preview.detail:SetText(AvailDetail(draft.roles, dungeons, any, draft.note, draft.zones))
         local tip = ns.PlayerTip.Lines(me, { class = class, level = UnitLevel("player") })
-        local avail = AvailTooltip("", nil, draft.roles, dungeons, any, draft.note, draft.zones)
-        table.remove(avail, 1)
+        local avail = AvailTooltip(draft.roles, dungeons, any, draft.note, draft.zones)
         self.preview.tooltip = ns.PlayerTip.Block(tip, avail)
 
         -- Buttons: start (or save), and stop while available.
@@ -2917,8 +2917,7 @@ function InitPlayerRow(row, e)
     -- tooltip, over their name or that line.
     local available = e.tier == "available"
     if available then
-        local avail = AvailTooltip("", nil, a.roles, a.dungeons, ns.Players.AnyOf(a), a.note, a.zones)
-        table.remove(avail, 1)
+        local avail = AvailTooltip(a.roles, a.dungeons, ns.Players.AnyOf(a), a.note, a.zones)
         ns.PlayerTip.Block(nameTip, avail)
     end
     if pk then
