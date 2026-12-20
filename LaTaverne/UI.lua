@@ -1572,6 +1572,8 @@ local function BuildOptionsPanel()
     end
     local reloadY = Row()
     p.reload = NewButton(c, L["Reload now"], 140)
+    -- (as wide as its text, with room on both sides: "Recharger maintenant" filled 140)
+    p.reload:SetWidth(math.max(140, (p.reload:GetFontString():GetStringWidth() or 0) + 40))
     p.reload:SetPoint("TOPLEFT", 16, reloadY + 2)
     p.reload:SetScript("OnClick", function() ReloadUI() end)
     p.reloadNote = NewLabel(c, "", "GameFontNormalSmall")
