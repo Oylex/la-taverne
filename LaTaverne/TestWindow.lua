@@ -201,6 +201,12 @@ local function SkipReason(def, name)
     if def.needsName and (not name or name == "") then return "no player name" end
 end
 
+-- Pads a label to a column by characters, not bytes (French labels have accents).
+local function Pad(label)
+    local _, chars = label:gsub("[^\128-\191]", "")
+    return label .. string.rep(" ", math.max(1, 28 - chars))
+end
+
 -- Runs the given tests in order (async ones wait), then calls finish(resultText).
 local function Run(list, name, finish)
     if running then
@@ -229,7 +235,7 @@ local function Run(list, name, finish)
         end
         local why = SkipReason(def, name)
         if why then
-            summary[#summary + 1] = format("%-24s skipped (%s)", def.label, why)
+            summary[#summary + 1] = Pad(def.label) .. "skipped (" .. why .. ")"
             Next()
             return
         end
@@ -238,7 +244,7 @@ local function Run(list, name, finish)
         local function Done(status, note)
             if finished then return end
             finished = true
-            summary[#summary + 1] = format("%-24s %s%s", def.label, status, note and (" - " .. note) or "")
+            summary[#summary + 1] = Pad(def.label) .. status .. (note and (" - " .. note) or "")
             C_Timer.After(0, Next)
         end
         C_Timer.After(TIMEOUT, function() Done("FAILED", "no answer in " .. TIMEOUT .. " s") end)
