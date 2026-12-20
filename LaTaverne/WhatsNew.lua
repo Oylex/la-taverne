@@ -16,6 +16,14 @@ local L = ns.L
 -- Newest first. version: the release it comes with ("1.7.0"). A test build of that release
 -- ("1.7.0-beta1") shows it too. Each item: icon, title, text (one short line or two).
 local RELEASES = {
+    { version = "2.0.0", items = {
+        { icon = "Interface\\Icons\\INV_Misc_GroupNeedMore", title = L["Group finder"],
+          text = L["Groups, Availability and Zone are now one tab: groups looking for players, players looking for a group and zone calls in one list. Looking for... posts yours."] },
+        { icon = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1", title = L["Favorites"],
+          text = L["Right-click a player to add them to your favorites: a star after their name, and their own sections in the Group finder."] },
+        { icon = "Interface\\Icons\\INV_Misc_Gear_01", title = L["Modules"],
+          text = L["Options, Modules: turn each part of La Taverne on or off. Auto-invite is off unless you showed its tab."] },
+    } },
     { version = "1.8.0", items = {
         { icon = "Interface\\Icons\\INV_Misc_Map_01", title = L["Zone tab"],
           text = L["Zone calls now have a tab of their own, not just the map button: who's in your zone, their calls for help, and yours in two clicks."] },

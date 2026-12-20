@@ -1910,6 +1910,12 @@ if GetLocale() == "frFR" then
     L["A line typed during a boss fight can only leave once the fight is over: it shows then, with the time it was typed."] = "Un message écrit pendant un combat de boss ne part qu'une fois le combat fini : il s'affiche alors, avec l'heure où il a été écrit."
     L["Off: those late lines are left out. Usually their guild's relay already passed them on in time; when it didn't, you miss them."] = "Désactivé : ces messages en retard sont ignorés. D'habitude, le relais de leur guilde les a déjà transmis à temps ; sinon, vous les manquez."
     L["from %s"] = "de %s"
+
+    -- What's new 2.0.0 (draft, plan 22)
+    L["Favorites"] = "Favoris"
+    L["Groups, Availability and Zone are now one tab: groups looking for players, players looking for a group and zone calls in one list. Looking for... posts yours."] = "Groupes, Disponibilité et Zone ne forment plus qu'un onglet : les groupes qui cherchent des joueurs, les joueurs qui cherchent un groupe et les appels de zone dans une seule liste. Je cherche... publie le vôtre."
+    L["Right-click a player to add them to your favorites: a star after their name, and their own sections in the Group finder."] = "Clic droit sur un joueur pour l'ajouter à vos favoris : une étoile après son nom, et leurs propres sections dans la Recherche de groupe."
+    L["Options, Modules: turn each part of La Taverne on or off. Auto-invite is off unless you showed its tab."] = "Options, Modules : activez ou désactivez chaque partie de La Taverne. L'invitation automatique est désactivée sauf si vous affichiez son onglet."
 end
 
 -- Role helpers ----------------------------------------------------------------------
