@@ -1264,6 +1264,7 @@ function BuildNetworkPanel()
     -- (Guilds and Players open, Offline folded).
     p.guildFilter = nil
     p.open = { guilds = true, players = true, offline = false }
+    p.neverSeen = {} -- [lowercased guild name] = true: nobody of it ever seen (Refresh)
 
     -- One line: the search box and the guild on the left, the sort on the right.
     local search = NewInput(p, 200, 40)
@@ -1374,11 +1375,19 @@ function BuildNetworkPanel()
             p:Refresh()
         end)
         for _, g in ipairs(Guilds()) do
-            root:CreateRadio(g.name .. "  |cff8fb8e8[" .. (g.tag or "?") .. "]|r", function() return p.guildFilter == g.key end, function()
+            local radio = root:CreateRadio(g.name .. "  |cff8fb8e8[" .. (g.tag or "?") .. "]|r", function() return p.guildFilter == g.key end, function()
                 p.guildFilter = g.key
                 wipe(p.order)
                 p:Refresh()
             end)
+            -- A guild nobody of was ever seen (greyed in the list): nothing to show, greyed here too.
+            if p.neverSeen[g.key] and p.guildFilter ~= g.key then
+                radio:SetEnabled(false)
+                radio:SetTooltip(function(tip)
+                    tip:SetText(g.name, 1, 0.82, 0)
+                    tip:AddLine(L["Nobody of this guild seen yet. Its players show up here once one of them is online."], 1, 1, 1, true)
+                end)
+            end
         end
     end)
     -- An x in the box while it holds text: clears it (as Escape, the Professions page's way).
@@ -1444,7 +1453,6 @@ function BuildNetworkPanel()
         local filterKnown = false
         for _, g in ipairs(guilds) do if g.key == self.guildFilter then filterKnown = true end end
         if not filterKnown then self.guildFilter = nil end
-        guildChoice:GenerateMenu()
 
         -- Everyone, then each guild's counts.
         local everyone = Collect()
@@ -1470,6 +1478,11 @@ function BuildNetworkPanel()
                 if (pl.seen or 0) > c.seen then c.seen = pl.seen end
             end
         end
+        wipe(self.neverSeen)
+        for _, g in ipairs(guilds) do
+            if not g.mine and not (counts[g.key] and counts[g.key].known > 0) then self.neverSeen[g.key] = true end
+        end
+        guildChoice:GenerateMenu()
         -- Activity per guild: open groups and available players (mine: no tag).
         local activity = {}
         local function Count(tag, field)
