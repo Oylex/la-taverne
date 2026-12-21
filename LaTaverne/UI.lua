@@ -987,7 +987,8 @@ local function AddTierLine(tip, line)
     if ns.db.advanced and line then tip[#tip + 1] = "|cffa0a0a0" .. line .. "|r" end
 end
 
-local HEAD_ROW, GUILD_ROW, PLAYER_ROW, NOTE_ROW, GAP_ROW = 26, 42, 24, 24, 10
+-- (a part's title as the Group finder's: room above it, its text at the bottom, a line after it)
+local HEAD_ROW, GUILD_ROW, PLAYER_ROW, NOTE_ROW, GAP_ROW = 30, 42, 24, 24, 10
 
 -- A party invite, the game's way (the game says why when it can't).
 local function InviteToGroup(name)
@@ -1086,7 +1087,12 @@ local function InitAllianceRow(row, item)
         row.card:SetPoint("BOTTOMRIGHT", 0, 2)
         BoxBackdrop(row.card, { 1, 0.82, 0, 0.06 }, { 1, 0.82, 0, 0.5 })
         row.head = NewLabel(row, nil, "GameFontNormal")
-        row.head:SetPoint("LEFT", 6, 0)
+        row.head:SetPoint("BOTTOMLEFT", 8, 6)
+        row.headLine = row:CreateTexture(nil, "ARTWORK")
+        row.headLine:SetColorTexture(1, 0.82, 0, 0.25)
+        row.headLine:SetHeight(1)
+        row.headLine:SetPoint("LEFT", row.head, "RIGHT", 10, 0)
+        row.headLine:SetPoint("RIGHT", row, "RIGHT", -8, 0)
         row.title = NewLabel(row, nil, "GameFontNormal")
         row.title:SetPoint("TOPLEFT", 10, -6)
         row.side = NewLabel(row, nil, "GameFontHighlightSmall")
@@ -1111,6 +1117,11 @@ local function InitAllianceRow(row, item)
         row.note:SetPoint("LEFT", 26, 0)
         row.hit = CreateFrame("Button", nil, row)
         row.hit:SetAllPoints()
+        -- (a part's title lights up under the mouse, as the Group finder's)
+        row.headGlow = row.hit:CreateTexture(nil, "HIGHLIGHT")
+        row.headGlow:SetAllPoints()
+        row.headGlow:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+        row.headGlow:SetBlendMode("ADD")
         row.hit:SetScript("OnEnter", function(self) if self.tooltip then ShowTooltip(self, self.tooltip) end end)
         row.hit:SetScript("OnLeave", function() GameTooltip:Hide() end)
         -- (folding on the press: see InitBrowseRow)
@@ -1155,6 +1166,8 @@ local function InitAllianceRow(row, item)
     row.relay:SetPoint("RIGHT", whoName and row.who or row, whoName and "LEFT" or "RIGHT", -10, 0)
     row.card:SetShown(guild)
     row.head:SetShown(head)
+    row.headLine:SetShown(head)
+    row.headGlow:SetShown(head)
     row.title:SetShown(guild)
     row.side:SetShown(guild)
     row.relay:SetShown(guild)
@@ -1569,7 +1582,6 @@ function BuildNetworkPanel()
                 if pl.online then online[#online + 1] = pl else offline[#offline + 1] = pl end
             end
         end
-        rows[#rows + 1] = { kind = "gap" }
         if Head(rows, "players", format(L["Players (%d)"], #online)) then
             if #online == 0 then
                 rows[#rows + 1] = { kind = "note", text = (needle ~= "" or self.guildFilter) and L["No player matches."]
@@ -1578,7 +1590,6 @@ function BuildNetworkPanel()
             for _, pl in ipairs(Sorted(online, "online")) do rows[#rows + 1] = { kind = "player", player = pl } end
         end
         if #offline > 0 then
-            rows[#rows + 1] = { kind = "gap" }
             local searching = needle ~= ""
             local open = Head(rows, "offline", format(L["Offline (%d)"], #offline))
             if searching and not open then
