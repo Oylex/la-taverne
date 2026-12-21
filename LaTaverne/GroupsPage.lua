@@ -2375,13 +2375,19 @@ ns.RegisterMinimap({ feature = "groupfinder", order = 10,
                 Greyed(avail, L["I'm available..."], L["You're in a party: post a group for your party instead."])
             end
         end
-        if ns.Calls:Mine() then
-            root:CreateButton(kit.On(L["My call"]), function() UI:ShowZone(true) end)
-        else
-            local call = root:CreateButton(L["Zone call..."], function() ns.Calls:OpenForm() end)
-            local ok, why = ns.Calls:CanCall()
-            if not ok then Greyed(call, L["Zone call"], why) end
+        -- Quick call: the three calls (green: mine, a click stops it), then Stop my call; greyed
+        -- with why when a call can't be made now. (The menu has no submenus: a titled part.)
+        local C = ns.Calls
+        local c = C:Mine()
+        local why = C:QuickBlocked()
+        root:CreateTitle(L["Quick call"])
+        for _, k in ipairs(C.QUICK) do
+            local text = "  " .. C.IconText(k) .. " " .. k.text
+            local item = root:CreateButton((c and c.kind == k.key) and kit.On(text) or text, function() C:Quick(k.key) end)
+            if why and not (c and c.kind == k.key) then Greyed(item, k.text, why) end
         end
+        local stop = root:CreateButton("  " .. L["Stop my call"], function() C:Stop(L["Your zone call is cancelled."]) end)
+        if not c then stop:SetEnabled(false) end
         kit.Divider(root)
     end,
     tooltip = function(tooltip)

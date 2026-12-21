@@ -1196,12 +1196,11 @@ local FLASH_BUTTON = 31
 function AllyMap:UpdateFlashButton()
     if not flashButton then return end
     flashButton:SetShown(IsInGroup() and true or false)
-    -- (right of the zone call button, Calls.lua, while it shows: in a guild; else in the corner)
+    -- (in the corner: the zone call button that was left of it is gone, plan 21 step 7)
     local sc = WorldMapFrame and WorldMapFrame.ScrollContainer
     if sc then
         flashButton:ClearAllPoints()
-        flashButton:SetPoint("BOTTOMLEFT", sc, "BOTTOMLEFT",
-            (ns.Calls and ns.Guild:InGuild()) and (10 + FLASH_BUTTON + 4) or 10, 10)
+        flashButton:SetPoint("BOTTOMLEFT", sc, "BOTTOMLEFT", 10, 10)
     end
 end
 
@@ -1212,7 +1211,7 @@ local function MakeFlashButton()
     -- (the round button of the minimap's, as LibDBIcon draws it: 31 across, its ring at the top left)
     local b = CreateFrame("Button", nil, map)
     b:SetSize(FLASH_BUTTON, FLASH_BUTTON)
-    b:SetPoint("BOTTOMLEFT", sc, "BOTTOMLEFT", 10, 10) -- (moved right of the zone call button: UpdateFlashButton)
+    b:SetPoint("BOTTOMLEFT", sc, "BOTTOMLEFT", 10, 10)
     b:SetFrameLevel(math.min(sc:GetFrameLevel() + 9300, 9950)) -- (over the map and its pins)
     b.background = b:CreateTexture(nil, "BACKGROUND")
     b.background:SetSize(24, 24)

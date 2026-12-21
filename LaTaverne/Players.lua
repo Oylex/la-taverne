@@ -405,6 +405,11 @@ function Players:GetAvailable()
     return out
 end
 
+-- Someone's availability (another player's), or nil.
+function Players:GetEntry(name)
+    return type(name) == "string" and available[ns.NameKey(name)] or nil
+end
+
 function Players:CountAvailable()
     local n = 0
     for _ in pairs(available) do n = n + 1 end

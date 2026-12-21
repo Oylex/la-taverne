@@ -1,20 +1,28 @@
 -- Zone calls: a quick call tied to where I stand, with no group behind it (help with a hard quest
--- or an elite, someone attacking me, a campfire with buffs, a quest partner).
+-- or an elite, someone attacking me, a campfire with buffs), and "available here": an
+-- availability for an activity in the zone I'm in (plan 21, step 7).
 --
--- Preset calls only, no free text: quick, each player reads them in their own language, nothing
--- to moderate. One call per player: a new one replaces mine. It ends when its time is up (each
--- kind its own), when I cancel it, or when I leave the zone. A short wait between two calls.
--- Sent to my guild (guild channel) and the allied guilds (alliance channel), as CALL, and again
--- every RESEND while it's on (where I stand now), so someone who logs in or reloads sees it;
--- CALL_END when it ends. Older versions drop both quietly (Comm.lua, no handler).
+-- Quick calls: preset, no text of their own: quick, each player reads them in their own
+-- language, nothing to moderate. One call per player: a new one replaces mine. It ends when its
+-- time is up (each kind its own, or a length chosen with a right-click), when I stop it, or when
+-- I leave the zone. A short wait between two calls. Sent to my guild (guild channel) and the
+-- allied guilds (alliance channel), as CALL, and again every RESEND while it's on (where I stand
+-- now), so someone who logs in or reloads sees it; CALL_END when it ends.
+-- Made with the three round buttons of the Group finder (FinderPage.lua), the minimap menu's
+-- Quick call part, or /taverne call help|pvp|fire.
 -- Shown on the world map only: an icon per kind over the player's dot (or alone at the call's
 -- place when they don't share their position), the call and how long ago in its tooltip, a click
 -- whispers them. Players in that zone also get one chat line (Options, Alerts: on by default),
 -- with the new group alert's sound (its "With a sound" box). Never guild-wide in chat.
--- Made on the Zone tab (ZonePage.lua): who's in my zone, the calls there, and my call's form.
--- The map (a round button in its corner, the lynx tab's menu) and the minimap button's menu open
--- the tab; the key binding (also set in Options) and /taverne call open its form straight away,
--- or only say why in chat inside a dungeon, raid or battleground.
+--
+-- Available here: an availability (Players.lua) for an activity type whose zones hold the zone
+-- its player stands in (their map dot, AllyMap.lua) shows the activity's icon on that dot, and
+-- players in that zone get one chat line, when it starts or when its player comes back into the
+-- zone (same option as the calls'). Nothing new on the wire: the availability and the position
+-- are enough. For 1.9.0, which knows the quest partner call (PARTNER) and not this, an
+-- availability here for Quests also sends that call (the compatibility copy), resent as calls
+-- are, ended with it. A PARTNER call from someone available here is that copy: not shown again.
+-- A PARTNER call from someone who isn't (1.9.0, its own call): shown as a call, as before.
 local ADDON, ns = ...
 ns.PerfMark("Calls")
 local Calls = ns.NewModule("Calls", "groupfinder")
@@ -41,14 +49,18 @@ local KINDS = {
       icon = "Interface\\Icons\\Ability_DualWield", color = { 1, 0.2, 0.2 } },
     { key = "FIRE", text = L["Campfire / buffs"], last = 180,
       icon = "Interface\\Icons\\Spell_Fire_Fire", color = { 1, 0.5, 0.1 } },
-    { key = "PARTNER", text = L["Looking for a quest partner"], last = 600,
+    -- (from 1.9.0, and sent only as the compatibility copy of an availability here: never offered)
+    { key = "PARTNER", text = L["Looking for a quest partner"], last = 600, legacy = true,
       icon = "Interface\\GossipFrame\\AvailableQuestIcon", color = { 0.35, 0.75, 1 } },
 }
+-- The calls offered: the quick calls' buttons, in this order.
+Calls.QUICK = { KINDS[1], KINDS[2], KINDS[3] }
 local byKey = {}
 for _, k in ipairs(KINDS) do byKey[k.key] = k end
 Calls.KINDS = KINDS
 
--- How long a call lasts: chosen on the Zone tab's form (each kind's own length above by default).
+-- How long a call lasts: each kind's own length above, or one of these chosen with a right-click
+-- on its button (remembered per kind).
 local DURATIONS = { 180, 300, 600, 900, 1800 }
 local LONGEST = 1800
 Calls.DURATIONS = DURATIONS
@@ -168,6 +180,72 @@ function Calls:Stop(why)
     Calls.Refresh()
 end
 
+-- Available here (mine) --------------------------------------------------------------------------
+
+-- The activity type an availability shows on the map: Quests when it takes Quests (any
+-- activity does), else the first of the activity types it chose; nil without one.
+local function AvailActivity(any, dungeons)
+    if any and any.activities then return "QUEST" end
+    if not dungeons then return nil end
+    for _, d in ipairs(ns.Activities) do
+        if dungeons[d.key] then return d.key end
+    end
+    return nil
+end
+
+-- Is that zone (uiMapID) among an availability's zones (a city's or a cave's map read as its
+-- zone)?
+local function ZoneIn(zones, zone)
+    if not zones or not zone then return false end
+    if zones[zone] then return true end
+    for id in pairs(zones) do
+        if ns.ZoneMap(id) == zone then return true end
+    end
+    return false
+end
+
+-- Am I available here: the zone and the activity type (nil: not available, paused in a dungeon,
+-- no activity, anywhere, or not in one of its zones).
+function Calls:MyHere()
+    local P = ns.Players
+    if not (P and P:IsActive()) or P:IsPaused() then return nil end
+    local a = P.Settings()
+    local activity = AvailActivity(a.any, a.dungeons)
+    local zone = ns.MyZone()
+    if not activity or not zone or not next(a.zones or {}) or not ZoneIn(a.zones, zone) then return nil end
+    return zone, activity
+end
+
+-- The compatibility copy for 1.9.0: today's quest partner call while I'm available here for
+-- Quests and have no call of my own (a call of mine replaces it there: one call per player).
+-- { id, zone, start, sent (GetTime) }; nil while not sent.
+local copy
+
+local function CheckCopy()
+    if ns.demo then return end
+    local zone, activity = Calls:MyHere()
+    local want = zone and activity == "QUEST" and not Calls:Mine() and ns.Guild:InGuild()
+    if copy and (not want or copy.zone ~= zone) then
+        SendEnd(copy.id)
+        copy = nil
+    end
+    if not want then return end
+    local now = GetServerTime()
+    if not copy then
+        local st = Store()
+        st.callId = ((st.callId or 0) % 100000) + 1
+        copy = { kind = "PARTNER", zone = zone, id = st.callId, start = now }
+    end
+    if not copy.sent or GetTime() - copy.sent >= RESEND then
+        -- (ends a while after each send: it lasts while sent again, as long as I'm here)
+        copy.ends = now + byKey.PARTNER.last
+        local was = lastSent
+        Send(copy)
+        lastSent = was -- (my own call's resend keeps its own pace)
+        copy.sent = GetTime()
+    end
+end
+
 -- Every CHECK: my call's time up, the zone left, or time to send it again.
 local function CheckMine()
     if ns.demo then return end -- (demo mode, Demo.lua: my real call is left alone until the reload)
@@ -195,6 +273,11 @@ local function CheckMine()
         return
     end
     if GetTime() - lastSent >= RESEND then Send(c) end
+end
+
+local function CheckMineAndCopy()
+    CheckMine()
+    CheckCopy()
 end
 
 -- The others' ----------------------------------------------------------------------------------
@@ -258,9 +341,13 @@ local function OnCall(sender, p, isSelf, scope)
         start = now - age, ends = now + left, heard = now,
     }
     live[key] = e
-    -- (the same call sent again: no second notice, once told)
+    -- (the same call sent again: no second notice, once told. A quest partner call: told at the
+    -- next check, once its player's availability is known: the copy of an availability here is
+    -- told as that, CheckHere)
     if old and old.id == e.id and old.kind == e.kind and old.told then
         e.told = true
+    elseif e.kind == "PARTNER" then
+        e.told = false
     else
         e.told = Notice(e)
     end
@@ -296,6 +383,83 @@ local function Prune()
     if gone then Calls.Refresh() end
 end
 
+-- Available here (the others') -----------------------------------------------------------------
+
+local HERE_COLOR = { 0.35, 0.75, 1 }
+
+-- An activity type's icon file.
+local function ActivityFile(key)
+    local d = ns.DungeonByKey(key)
+    return d and d.icon or byKey.PARTNER.icon
+end
+
+-- The availabilities here: { key, name, scope, tag, avail, activity, zone, m, x, y, here = true }.
+-- Where its player is: their map dot; without one, their quest partner call's place (the copy
+-- sent for 1.9.0 says it too).
+local function HereList()
+    local out = {}
+    local P = ns.Players
+    if not P then return out end
+    for _, a in ipairs(P:GetAvailable()) do
+        local activity = a.zones and next(a.zones) and AvailActivity(P.AnyOf(a), a.dungeons)
+        if activity then
+            local m, x, y = ns.AllyMap and ns.AllyMap:Where(a.name)
+            local zone = m and ns.ZoneMap(m)
+            if not ZoneIn(a.zones, zone) then
+                local c = live[a.key]
+                m, x, y, zone = nil, nil, nil, nil
+                if c and c.kind == "PARTNER" and ZoneIn(a.zones, c.zone) then m, x, y, zone = c.m, c.x, c.y, c.zone end
+            end
+            if zone then
+                out[#out + 1] = { key = "avail:" .. a.key, name = a.name, scope = a.scope, tag = a.tag, avail = a,
+                    activity = activity, zone = zone, m = m, x = x, y = y, here = true }
+            end
+        end
+    end
+    return out
+end
+
+-- A quest partner call that is the copy of its player's availability here (shown as that).
+local function IsCopy(e)
+    if e.kind ~= "PARTNER" then return false end
+    local a = ns.Players and ns.Players:GetEntry(e.name)
+    return a ~= nil and a.zones ~= nil and AvailActivity(ns.Players.AnyOf(a), a.dungeons) ~= nil and ZoneIn(a.zones, e.zone)
+end
+
+Calls.IsCopy = IsCopy
+
+local function WhisperLink(name)
+    return "|Haddon:LaTaverne:whisper:" .. name .. "|h|cff71d5ff[" .. L["Whisper"] .. "]|r|h"
+end
+
+-- The zone each availability here was told in ([key] = uiMapID): told once while its player
+-- stays; forgotten when they leave it, so their coming back tells it again.
+local toldHere = {}
+
+-- Every CHECK: the chat line of an availability here (players in its zone), and of the quest
+-- partner calls that aren't a copy (1.9.0's own: as a call).
+local function CheckHere()
+    local seen = {}
+    for _, e in ipairs(HereList()) do
+        seen[e.key] = true
+        if toldHere[e.key] ~= e.zone and ns.Groups.IsMyZone(e.zone) and ns.db.zoneCalls ~= false and not ns.Quiet() then
+            toldHere[e.key] = e.zone
+            local who = e.name .. (e.tag and (" [" .. e.tag .. "]") or "")
+            ns.Print(format(L["%s is available for %s here."], who, ns.ActivityIcon(e.activity) .. " " .. ns.ActivityName(e.activity))
+                .. " " .. WhisperLink(e.name))
+            ns.Sound("group")
+        end
+    end
+    for key in pairs(toldHere) do
+        if not seen[key] then toldHere[key] = nil end
+    end
+    for _, e in pairs(live) do
+        if e.kind == "PARTNER" and not e.told and not e.demo then
+            if IsCopy(e) then e.told = true else e.told = Notice(e) end
+        end
+    end
+end
+
 -- Demo mode (Demo.lua): these made-up calls instead of everyone's, for the session (nothing real
 -- comes in meanwhile: Comm drops it), and the chat line of the first one. Each entry: key, name,
 -- scope, guild, tag, kind, zone, id, m, x, y, and age, left (seconds).
@@ -311,20 +475,35 @@ function Calls:DemoCalls(list)
     Calls.Refresh()
 end
 
--- The calls to show: the others' (my map's show switches) and mine.
+-- The calls to show: the others' (my map's show switches) and mine, then the availabilities here
+-- (a player's call of their own shows over theirs: one pin per player).
 local function Shown()
     local out = {}
     local s = ns.db.allyMap
-    for _, e in pairs(live) do
-        if (e.scope == "guild" and s.showGuild) or (e.scope == "ally" and s.showAllies) then out[#out + 1] = e end
+    local function Wanted(e) return (e.scope == "guild" and s.showGuild) or (e.scope == "ally" and s.showAllies) end
+    local called = {}
+    for key, e in pairs(live) do
+        if Wanted(e) and not IsCopy(e) then
+            out[#out + 1] = e
+            called[key] = true
+        end
     end
     local c = Calls:Mine()
+    local m, x, y = ns.AllyMap.Here()
     if c then
-        local m, x, y = ns.AllyMap.Here()
         local now, server = GetTime(), GetServerTime()
         out[#out + 1] = { key = "me", name = ns.FullName("player"), mine = true, kind = c.kind, zone = c.zone,
             note = CleanNote(c.note),
             m = m, x = x, y = y, start = now - (server - c.start), ends = now + (c.ends - server) }
+    else
+        local zone, activity = Calls:MyHere()
+        if zone then
+            out[#out + 1] = { key = "me", name = ns.FullName("player"), mine = true, here = true, activity = activity,
+                zone = zone, m = m, x = x, y = y }
+        end
+    end
+    for _, e in ipairs(HereList()) do
+        if Wanted(e) and not called[e.avail.key] then out[#out + 1] = e end
     end
     return out
 end
@@ -348,6 +527,22 @@ local function ShowTooltip(pin)
     if not e then return end
     local k = byKey[e.kind]
     local _, _, _, class = ns.AllyMap:Where(e.name)
+    if e.here then
+        -- An availability here: who, what and where, their note, how to reach them.
+        local a = e.avail or {}
+        if e.mine then _, class = UnitClass("player") end
+        class = class or a.class
+        GameTooltip:SetOwner(pin, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(e.mine and L["You"] or e.name, ClassColor(class))
+        GameTooltip:AddLine(ns.ActivityIcon(e.activity) .. " " .. format(L["Available here: %s – %s"],
+            ns.ActivityName(e.activity), ns.ZoneName(e.zone) or "?"), HERE_COLOR[1], HERE_COLOR[2], HERE_COLOR[3])
+        if e.scope == "ally" then GameTooltip:AddLine("[" .. (e.tag or "?") .. "]", 0.56, 0.72, 0.91) end
+        local note = a.note and strtrim(a.note) ~= "" and a.note
+        if note then GameTooltip:AddLine("\194\171 " .. note .. " \194\187", 0.8, 0.8, 0.8, true) end
+        GameTooltip:AddLine(e.mine and L["Click: open the Group finder."] or L["Click: whisper them."], 0.6, 0.6, 0.6)
+        GameTooltip:Show()
+        return
+    end
     if not class and e.scope == "guild" then
         local member = ns.Guild:GetMember(e.name)
         class = member and member.class
@@ -364,7 +559,7 @@ local function ShowTooltip(pin)
     GameTooltip:AddLine(format(L["Called %s, ends in %d min"], Ago(now - e.start), math.max(1, math.ceil((e.ends - now) / 60))),
         0.8, 0.8, 0.8)
     if e.mine then
-        GameTooltip:AddLine(L["Click: change or cancel it."], 0.6, 0.6, 0.6)
+        GameTooltip:AddLine(L["Click: open the Group finder."], 0.6, 0.6, 0.6)
     else
         GameTooltip:AddLine(L["Click: whisper them."], 0.6, 0.6, 0.6)
     end
@@ -420,7 +615,7 @@ function PinMixin:OnMouseLeave() GameTooltip:Hide() end
 function PinMixin:OnMouseClickAction(button)
     local e = self.entry
     if button ~= "LeftButton" or not e then return end
-    if e.mine then Calls:OpenForm() else ns.Recruit.Whisper(e.name) end
+    if e.mine then Calls:OpenPage() else ns.Recruit.Whisper(e.name) end
 end
 
 function PinMixin:OnAcquired(entry, x, y)
@@ -431,9 +626,11 @@ end
 function PinMixin:Set(entry)
     self.entry = entry
     local k = byKey[entry.kind]
-    self.icon:SetTexture(k.icon)
-    self.ring:SetVertexColor(k.color[1], k.color[2], k.color[3])
-    self.badge:SetVertexColor(k.color[1], k.color[2], k.color[3])
+    local icon, color
+    if entry.here then icon, color = ActivityFile(entry.activity), HERE_COLOR else icon, color = k.icon, k.color end
+    self.icon:SetTexture(icon)
+    self.ring:SetVertexColor(color[1], color[2], color[3])
+    self.badge:SetVertexColor(color[1], color[2], color[3])
 end
 
 function PinMixin:OnReleased()
@@ -583,115 +780,91 @@ function Calls:CanCall()
     return true
 end
 
--- The key binding and /taverne call: the Zone tab's call form. Inside a dungeon, a raid or a
--- battleground (or wherever a call can't be made), only a chat line: a key pressed mid-pull
--- doesn't open the window.
-function Calls:OpenForm()
-    local ok, why = self:CanCall()
-    if not ok then
-        ns.Print(why)
-        return
-    end
-    ns.UI:ShowZone(true)
+-- The length of a quick call: the one last chosen for its kind (right-click), else its own.
+function Calls:QuickLength(kindKey)
+    local chosen = ns.db.callLengths and ns.db.callLengths[kindKey]
+    for _, d in ipairs(DURATIONS) do if d == chosen then return d end end
+    local k = byKey[kindKey]
+    return k and k.last or 600
 end
 
--- The map's button, its lynx tab and the minimap menu: the Zone tab's list.
+-- A quick call's button (Group finder, minimap menu, /taverne call help): that call now, for
+-- seconds (nil: QuickLength; a length given is remembered for that kind). The same call again,
+-- with no length given: it stops. Why it can't be done goes to the chat.
+function Calls:Quick(kindKey, seconds)
+    local k = byKey[kindKey]
+    if not k or k.legacy then return end
+    if ns.demo then
+        ns.Print(L["Demo mode: the buttons do nothing."])
+        return
+    end
+    local c = self:Mine()
+    if c and c.kind == kindKey and not seconds then
+        self:Stop(L["Your zone call is cancelled."])
+        return
+    end
+    if seconds then
+        ns.db.callLengths = ns.db.callLengths or {}
+        ns.db.callLengths[kindKey] = seconds
+    end
+    local ok, why = self:CanCall()
+    if ok then ok, why = self:Start(kindKey, seconds or self:QuickLength(kindKey)) end
+    if not ok and why then ns.Print(why) end
+end
+
+-- Why a quick call can't be made now (nil: it can): no guild, not outside in a zone, the wait
+-- between two calls.
+function Calls:QuickBlocked()
+    local ok, why = self:CanCall()
+    if not ok then return why end
+    local wait = self:WaitLeft()
+    if wait > 0 then return format(L["Wait %d s before a new call."], wait) end
+    return nil
+end
+
+-- The lynx tab's Group finder entry and a click on my own pin: the Group finder (the calls of
+-- my zone on top).
 function Calls:OpenPage()
     if not ns.Guild:InGuild() then
         ns.Print(L["Zone calls need a guild."])
         return
     end
-    ns.UI:ShowZone(false)
-end
-
-BINDING_NAME_LATAVERNE_CALL = L["Zone call"]
-function LaTaverne_ZoneCall()
-    -- (again on the form: closes the window, as the key that opened it)
-    if ns.UI:IsZoneFormShown() then ns.UI:Toggle() else Calls:OpenForm() end
-end
-
--- A round button in the map's bottom left corner (left of Flash my group, AllyMap.lua), as that
--- one: in a guild.
-local mapButton
-local BUTTON = 31
-
-function Calls:UpdateMapButton()
-    if mapButton then mapButton:SetShown(ns.Guild:InGuild() and true or false) end
-    -- (Flash my group's place follows: right of this button, or in the corner)
-    if ns.AllyMap and ns.AllyMap.UpdateFlashButton then ns.AllyMap:UpdateFlashButton() end
-end
-
-local function MakeMapButton()
-    local map = WorldMapFrame
-    local sc = map and map.ScrollContainer
-    if mapButton or not sc then return end
-    local b = CreateFrame("Button", nil, map)
-    b:SetSize(BUTTON, BUTTON)
-    b:SetPoint("BOTTOMLEFT", sc, "BOTTOMLEFT", 10, 10)
-    b:SetFrameLevel(math.min(sc:GetFrameLevel() + 9300, 9950))
-    b.background = b:CreateTexture(nil, "BACKGROUND")
-    b.background:SetSize(24, 24)
-    b.background:SetPoint("CENTER")
-    b.background:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
-    b.icon = b:CreateTexture(nil, "ARTWORK")
-    b.icon:SetSize(18, 18)
-    b.icon:SetPoint("CENTER")
-    b.icon:SetTexture("Interface\\Icons\\Ability_Warrior_BattleShout")
-    local mask = b:CreateMaskTexture()
-    mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-    mask:SetAllPoints(b.icon)
-    b.icon:AddMaskTexture(mask)
-    b.border = b:CreateTexture(nil, "OVERLAY")
-    b.border:SetSize(50, 50)
-    b.border:SetPoint("TOPLEFT")
-    b.border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
-    b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight", "ADD")
-    b:SetScript("OnMouseDown", function(self) self.icon:SetVertexColor(0.75, 0.75, 0.75) end)
-    b:SetScript("OnMouseUp", function(self) self.icon:SetVertexColor(1, 1, 1) end)
-    -- (a second click closes the list it opened)
-    b:SetScript("OnClick", function()
-        if ns.UI:IsZoneListShown() then ns.UI:Toggle() else Calls:OpenPage() end
-    end)
-    b:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(L["Zone call"])
-        GameTooltip:AddLine(L["Ask for help where you are: players in this zone are told, and the call shows on the map."], 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-    b:SetScript("OnLeave", GameTooltip_Hide)
-    mapButton = b
-    map:HookScript("OnShow", function() Calls:UpdateMapButton() end)
-    Calls:UpdateMapButton()
+    ns.UI:ShowZone()
 end
 
 function Calls:OnLogin()
     Register()
-    MakeMapButton()
-    if not registered or not mapButton then
+    if not registered then
         ns.On("ADDON_LOADED", function(name)
-            if name == "Blizzard_WorldMap" then
-                Register()
-                MakeMapButton()
-            end
+            if name == "Blizzard_WorldMap" then Register() end
         end)
     end
     -- After a /reload: my call goes out again at once (still mine, same zone: CheckMine).
     if Calls:Mine() then lastSent = -math.huge else Store().call = nil end
     C_Timer.NewTicker(CHECK, function()
-        CheckMine()
+        CheckMineAndCopy()
         Prune()
+        CheckHere()
     end)
     -- The calls move with their players' dots, while the map is open.
     C_Timer.NewTicker(2, Calls.Refresh)
-    ns.On("ZONE_CHANGED_NEW_AREA", function() C_Timer.After(1, CheckMine) end)
-    ns.On("PLAYER_GUILD_UPDATE", function() Calls:UpdateMapButton() end) -- (joined or left a guild)
+    ns.On("ZONE_CHANGED_NEW_AREA", function() C_Timer.After(1, CheckMineAndCopy) end)
+    -- (my availability started, changed or stopped: its copy for 1.9.0 follows at once)
+    if ns.Players then ns.Players:OnChange(function() C_Timer.After(0.5, CheckCopy) end) end
 end
 
--- /taverne call: the Zone tab's form; /taverne call cancel: end mine.
+-- /taverne call: the Group finder; /taverne call help|pvp|fire: that call (the same one again
+-- stops it); /taverne call cancel: end mine.
+local SLASH_KINDS = { help = "HELP", pvp = "PVP", fire = "FIRE" }
 ns.commands.call = function(arg)
-    if strtrim(arg or ""):lower() == "cancel" then
+    arg = strtrim(arg or ""):lower()
+    if arg == "cancel" then
         if Calls:Mine() then Calls:Stop(L["Your zone call is cancelled."]) else ns.Print(L["You have no zone call on."]) end
         return
     end
-    Calls:OpenForm()
+    if SLASH_KINDS[arg] then
+        Calls:Quick(SLASH_KINDS[arg])
+        return
+    end
+    Calls:OpenPage()
 end

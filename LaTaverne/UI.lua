@@ -2629,8 +2629,8 @@ function UI:ShowSection(key)
         if section.key == key then
             local page = lastPage[key]
             -- Group finder: back on My group while in one (not a look around from before), the
-            -- list otherwise; never a form left open (I'm available, zone call).
-            if page == "browse" or page == "mygroup" or page == "planned" or page == "players" or page == "zone"
+            -- list otherwise; never a form left open (I'm available).
+            if page == "browse" or page == "mygroup" or page == "planned" or page == "players"
                 or page == "lookingfor" then
                 page = GroupsHome()
             end
@@ -2748,9 +2748,9 @@ function UI:ResetPosition()
     if frame.SetUserPlaced then frame:SetUserPlaced(false) end
 end
 
--- The Zone tab (Calls.lua): its list, or my call's form (form). Over the world map when it's
--- open (its button and lynx tab open this), until closed, like UI:OpenOverSettings.
-function UI:ShowZone(form)
+-- The Group finder, for the zone calls (Calls.lua: the map's lynx tab, a click on my pin). Over
+-- the world map when it's open, until closed, like UI:OpenOverSettings.
+function UI:ShowZone()
     if not frame then CreateMainFrame() end
     if WorldMapFrame and WorldMapFrame:IsShown() then
         frame.normalStrata = frame.normalStrata or frame:GetFrameStrata()
@@ -2758,8 +2758,8 @@ function UI:ShowZone(form)
     end
     frame:Show()
     frame:Raise()
-    -- (the call form, or the Group finder: the calls in my zone on top)
-    self:ShowPage(form and "zone" or "browse")
+    -- (the calls in my zone on top)
+    self:ShowPage("browse")
 end
 
 -- The window open but under the world map (opened before the map, not raised over it): not
@@ -2768,14 +2768,6 @@ function UI:IsUnderMap()
     return frame ~= nil and WorldMapFrame ~= nil and WorldMapFrame:IsShown() and not frame.normalStrata
 end
 
--- The Group finder is the page shown (the map's call button closes it then).
-function UI:IsZoneListShown()
-    return frame ~= nil and frame:IsShown() and currentPage == "browse" and not self:IsUnderMap()
-end
-
-function UI:IsZoneFormShown()
-    return not self:IsUnderMap() and ns.ZonePage ~= nil and ns.ZonePage.FormShown() or false
-end
 
 function UI:ShowAutoInvite()
     if not frame then CreateMainFrame() end
@@ -2843,6 +2835,8 @@ function UI:OnLogin()
             UI:ShowAutoInvite()
         elseif kind == "call" then
             if ns.Calls then ns.Calls:ShowOnMap(data) end
+        elseif kind == "whisper" then
+            ns.Recruit.Whisper(data) -- (an availability here's chat line, Calls.lua)
         elseif kind == "avail" then
             local ok, err, why = ns.Players:Start()
             if why == "choose" then

@@ -349,15 +349,30 @@ local function Build()
         for i, u in ipairs(allyUsers) do if u.online and i % 2 == 1 then Dot(u, "ally") end end
     end
 
-    -- Zone calls: one of each kind, on some of the dots (in my zone).
+    -- Zone calls: one of each quick call, on some of the dots (in my zone).
     local calls = {}
-    local kinds = { { "HELP", 240, 360 }, { "FIRE", 60, 120 }, { "PARTNER", 420, 180 }, { "PVP", 30, 150 } }
+    local kinds = { { "HELP", 240, 360 }, { "FIRE", 60, 120 }, { "PVP", 30, 150 } }
     for i, kind in ipairs(kinds) do
         local d = dots[i * 2 - 1]
         if d then
             calls[#calls + 1] = { key = d.key, name = d.name, scope = d.scope, guild = d.guild, tag = d.tag,
                 kind = kind[1], zone = d.m, id = i, m = d.m, x = d.x, y = d.y, age = kind[2], left = kind[3] }
         end
+    end
+    -- Available here: a player on a dot of my zone, available for Quests in it (the quest icon on
+    -- the dot, in Right now, here; plan 21 step 7).
+    local hereDot = dots[2]
+    if hereDot then
+        local a
+        for _, e in ipairs(available) do if e.key == hereDot.key then a = e end end
+        if not a then
+            a = { key = hereDot.key, name = hereDot.name, class = hereDot.c, level = hereDot.l,
+                roles = RoleSet(hereDot.c, "DAMAGER", "HEALER"), seen = now, scope = hereDot.scope, tag = hereDot.tag }
+            table.insert(available, 1, a)
+        end
+        a.dungeons, a.any, a.afk = { QUEST = true }, nil, nil
+        a.zones = { [hereDot.m] = true }
+        a.note = Note("Demo: elite quest chain")
     end
 
     -- My availability form's saved choices (never my real note): two dungeons and a note.

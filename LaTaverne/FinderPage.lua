@@ -106,22 +106,20 @@ function FinderPage.NamesMyZone(a)
     return false
 end
 
--- The "Looking for..." page: three big choices, each with its icon, a short line saying what it
+-- The "Looking for..." page: two big choices, each with its icon, a short line saying what it
 -- is, and how it stands (on now, in green: opens it; can't be used now: greyed, with why). Each
--- opens its form (a page of its own, Back returns to the Group finder). One form for the three
--- may replace it later (plan 21, step 6).
+-- opens its form (a page of its own, Back returns to the Group finder). One form for the two may
+-- replace it later (plan 21, step 6). The zone calls are the quick call buttons (step 7).
 local CHOICES = {
     { key = "group", icon = "Interface\\Icons\\INV_Misc_GroupNeedMore", title = L["Post a group"],
       text = L["A dungeon, a raid, a battleground or an activity, now or planned for later. Players ask to join, you choose who comes."] },
     { key = "avail", icon = "Interface\\Icons\\INV_Misc_PocketWatch_01", title = L["I'm available"],
       text = L["No group yet? Say what you'd do (dungeons, raids, battlegrounds, activities, and where) and for how long: leaders see you and invite you."] },
-    { key = "call", icon = "Interface\\Icons\\Ability_Warrior_BattleShout", title = L["Zone call"],
-      text = L["A quick call where you are: help with a quest, under attack, a campfire, a quest partner. Players in this zone get a chat line; your guild and the allied guilds see it on the map."] },
 }
 
 -- How a choice stands now: state ("on", "off", "no"), the line under it, what a click does.
 local function ChoiceState(key)
-    local Gr, P, C = ns.Groups, ns.Players, ns.Calls
+    local Gr, P = ns.Groups, ns.Players
     if key == "group" then
         local l = Gr:GetMine() or Gr:GetJoined()
         if l then
@@ -149,16 +147,6 @@ local function ChoiceState(key)
             end
         end
         return "off", nil, function() UI.OpenAvailability() end
-    else
-        local c = C:Mine()
-        if c then
-            local k = C.Kind(c.kind)
-            return "on", format(L["Your call: %s, ends in %d min."], k and k.text or "?",
-                math.max(1, math.ceil((c.ends - GetServerTime()) / 60))), function() UI:ShowZone(true) end
-        end
-        local ok, why = C:CanCall()
-        if not ok then return "no", why, nil end
-        return "off", nil, function() UI:ShowZone(true) end
     end
 end
 
@@ -228,19 +216,99 @@ local function BuildLookingForPanel()
     return p
 end
 
+-- A quick call's round button (the minimap's look, as the map's buttons): a click makes the call
+-- at once with its length (Calls:QuickLength), on my own call it stops it; a right-click picks
+-- another length (and calls). Greyed with why when a call can't be made now (Calls:QuickBlocked):
+-- the tooltip says it. Lit green while it's my call.
+local QUICK_SIZE = 31
+function FinderPage.NewQuickButton(parent, k)
+    local C = ns.Calls
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(QUICK_SIZE, QUICK_SIZE)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b.background = b:CreateTexture(nil, "BACKGROUND")
+    b.background:SetSize(24, 24)
+    b.background:SetPoint("CENTER")
+    b.background:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetSize(18, 18)
+    b.icon:SetPoint("CENTER")
+    b.icon:SetTexture(k.icon)
+    local mask = b:CreateMaskTexture()
+    mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetAllPoints(b.icon)
+    b.icon:AddMaskTexture(mask)
+    b.border = b:CreateTexture(nil, "OVERLAY")
+    b.border:SetSize(50, 50)
+    b.border:SetPoint("TOPLEFT")
+    b.border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+    b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight", "ADD")
+    b:SetMotionScriptsWhileDisabled(true) -- (greyed: its tooltip says why)
+    b.kind = k.key
+    b:SetScript("OnClick", function(self, button)
+        if button == "RightButton" then
+            ns.ContextMenu(self, function(_, root)
+                root:CreateTitle(k.text)
+                for _, seconds in ipairs(C.DURATIONS) do
+                    root:CreateRadio(format(L["%d min"], seconds / 60), function() return C:QuickLength(k.key) == seconds end,
+                        function() C:Quick(k.key, seconds) end)
+                end
+            end)
+        else
+            C:Quick(k.key)
+        end
+        if SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION then PlaySound(SOUNDKIT.IG_MAINMENU_OPTION) end
+    end)
+    b:SetScript("OnEnter", function(self)
+        local c = C:Mine()
+        local why = C:QuickBlocked()
+        local state
+        if c and c.kind == k.key then
+            state = "|cff20ff20" .. format(L["Your call, ends in %d min. Click: stop it."],
+                math.max(1, math.ceil((c.ends - GetServerTime()) / 60))) .. "|r"
+        elseif why then
+            state = "|cffff4040" .. why .. "|r"
+        else
+            state = format(L["Click: call now, for %d min. Right-click: another length."], C:QuickLength(k.key) / 60)
+        end
+        K.ShowTooltip(self, { k.text, L["Players in this zone are told; your guild and the allied guilds see it on the map."], state })
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    function b:Update()
+        local c = C:Mine()
+        local mine = c ~= nil and c.kind == self.kind
+        -- (my own call stays clickable, to stop it, even during the wait)
+        local usable = mine or C:QuickBlocked() == nil
+        self:SetEnabled(usable)
+        self.icon:SetDesaturated(not usable)
+        self:SetAlpha(usable and 1 or 0.5)
+        if mine then self.border:SetVertexColor(0.2, 1, 0.2) else self.border:SetVertexColor(1, 1, 1) end
+        if mine then self:LockHighlight() else self:UnlockHighlight() end
+    end
+    return b
+end
+
 local function BuildFinderPanel()
     local Gr = ns.Groups
     local p = K.NewPanel()
     panel = p
     p.header = K.NewPageTitle(p, L["Group finder"], { L["Group finder"],
         L["Groups looking for players, players looking for a group, and zone calls: your guild's and the allied guilds'."],
-        L["Looking for...: post a group, say you're available, or call for help where you are."] })
+        L["Looking for...: post a group or say you're available."],
+        L["The round buttons: a quick call where you are (help, under attack, campfire)."] })
     p.hidden = K.NewLabel(p, nil, "GameFontDisableSmall")
     p.hidden:SetPoint("LEFT", p.header.info or p.header, "RIGHT", 10, 0)
+    -- Quick calls (Calls.lua): a round button each, top right; Looking for... left of them.
+    p.quick = {}
+    for i = #ns.Calls.QUICK, 1, -1 do
+        local b = FinderPage.NewQuickButton(p, ns.Calls.QUICK[i])
+        if i == #ns.Calls.QUICK then b:SetPoint("TOPRIGHT", -2, -1) else b:SetPoint("RIGHT", p.quick[i + 1], "LEFT", -4, 0) end
+        p.quick[i] = b
+    end
     p.looking = K.NewButton(p, L["Looking for..."], 170)
-    p.looking:SetPoint("TOPRIGHT", -2, -4)
+    p.looking:SetPoint("RIGHT", p.quick[1], "LEFT", -10, 0)
     p.looking:SetScript("OnClick", function() UI:ShowPage("lookingfor") end)
-    K.WithTooltip(p.looking, { L["Looking for..."], L["Post a group, say you're available, or call for help where you are."] })
+    K.WithTooltip(p.looking, { L["Looking for..."], L["Post a group or say you're available."] })
 
     -- My things on now: one green button each (my group, my availability, my call).
     p.me = CreateFrame("Frame", nil, p)
@@ -405,6 +473,16 @@ local function BuildFinderPanel()
         end
     end
 
+    -- The quick call buttons: usable or not, mine lit (again every 2 s: the wait counts down).
+    function p:RefreshQuick()
+        for _, b in ipairs(self.quick) do b:Update() end
+        -- (a tooltip open on one: its text follows)
+        local owner = GameTooltip:GetOwner()
+        for _, b in ipairs(self.quick) do
+            if owner == b and b:IsMouseOver() then b:GetScript("OnEnter")(b) end
+        end
+    end
+
     -- My things on now, each a green button to its page.
     function p:RefreshMe()
         local items = {}
@@ -422,11 +500,13 @@ local function BuildFinderPanel()
             items[#items + 1] = { text = left and format(L["Available for %d more min"], math.max(1, math.ceil(left / 60)))
                 or L["Available until you log out"], go = function() UI.OpenAvailability() end }
         end
+        -- (my call: a click stops it)
         local c = ns.Calls:Mine()
         if c then
             local k = ns.Calls.Kind(c.kind)
             items[#items + 1] = { text = format(L["Your call: %s, ends in %d min."], k and k.text or "?",
-                math.max(1, math.ceil((c.ends - GetServerTime()) / 60))), go = function() UI:ShowZone(true) end }
+                math.max(1, math.ceil((c.ends - GetServerTime()) / 60))) .. "  |r|cffff6060" .. L["Stop"],
+                go = function() ns.Calls:Stop(L["Your zone call is cancelled."]) end }
         end
         for i, b in ipairs(self.me.buttons) do
             local item = items[i]
@@ -563,7 +643,8 @@ local function BuildFinderPanel()
                             if e == partner then table.remove(players, i) here[#here + 1] = e break end
                         end
                     end
-                elseif not ns.IsMe(c.name) then
+                elseif not ns.IsMe(c.name) and not C.IsCopy(c) then
+                    -- (a copy for 1.9.0 of an availability here the filters hide: hidden with it)
                     if zone and not inside and ns.Groups.IsMyZone(c.zone) then
                         callsHere[#callsHere + 1] = CallRow(c)
                     elseif not zoneOn then
@@ -663,6 +744,7 @@ local function BuildFinderPanel()
     function p:Refresh()
         ns.Presence:AskWho() -- who runs La Taverne (at most once a minute)
         self:RefreshMe()
+        self:RefreshQuick()
         local myRoles = Gr:GetMyRoles()
         local class = K.MyClass()
         for role, button in pairs(self.roleButtons) do
@@ -716,11 +798,11 @@ ns.BuildFinderPanel = BuildFinderPanel
 function FinderPage.Refresh()
     if not (panel and panel:IsVisible()) then return end
     local n = #ns.Calls:All() + (ns.Calls:Mine() and 1 or 0)
-    if panel.callRows or n ~= panel.callCount then panel:Refresh() end
+    if panel.callRows or n ~= panel.callCount then panel:Refresh() else panel:RefreshQuick() end
 end
 
--- Its side tab (UI.lua's window). The Group finder, My group, a planned group and the forms (I'm
--- available, zone call): one tab.
+-- Its side tab (UI.lua's window). The Group finder, My group, a planned group and the
+-- availability form: one tab.
 ns.RegisterTab({ key = "groups", label = "Group finder", feature = "groupfinder", order = 10,
     -- Icons: the first file the client has (see SetFirstTexture). The dungeon finder's eye, like
     -- the game's own group finder.
@@ -731,14 +813,13 @@ ns.RegisterTab({ key = "groups", label = "Group finder", feature = "groupfinder"
         "Interface\\LFGFrame\\UI-LFG-PORTRAIT",
         "Interface\\Icons\\INV_Misc_GroupNeedMore",
     },
-    pages = { "browse", "lookingfor", "mygroup", "planned", "players", "zone" },
+    pages = { "browse", "lookingfor", "mygroup", "planned", "players" },
     build = {
         browse = BuildFinderPanel,
         lookingfor = BuildLookingForPanel,
         mygroup = function() return ns.BuildMyGroupPanel() end,
         planned = function() return ns.BuildPlannedPanel() end,
         players = function() return ns.BuildAvailabilityPage() end,
-        zone = function() return ns.BuildZonePanel() end,
     },
     badge = function(page)
         if page == "browse" then return ns.Groups:CountNewInvitations() + ns.Players:CountFitting() end
@@ -780,17 +861,16 @@ ns.RegisterTab({ key = "groups", label = "Group finder", feature = "groupfinder"
 -- (create, available, zone call) see this one.
 ns.RegisterTutorialStep({ feature = "groupfinder", order = 10, id = "finder", section = "groups",
     title = L["Group finder"],
-    text = L["Groups, available players and zone calls in one list. Looking for...: post a group, say you're available, or call for help where you are."],
+    text = L["Groups, available players and zone calls in one list. Looking for...: post a group or say you're available. The round buttons: a quick call where you are."],
     target = function()
         if panel and panel.looking and panel.looking:IsVisible() then return panel.looking, "below" end
         return UI:SideTab("groups"), "left"
     end })
 
--- Its section of Options (UI.lua's page): the zone call shortcut, then the alerts (chat lines,
--- cards, sounds) of the groups, activities and calls.
+-- Its section of Options (UI.lua's page): the alerts (chat lines, cards, sounds) of the groups,
+-- activities and calls.
 ns.RegisterOptions({ feature = "groupfinder", order = 10, build = function(S)
     S.Section(L["Group finder"])
-    S.BindBox(L["Shortcut for a zone call"], "LATAVERNE_CALL")
     -- New groups of every kind (dungeons, activities, leaders' announcements): a chat line for
     -- all of them, only those that fit me, or none; the sound goes with it.
     local rowY = S.Row(L["Tell me about new groups"])
@@ -808,7 +888,7 @@ ns.RegisterOptions({ feature = "groupfinder", order = 10, build = function(S)
     sound:ClearAllPoints()
     sound:SetPoint("LEFT", alerts, "RIGHT", 12, 0)
     S.Check(L["Zone calls in my zone"], { L["Zone calls in my zone"],
-        L["A chat line when a guild member or an ally calls for help in the zone you're in (hard quest, under attack, campfire, quest partner), with the new groups sound if it's on. The calls always show on the map."] },
+        L["A chat line when a guild member or an ally calls for help in the zone you're in (hard quest, under attack, campfire), or is available for an activity there, with the new groups sound if it's on. They always show on the map."] },
         function() return ns.db.zoneCalls ~= false end, function(on) ns.db.zoneCalls = on end)
     S.Check(L["A sound when someone asks to join my group"], { L["A sound when someone asks to join my group"],
         L["Also when a player accepts your invitation. The chat line is always there."] },
