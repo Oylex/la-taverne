@@ -525,21 +525,10 @@ function Players:GetOnline()
     return out
 end
 
--- Messages ------------------------------------------------------------------------------------
-
-OnBoth("AVAIL", function(sender, p, isSelf, scope)
-    if isSelf then return end
-    local key = ns.NameKey(sender)
-    -- Allied: only when shared with the allied guilds.
-    if scope == "ally" and p.vis ~= "ally" then
-        if available[key] and available[key].scope == "ally" then
-            available[key] = nil
-            Changed()
-        end
-        return
-    end
+-- An availability as heard (AVAIL): nil when it names no role. Mine too (Players:MyEntry).
+local function Parse(p, sender, key, scope)
     local roles = ns.Groups.RoleSet(p.roles)
-    if not roles then return end
+    if not roles then return nil end
     -- The kinds wanted any of (after 1.6.1); their keys in dungeons are for older versions: left out.
     local any
     if type(p.k) == "table" then
@@ -568,7 +557,6 @@ OnBoth("AVAIL", function(sender, p, isSelf, scope)
             end
         end
     end
-    local previous = available[key]
     local a = {
         key = key, name = sender, class = type(p.class) == "string" and p.class or nil,
         level = tonumber(p.level), roles = roles, dungeons = dungeons, any = any, zones = zones,
@@ -576,8 +564,36 @@ OnBoth("AVAIL", function(sender, p, isSelf, scope)
         afk = p.afk and true or nil, seen = GetServerTime(), scope = scope,
         tag = scope == "ally" and ns.Alliance:GetTag(p.g) or nil,
     }
-    available[key] = a
     ns.ReadFields("AVAIL", p, a, scope)
+    return a
+end
+
+-- My availability as the others see it (the same entry as theirs, mine = true), or nil.
+function Players:MyEntry()
+    if not state.active then return nil end
+    local name = ns.FullName("player") or UnitName("player")
+    local a = Parse(FullPayload(), name, ns.NameKey(name), "guild")
+    if a then a.mine = true end
+    return a
+end
+
+-- Messages ------------------------------------------------------------------------------------
+
+OnBoth("AVAIL", function(sender, p, isSelf, scope)
+    if isSelf then return end
+    local key = ns.NameKey(sender)
+    -- Allied: only when shared with the allied guilds.
+    if scope == "ally" and p.vis ~= "ally" then
+        if available[key] and available[key].scope == "ally" then
+            available[key] = nil
+            Changed()
+        end
+        return
+    end
+    local a = Parse(p, sender, key, scope)
+    if not a then return end
+    local previous = available[key]
+    available[key] = a
     if scope == "guild" then ns.Presence:NoteAddon(sender, a.class, a.level) end
     -- A leader with an open group hears about a player who just became available and fits.
     local mine = ns.Groups:GetMine()

@@ -2904,7 +2904,8 @@ function InitPlayerRow(row, e)
     local star = ns.PlayerTip.Marks(e.name)
     local offline = e.tier == "offline"
     row.name:SetText((offline and ("|cff9d9d9d" .. e.name .. "|r" .. (tag and ("  |cff8fb8e8[" .. tag .. "]|r") or ""))
-        or NameText(e.name, e.class, tag)) .. star .. callMark .. vouchMark .. afk .. verText)
+        or NameText(e.name, e.class, tag)) .. star .. callMark .. vouchMark .. afk .. verText
+        .. (e.mine and ("  |cff40ff40" .. L["(you)"] .. "|r") or ""))
     local nameInfo = { class = e.class, level = e.level or (a and a.level), tag = tag, afk = a and a.afk,
         offline = offline or nil, seen = offline and e.seen or nil }
     -- Available: what they're available for (roles, what they want, their note), and their
@@ -2940,8 +2941,9 @@ function InitPlayerRow(row, e)
     row.note:SetText(available and NoteLine(a.note) or "")
     -- (AFK, or without La Taverne: the whole line faded, so they read apart at a glance)
     row.player:SetAlpha((a and a.afk) and 0.5 or (e.tier == "none" and 0.6) or 1)
-    row.invite:SetShown(e.tier ~= "none" and not offline)
-    row.whisper:SetShown(not offline)
+    -- (mine, on the Group finder: as the others see me, without buttons)
+    row.invite:SetShown(e.tier ~= "none" and not offline and not e.mine)
+    row.whisper:SetShown(not offline and not e.mine)
     -- (offline: when last seen, in the invite button's place)
     row.noAddon:SetText(offline and (e.seen and format(L["Last seen %s"], ns.UIKit.Ago(e.seen)) or L["offline"])
         or L["Doesn't have La Taverne"])

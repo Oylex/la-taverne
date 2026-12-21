@@ -575,11 +575,25 @@ local function BuildFinderPanel()
                 end
             end
         end
+        -- Me, available (not while paused in a dungeon: the others don't see me then), as the
+        -- others see me, first of my part of the list, whatever the filters (as my group).
+        do
+            local a = not P:IsPaused() and P:MyEntry()
+            if a then
+                local e = { kind = "player", board = "player", key = a.key, name = a.name, class = a.class,
+                    level = a.level, tier = "available", avail = a, mine = true }
+                if kind == "all" and zone and not inside and FinderPage.NamesMyZone(a) then
+                    table.insert(here, 1, e)
+                else
+                    table.insert(players, 1, e)
+                end
+            end
+        end
         -- Favorites first in the lists of available players.
         local function FavoritesFirst(list)
             local first, rest = {}, {}
             for _, e in ipairs(list) do
-                if Fav.Is(e.name) then first[#first + 1] = e else rest[#rest + 1] = e end
+                if e.mine or Fav.Is(e.name) then first[#first + 1] = e else rest[#rest + 1] = e end -- (me: kept first)
             end
             for _, e in ipairs(rest) do first[#first + 1] = e end
             return first
