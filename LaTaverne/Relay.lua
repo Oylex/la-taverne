@@ -1465,8 +1465,8 @@ function Relay:MyStateText()
     return format(L["Ready to relay (%s)"], text)
 end
 
--- The same, shorter, after the Options checkbox's label: "Ready (world)", "Relaying: Guild chat"
--- (green), "Paused (in a dungeon or raid)" (grey).
+-- The same, shorter, after the Options checkbox's label: "Ready (world)" and "Relaying for the
+-- guild: Guild chat" (green), "Paused (in an instance)" (orange; grey when switched off).
 function Relay:MyStateShort()
     local held = {}
     for _, job in ipairs(JOB_ORDER) do
@@ -1474,10 +1474,13 @@ function Relay:MyStateShort()
     end
     if #held > 0 then return "|cff20ff20" .. format(L["Relaying for the guild: %s"], table.concat(held, ", ")) .. "|r" end
     local tier, why = Tier("chat")
-    if not tier then return "|cff808080" .. format(L["Paused (%s)"], Relay.WhyText(why)) .. "|r" end
+    -- Paused: orange (it would help, something stops it), grey when I turned it off.
+    if not tier then
+        return (why == "off" and "|cff808080" or "|cffff9900") .. format(L["Paused (%s)"], Relay.WhyText(why)) .. "|r"
+    end
     local text = Relay.TierText(tier)
     if why then text = text .. ", " .. Relay.WhyText(why) end
-    return format(L["Ready (%s)"], text)
+    return "|cff20ff20" .. format(L["Ready (%s)"], text) .. "|r"
 end
 
 -- The text report (the relay page's Copy report) ------------------------------------------
