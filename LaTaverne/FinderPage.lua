@@ -7,8 +7,8 @@ ns.PerfMark("FinderPage")
 -- group's [View] link, the invitation card, the minimap menu) opens this one.
 --   - Top: the title, then Create a group and I'm available (each opens its form, a page of its
 --     own with Back; My group / My availability in green while on; plan 21 step 8), then the
---     three quick call buttons (step 7); under it, my things on now (my group, my availability,
---     my call), each a button to its page.
+--     three quick call buttons (step 7). What's mine is on them: green while on, the tooltip says
+--     how long; my call's button shows its time left.
 --   - The roles I can play and "new player" (what I offer when I ask to join), then the filters:
 --     what (all, dungeons, raids, battlegrounds, activities, and one of them), needs my role, at
 --     my level, in my zone (strict: only what names the zone I'm in).
@@ -298,21 +298,12 @@ local function BuildFinderPanel()
     p.post[2]:SetPoint("RIGHT", p.quick[1], "LEFT", -10, 0)
     p.post[1]:SetPoint("RIGHT", p.post[2], "LEFT", -6, 0)
 
-    -- My things on now: one green button each (my group, my availability, my call).
-    p.me = CreateFrame("Frame", nil, p)
-    p.me:SetPoint("TOPLEFT", 0, -36)
-    p.me:SetPoint("RIGHT", p, "RIGHT", -2, 0)
-    p.me:SetHeight(26)
-    p.me.buttons = {}
-    for i = 1, 3 do
-        local b = K.NewButton(p.me, "", 240, 22)
-        if i == 1 then b:SetPoint("LEFT", 4, 0) else b:SetPoint("LEFT", p.me.buttons[i - 1], "RIGHT", 6, 0) end
-        p.me.buttons[i] = b
-    end
-
     -- What I offer, like the game's group finder: every role I can play (the leader picks one
     -- when accepting), and whether I'm a new player. Saved per character.
+    -- (right under the title: my group, my availability and my call show on the top bar's
+    -- buttons, green while on)
     local bar = CreateFrame("Frame", nil, p, "BackdropTemplate")
+    bar:SetPoint("TOPLEFT", 0, -36)
     bar:SetPoint("RIGHT", p, "RIGHT", -2, 0)
     bar:SetHeight(40)
     if bar.SetBackdrop then
@@ -491,47 +482,6 @@ local function BuildFinderPanel()
     end
 
     -- My things on now, each a green button to its page.
-    function p:RefreshMe()
-        local items = {}
-        local mine, joined = Gr:GetMine(), Gr:GetJoined()
-        if mine or joined then
-            local l = mine or joined
-            local state = Gr:GetState(l)
-            local text = format(mine and L["Your group: %s"] or L["In a group: %s"], Gr:Title(l))
-            if mine and (state == "running" or state == "full") then text = text .. "  |cffb0b0b0(" .. (state == "full" and L["Full"] or L["In progress"]) .. ")|r" end
-            items[#items + 1] = { text = text, go = function() UI:ShowPage("mygroup") end }
-        end
-        local P = ns.Players
-        if P:IsActive() then
-            local left = P:Remaining()
-            items[#items + 1] = { text = left and format(L["Available for %d more min"], math.max(1, math.ceil(left / 60)))
-                or L["Available until you log out"], go = function() UI.OpenAvailability() end }
-        end
-        -- (not my call: its quick call button shows it, with its time left, and stops it)
-        for i, b in ipairs(self.me.buttons) do
-            local item = items[i]
-            b:SetShown(item ~= nil)
-            if item then
-                b:SetText("|cff20ff20" .. item.text .. "|r")
-                -- (as wide as its text, at most 300: a longer one is cut with "...", never past the button)
-                local fs = b:GetFontString()
-                if fs then fs:SetWidth(0) end -- (unbounded again, to measure the new text)
-                local w = math.min(300, (fs and fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()
-                    or fs and fs:GetStringWidth() or 200) + 24)
-                b:SetWidth(w)
-                if fs then
-                    fs:SetWordWrap(false)
-                    fs:SetWidth(w - 16)
-                end
-                b:SetScript("OnClick", item.go)
-            end
-        end
-        self.me:SetShown(#items > 0)
-        self.bar:ClearAllPoints()
-        self.bar:SetPoint("TOPLEFT", 0, #items > 0 and -64 or -36)
-        self.bar:SetPoint("RIGHT", self, "RIGHT", -2, 0)
-    end
-
     -- The list, built from the groups, the planned groups, the available players and the calls.
     function p:Build()
         local P, C = ns.Players, ns.Calls
@@ -753,7 +703,6 @@ local function BuildFinderPanel()
 
     function p:Refresh()
         ns.Presence:AskWho() -- who runs La Taverne (at most once a minute)
-        self:RefreshMe()
         self:RefreshPost()
         self:RefreshQuick()
         local myRoles = Gr:GetMyRoles()
