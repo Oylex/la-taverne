@@ -230,7 +230,9 @@ local SOURCE_TEXT = { group = "in the group", target = "target", mouseover = "mo
 local function Reason(rec, entry)
     if rec then
         if rec.ok and rec.src == "relay" then
-            return L["Talks in [%s]'s guild chat, passed on by %s (guild relay), %s."]:format(TagOf(rec.g), rec.w or "?", Ago(rec.t))
+            -- (who checked them: the relay that passed on that line then, which may not be the
+            -- guild's relay now; RelayedReason adds who passed on their last line)
+            return L["Checked from a line of [%s]'s guild chat passed on by %s, their relay then, %s."]:format(TagOf(rec.g), rec.w or "?", Ago(rec.t))
         end
         if rec.ok then
             return L["Seen in [%s] by %s (%s), %s."]:format(TagOf(rec.g), rec.w or "?",
@@ -269,7 +271,14 @@ local function RelayedState(r)
 end
 
 local function RelayedReason(r, state, rec)
-    if rec then return Reason(rec, r) end
+    if rec then
+        -- Checked from an older line: their last one, and the relay that passed it on now.
+        local why = Reason(rec, r)
+        if why and rec.src == "relay" and r.said and r.saidBy and r.saidBy ~= rec.w then
+            why = why .. " " .. L["Last line passed on by %s, %s."]:format(r.saidBy, Ago(r.said))
+        end
+        return why
+    end
     if state == "map" then return L["On the map, passed on by %s (guild relay)."]:format(r.by or "?") end
     -- (From their last line: the relay that passed it on, not the last one passing on their map
     -- position.)

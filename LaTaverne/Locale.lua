@@ -1526,6 +1526,8 @@ if GetLocale() == "frFR" then
 
     -- Vouching: relayed players, tiers
     L["Talks in [%s]'s guild chat, passed on by %s (guild relay), %s."] = "Parle dans le chat de guilde de [%s], transmis par %s (relais de guilde), %s."
+    L["Checked from a line of [%s]'s guild chat passed on by %s, their relay then, %s."] = "Vérifié par une ligne du chat de guilde de [%s] transmise par %s, leur relais à ce moment, %s."
+    L["Last line passed on by %s, %s."] = "Dernière ligne transmise par %s, %s."
     L["On the map, passed on by %s (guild relay)."] = "Sur la carte, transmis par %s (relais de guilde)."
     L["Lines from %s passed on by [%s]'s relay are hidden. %s"] = "Les messages de %s transmis par le relais de [%s] sont masqués. %s"
     L["%d d"] = "%d j"
