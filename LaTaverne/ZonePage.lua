@@ -23,9 +23,6 @@ local function InitRow(row, p)
     if not row.init then
         row.init = true
         K.RowBackground(row)
-        row.icon = row:CreateTexture(nil, "ARTWORK")
-        row.icon:SetSize(18, 18)
-        row.icon:SetPoint("LEFT", 6, 0)
         row.name = K.NewLabel(row, "")
         row.button = K.NewButton(row, L["Whisper"], 86)
         row.button:SetPoint("RIGHT", -4, 0)
@@ -35,8 +32,12 @@ local function InitRow(row, p)
             -- (mine: its form, to change or cancel it)
             if who.mine then ns.UI:ShowZone(true) else ns.Recruit.Whisper(who.name) end
         end)
+        -- The player first (as a group's leader, an available player), then the call under it:
+        -- its icon, then its text.
+        row.icon = row:CreateTexture(nil, "ARTWORK")
+        row.icon:SetSize(14, 14)
         row.call = K.NewLabel(row, "", "GameFontHighlightSmall")
-        row.call:SetPoint("TOPLEFT", 30, -21)
+        row.call:SetPoint("LEFT", row.icon, "RIGHT", 4, 0)
         row.call:SetPoint("RIGHT", row.button, "LEFT", -10, 0)
         row.call:SetJustifyH("LEFT")
         row.call:SetWordWrap(false)
@@ -49,7 +50,9 @@ local function InitRow(row, p)
     row.icon:SetShown(k ~= nil)
     if k then row.icon:SetTexture(k.icon) end
     row.name:ClearAllPoints()
-    if k then row.name:SetPoint("TOPLEFT", 30, -5) else row.name:SetPoint("LEFT", 30, 0) end
+    if k then row.name:SetPoint("TOPLEFT", 8, -4) else row.name:SetPoint("LEFT", 8, 0) end
+    row.icon:ClearAllPoints()
+    row.icon:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -3)
     -- (a long name and tag: cut short before the button, never under it)
     row.name:SetPoint("RIGHT", row.button, "LEFT", -10, 0)
     row.name:SetJustifyH("LEFT")

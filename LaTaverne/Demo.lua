@@ -165,7 +165,7 @@ local function Build()
         { title = Note("Demo: elite quest chain"), zone = zone, size = 3, composition = ns.Groups:ValidComposition(3) }),
         { { lead6, RoleFor(lead6.class) }, { Person(), "HEALER" } })
     local lead7 = Person(ALLY_TAG)
-    Add(Listing(lead7, "WORLDBOSS", 8, "", { title = Note("Demo: world boss, everyone welcome"), size = 40,
+    Add(Listing(lead7, "WORLDBOSS", 8, Note("Demo: everyone welcome"), { title = "Azuregos", size = 40,
         composition = ns.Groups:ValidComposition(40) }),
         { { lead7, "TANK" }, { Person(ALLY_TAG), "TANK" }, { Person(), "HEALER" }, { Person(ALLY_TAG), "HEALER" },
           { Person(), "DAMAGER" }, { Person(), "DAMAGER" }, { Person(ALLY_TAG), "DAMAGER" } })
@@ -228,7 +228,7 @@ local function Build()
         Entry(pl3, "accepted", "TANK"), Entry(Person(), "accepted", "TANK"), Entry(Person(ALLY_TAG), "accepted", "HEALER"),
         Entry(Person(), "accepted", "HEALER"), Entry(Person(), "waiting", nil, { "DAMAGER" }),
         Entry(Person(ALLY_TAG), "waiting", nil, { "DAMAGER" }),
-    }, { title = Note("Demo: world boss, everyone welcome"), size = 40, comp = ns.Groups:ValidComposition(40) })
+    }, { title = "Azuregos", size = 40, comp = ns.Groups:ValidComposition(40) })
     local pl4 = Person(ALLY_TAG)
     Planned(pl4, dungeons[4] or dungeons[1], At(5, 19, 0), "", { Entry(pl4, "accepted", RoleFor(pl4.class)) },
         { conf = false })
