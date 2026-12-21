@@ -1740,9 +1740,9 @@ local function BuildOptionsPanel()
     local function ModName(key) return L[ns.FEATURE_INFO[key].name] or key end
     table.sort(byName, function(a, b) return ModName(a) < ModName(b) end)
     -- A box per module, three to a row, all the same size: the checkbox with its name, then its
-    -- line, two lines at most (cut with "..."; the tooltip has it whole). Their width follows the
+    -- line, three lines at most (cut with "..."; the tooltip has it whole). Their width follows the
     -- page's.
-    local MOD_COLS, MOD_H, MOD_GAP = 3, 66, 8
+    local MOD_COLS, MOD_H, MOD_GAP = 3, 78, 8
     local boxes = {}
     local top = y
     for i, key in ipairs(byName) do
@@ -1767,11 +1767,11 @@ local function BuildOptionsPanel()
             "GameFontDisableSmall")
         text:SetPoint("TOPLEFT", 12, -33)
         text:SetPoint("RIGHT", -10, 0)
-        text:SetHeight(26)
+        text:SetHeight(38)
         text:SetJustifyH("LEFT")
         text:SetJustifyV("TOP")
         text:SetWordWrap(true)
-        if text.SetMaxLines then text:SetMaxLines(2) end
+        if text.SetMaxLines then text:SetMaxLines(3) end
         p.modChecks[#p.modChecks + 1] = cb
     end
     local function PlaceModules(width)
