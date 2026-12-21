@@ -969,6 +969,13 @@ if GetLocale() == "frFR" then
     L["Fit me: a dungeon needs one of your roles and is at your level; an activity is in the zone you're in."] = "Qui me conviennent : un donjon a besoin d'un de vos rôles et est à votre niveau ; une activité est dans votre zone."
     L["With a sound: for all of them."] = "Avec un son : pour tous."
     L["Module: %s"] = "Module : %s"
+    L["A little lynx lives in the band at the top of the window: it sits, looks at you, licks a paw, and wanders now and then."] = "Un petit lynx vit dans la bande en haut de la fenêtre : il s'assoit, vous regarde, se lèche la patte et se promène de temps en temps."
+    L["Just for fun: it changes nothing else."] = "Juste pour le plaisir : il ne change rien d'autre."
+    L["Dungeons: that name too when you hover one (lists, group titles, players)."] = "Donjons : ce nom aussi au survol (listes, titres de groupe, joueurs)."
+    L["Recipes: found by that name too in Professions, shown in gray."] = "Recettes : trouvées aussi par ce nom dans Métiers, affiché en gris."
+    L["Handy with players who use the game in another language."] = "Pratique avec les joueurs qui ont le jeu dans une autre langue."
+    L["Your guildmates who don't run La Taverne can't share anything with the allied guilds themselves. One La Taverne player of the guild does it for them: the relay, picked on its own among those who help (in a city first, never in a dungeon or raid)."] = "Les membres de votre guilde sans La Taverne ne peuvent rien partager eux-mêmes avec les guildes alliées. Un joueur de La Taverne de la guilde le fait pour eux : le relais, choisi tout seul parmi ceux qui aident (en ville d'abord, jamais en donjon ou en raid)."
+    L["For example their guild chat lines (Shared guild chat) and their OpenMap positions (Map), for the allied guilds' La Taverne players. Nothing is written in the real guild chat."] = "Par exemple leurs lignes du chat de guilde (Chat de guilde partagé) et leurs positions OpenMap (Carte), pour les joueurs de La Taverne des guildes alliées. Rien n'est écrit dans le vrai chat de guilde."
     L["Allied guilds share their groups and guild chat, as if they were one guild. Every player La Taverne knows is listed here."] = "Les guildes alliées partagent leurs groupes et leur chat de guilde, comme une seule guilde. Tous les joueurs que La Taverne connaît sont ici."
     L["Right-click a player: favorite, personal note, whisper."] = "Clic droit sur un joueur : favori, note personnelle, chuchoter."
     L["In orange: not yet confirmed as a member of their guild. Their tooltip says why."] = "En orange : pas encore confirmé comme membre de sa guilde. Son infobulle dit pourquoi."
@@ -1126,7 +1133,6 @@ if GetLocale() == "frFR" then
     L["French"] = "français"
     L["%s: %s"] = "%s : %s"
     L["Also show names in %s: dungeons and recipes"] = "Afficher aussi les noms en %s : donjons et recettes"
-    L["Dungeons: their name there too when hovered (lists, group titles, players). Recipes: found by that name too in Professions, and shown in gray. Handy with players who use the game in another language."] = "Donjons : leur nom dans cette langue aussi au survol (listes, titres des groupes, joueurs). Recettes : trouvées aussi par ce nom dans Métiers, et affichées en gris. Pratique avec les joueurs qui jouent dans une autre langue."
     L["Writes the allied guilds GuildUnion knows (with their tags) in the box, added to the ones already in the list. Check them, then Import."] = "Écrit dans le cadre les guildes alliées que GuildUnion connaît (avec leurs tags), ajoutées à celles déjà dans la liste. Vérifiez-les, puis Importer."
     L["Reading the Guild Info..."] = "Lecture des infos de guilde..."
     L["A few seconds after logging in."] = "Quelques secondes après la connexion."
@@ -1248,8 +1254,6 @@ if GetLocale() == "frFR" then
     -- Guild relay (Relay.lua)
     L["Guild relay"] = "Relais de guilde"
     L["Help relay for my guild"] = "Aider à relayer pour ma guilde"
-    L["Members of your guild who don't run La Taverne can't share their guild chat with the allied guilds. One La Taverne player of the guild passes their lines on for them (the relay), picked on its own among those who help: players in a city first, never in a dungeon or raid."] = "Les membres de votre guilde qui n'utilisent pas La Taverne ne peuvent pas partager leur chat de guilde avec les guildes alliées. Un joueur de la guilde qui utilise La Taverne transmet leurs lignes pour eux (le relais), choisi tout seul parmi ceux qui aident : les joueurs en ville d'abord, jamais en donjon ou en raid."
-    L["Only La Taverne players of the allied guilds see the relayed lines. Nothing is written in the real guild chat."] = "Seuls les joueurs des guildes alliées qui utilisent La Taverne voient les lignes relayées. Rien n'est écrit dans le vrai chat de guilde."
     L["A few small messages a minute, on their own channel."] = "Quelques petits messages par minute, sur leur propre canal."
     L["You're relaying your guild's chat to the allied guilds, for the members without La Taverne. You can turn this off in Options."] = "Vous relayez le chat de votre guilde vers les guildes alliées, pour les membres sans La Taverne. Vous pouvez le désactiver dans les Options."
     L["A newer guild relay is in use: update La Taverne to see all of the allied guilds' chat."] = "Un relais de guilde plus récent est utilisé : mettez La Taverne à jour pour voir tout le chat des guildes alliées."
@@ -1519,7 +1523,6 @@ if GetLocale() == "frFR" then
     L["OpenMap positions: the places your members without La Taverne share through OpenMap (its option Share where you are), passed on to the allied guilds' maps. Your own guild already sees them through OpenMap."] = "Positions OpenMap : les positions que vos membres sans La Taverne partagent avec OpenMap (son option Partager votre position), transmises aux cartes des guildes alliées. Votre propre guilde les voit déjà avec OpenMap."
     L["One La Taverne player of the guild passes on to the allied guilds the map positions of its members who share them through OpenMap without La Taverne: the relay. Picked on its own, as for the guild chat."] = "Un joueur de la guilde qui utilise La Taverne transmet aux guildes alliées les positions sur la carte de ses membres qui les partagent avec OpenMap sans La Taverne : le relais. Choisi tout seul, comme pour le chat de guilde."
     L["Lately: %d positions sent, %d waiting at most."] = "Ces derniers temps : %d positions envoyées, %d en attente au plus."
-    L["The relay also passes on, to the allied guilds' maps, the places of your members who share them through OpenMap without La Taverne."] = "Le relais transmet aussi, aux cartes des guildes alliées, les positions de vos membres qui les partagent avec OpenMap sans La Taverne."
 
     -- Vouching: relayed players, tiers
     L["Talks in [%s]'s guild chat, passed on by %s (guild relay), %s."] = "Parle dans le chat de guilde de [%s], transmis par %s (relais de guilde), %s."

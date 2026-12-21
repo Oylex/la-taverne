@@ -1279,6 +1279,16 @@ function BuildNetworkPanel()
             L["The hidden channel the allied guilds talk on. Ready: groups, availability and shared chat go through."] })
     end)
     statusHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- Advanced mode, left of the channel (what it adds is on this page): the Guild relay tab
+    -- beside Alliance and each ally's vouching tier in their tooltip.
+    local advanced = NewCheckbox(p, L["Advanced mode"], function(self)
+        ns.db.advanced = self:GetChecked() and true or false
+        UI:Refresh()
+    end)
+    WithTooltip(advanced, { L["Advanced mode"],
+        L["Adds the Guild relay tab beside Alliance: who passes on each guild's chat and OpenMap positions, and how it's going, in detail."],
+        L["The relay works the same either way: this only shows it."],
+        L["Also adds each allied player's vouching tier to their tooltip on the Alliance tab: 1, seen first-hand; 2, told by someone you vouch for; 3, their claim only."] })
 
     -- My guild's members with La Taverne: asked once when the page opens.
     p:SetScript("OnShow", function() ns.Presence:AskWho() end)
@@ -1460,7 +1470,11 @@ function BuildNetworkPanel()
         setupPage:SetShown(officer)
         status:ClearAllPoints()
         if officer then status:SetPoint("RIGHT", setupPage, "LEFT", -14, 0) else status:SetPoint("TOPRIGHT", -8, -12) end
-        for _, w in ipairs({ list, status, search, guildChoice, sortLabel, sortChoice }) do w:SetShown(active) end
+        for _, w in ipairs({ list, status, search, guildChoice, sortLabel, sortChoice, advanced }) do w:SetShown(active) end
+        -- (its label to the right of the box: the box goes left of the label's width)
+        advanced:ClearAllPoints()
+        advanced:SetPoint("RIGHT", status, "LEFT", -((advanced.Text and advanced.Text:GetStringWidth() or 80) + 24), 0)
+        advanced:SetChecked(ns.db.advanced == true)
         sortChoice:GenerateMenu()
         empty:SetShown(not active)
         emptyHint:SetShown(not active)
@@ -1894,6 +1908,9 @@ local function BuildOptionsPanel()
         ns.Lynx:SetEnabled(self:GetChecked())
     end)
     lynxCheck:SetPoint("TOPLEFT", 12, rowY + 2)
+    WithTooltip(lynxCheck, { L["Show the lynx at the top of the window"],
+        L["A little lynx lives in the band at the top of the window: it sits, looks at you, licks a paw, and wanders now and then."],
+        L["Just for fun: it changes nothing else."] })
 
     -- Dungeon names in the other languages (one switch per language, not the client's own).
     local langChecks = {}
@@ -1907,7 +1924,9 @@ local function BuildOptionsPanel()
         end)
         cb:SetPoint("TOPLEFT", 12, rowY + 2)
         WithTooltip(cb, { cb.Text and cb.Text:GetText() or "",
-            L["Dungeons: their name there too when hovered (lists, group titles, players). Recipes: found by that name too in Professions, and shown in gray. Handy with players who use the game in another language."] })
+            L["Dungeons: that name too when you hover one (lists, group titles, players)."],
+            L["Recipes: found by that name too in Professions, shown in gray."],
+            L["Handy with players who use the game in another language."] })
         cb.key = lang.key
         langChecks[#langChecks + 1] = cb
     end
@@ -1939,26 +1958,14 @@ local function BuildOptionsPanel()
     end)
     relayUI.help:SetPoint("TOPLEFT", 12, rowY + 2)
     WithTooltip(relayUI.help, { L["Help relay for my guild"],
-        L["Members of your guild who don't run La Taverne can't share their guild chat with the allied guilds. One La Taverne player of the guild passes their lines on for them (the relay), picked on its own among those who help: players in a city first, never in a dungeon or raid."],
-        L["Only La Taverne players of the allied guilds see the relayed lines. Nothing is written in the real guild chat."],
-        L["The relay also passes on, to the allied guilds' maps, the places of your members who share them through OpenMap without La Taverne."],
+        L["Your guildmates who don't run La Taverne can't share anything with the allied guilds themselves. One La Taverne player of the guild does it for them: the relay, picked on its own among those who help (in a city first, never in a dungeon or raid)."],
+        L["For example their guild chat lines (Shared guild chat) and their OpenMap positions (Map), for the allied guilds' La Taverne players. Nothing is written in the real guild chat."],
         L["A few small messages a minute, on their own channel."] })
-    relayUI.state = NewLabel(c, "", "GameFontHighlightSmall")
-    relayUI.state:SetPoint("TOPLEFT", CONTROL_X, rowY - 4)
-    relayUI.off = NewLabel(c, L["Only with a Guild Alliance."], "GameFontDisableSmall")
-    relayUI.off:SetPoint("TOPLEFT", CONTROL_X, rowY - 4)
-    -- Advanced mode, last: the guild relay's tab beside Alliance (its figures; most players don't
-    -- need them). (On p: fewer locals here.)
-    rowY = Row()
-    p.advanced = NewCheckbox(c, L["Advanced mode"], function(self)
-        ns.db.advanced = self:GetChecked() and true or false
-        UI:Refresh()
-    end)
-    p.advanced:SetPoint("TOPLEFT", 12, rowY + 2)
-    WithTooltip(p.advanced, { L["Advanced mode"],
-        L["Adds the Guild relay tab beside Alliance: who passes on each guild's chat and OpenMap positions, and how it's going, in detail."],
-        L["The relay works the same either way: this only shows it."],
-        L["Also adds each allied player's vouching tier to their tooltip on the Alliance tab: 1, seen first-hand; 2, told by someone you vouch for; 3, their claim only."] })
+    -- (beside the checkbox, the same size as the other labels)
+    relayUI.state = NewLabel(c, "", "GameFontHighlight")
+    relayUI.state:SetPoint("LEFT", relayUI.help, "LEFT", CONTROL_X - 12, 0)
+    relayUI.off = NewLabel(c, L["Only with a Guild Alliance."], "GameFontDisable")
+    relayUI.off:SetPoint("LEFT", relayUI.help, "LEFT", CONTROL_X - 12, 0)
     EndSection()
 
     -- Minimap ------------------------------------------------------------------
@@ -2115,7 +2122,6 @@ local function BuildOptionsPanel()
         lynxCheck:SetChecked(ns.db.lynx ~= false)
         self.whatsNew:SetChecked(ns.db.whatsNew ~= false)
         for _, cb in ipairs(langChecks) do cb:SetChecked((ns.db.dungeonLanguages or {})[cb.key] == true) end
-        p.advanced:SetChecked(ns.db.advanced == true)
         for _, fn in ipairs(refreshers) do fn() end
         local active = ns.Alliance:IsActive()
         relayUI.off:SetShown(not active)
