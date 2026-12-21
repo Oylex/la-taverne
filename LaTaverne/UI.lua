@@ -1295,7 +1295,7 @@ function BuildNetworkPanel()
     -- For the session: the guild shown alone (nil: all; lowercased name), each part folded or not
     -- (Guilds and Players open, Offline folded).
     p.guildFilter = nil
-    p.open = { guilds = true, players = true, offline = false }
+    p.open = { guilds = true, favorites = true, players = true, offline = false }
     p.neverSeen = {} -- [lowercased guild name] = true: nobody of it ever seen (Refresh)
 
     -- One line: the search box and the guild on the left, the sort on the right.
@@ -1616,15 +1616,29 @@ function BuildNetworkPanel()
             end
         end
 
-        -- The players: the filters, then online ones, then offline ones (folded); favorites
-        -- first in each, then the sort. While searching: offline matches too, unfolded.
+        -- The players: the filters, then the favorites (online then offline, "(3 / 4)": online
+        -- of all), then the others online, then offline (folded). While searching: offline
+        -- matches too, unfolded.
         local needle = ns.NameKey(strtrim(search:GetText() or "")) or ""
-        local online, offline = {}, {}
+        local online, offline, favOn, favOff, anyFav = {}, {}, {}, {}, false
         for _, pl in ipairs(everyone) do
+            local fav = ns.Favorites.Is(pl.name)
+            if fav then anyFav = true end
             if (not self.guildFilter or GuildKey(pl) == self.guildFilter)
                 and (needle == "" or pl.key:find(needle, 1, true)) then
-                if pl.online then online[#online + 1] = pl else offline[#offline + 1] = pl end
+                if fav then
+                    if pl.online then favOn[#favOn + 1] = pl else favOff[#favOff + 1] = pl end
+                elseif pl.online then
+                    online[#online + 1] = pl
+                else
+                    offline[#offline + 1] = pl
+                end
             end
+        end
+        if anyFav and Head(rows, "favorites", format(L["Favorites (%d / %d)"], #favOn, #favOn + #favOff)) then
+            if #favOn + #favOff == 0 then rows[#rows + 1] = { kind = "note", text = L["No player matches."] } end
+            for _, pl in ipairs(Sorted(favOn, "favOn")) do rows[#rows + 1] = { kind = "player", player = pl } end
+            for _, pl in ipairs(Sorted(favOff, "favOff")) do rows[#rows + 1] = { kind = "player", player = pl } end
         end
         if Head(rows, "players", format(L["Players (%d)"], #online)) then
             if #online == 0 then
