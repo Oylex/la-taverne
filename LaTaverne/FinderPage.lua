@@ -504,8 +504,8 @@ local function BuildFinderPanel()
         local c = ns.Calls:Mine()
         if c then
             local k = ns.Calls.Kind(c.kind)
-            items[#items + 1] = { text = format(L["Your call: %s, ends in %d min."], k and k.text or "?",
-                math.max(1, math.ceil((c.ends - GetServerTime()) / 60))) .. "  |r|cffff6060" .. L["Stop"],
+            items[#items + 1] = { text = (k and (ns.Calls.IconText(k) .. " " .. k.text) or "?") .. " · "
+                .. format(L["%d min"], math.max(1, math.ceil((c.ends - GetServerTime()) / 60))) .. "  |r|cffff6060" .. L["Stop"],
                 go = function() ns.Calls:Stop(L["Your zone call is cancelled."]) end }
         end
         for i, b in ipairs(self.me.buttons) do
@@ -513,7 +513,16 @@ local function BuildFinderPanel()
             b:SetShown(item ~= nil)
             if item then
                 b:SetText("|cff20ff20" .. item.text .. "|r")
-                b:SetWidth(math.min(250, (b:GetFontString() and b:GetFontString():GetStringWidth() or 200) + 24))
+                -- (as wide as its text, at most 300: a longer one is cut with "...", never past the button)
+                local fs = b:GetFontString()
+                if fs then fs:SetWidth(0) end -- (unbounded again, to measure the new text)
+                local w = math.min(300, (fs and fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()
+                    or fs and fs:GetStringWidth() or 200) + 24)
+                b:SetWidth(w)
+                if fs then
+                    fs:SetWordWrap(false)
+                    fs:SetWidth(w - 16)
+                end
                 b:SetScript("OnClick", item.go)
             end
         end
