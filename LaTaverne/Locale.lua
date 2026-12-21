@@ -1868,7 +1868,6 @@ if GetLocale() == "frFR" then
     -- Options: Modules (plan 20, R7)
     L["Modules"] = "Modules"
     L["Reload now"] = "Recharger maintenant"
-    L["On or off after a reload: Reload now, or the next time you log in."] = "Activé ou désactivé après un rechargement : Recharger maintenant, ou à votre prochaine connexion."
     L["A module was turned on or off: it changes after a reload."] = "Un module a été activé ou désactivé : le changement se fait après un rechargement."
     L["The allied guilds' guild chat in yours, and yours in theirs."] = "Le chat de guilde des guildes alliées dans le vôtre, et le vôtre dans le leur."
     L["Groups, availability, planned groups and zone calls."] = "Groupes, disponibilités, groupes planifiés et appels de zone."

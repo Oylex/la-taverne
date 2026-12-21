@@ -1736,7 +1736,7 @@ local function BuildOptionsPanel()
         box:SetHeight(MOD_H)
         box.col, box.row = (i - 1) % MOD_COLS, math.floor((i - 1) / MOD_COLS)
         boxes[#boxes + 1] = box
-        local tip = { L[info.name], L[info.text], L["On or off after a reload: Reload now, or the next time you log in."] }
+        local tip = { L[info.name], L[info.text] }
         local cb = NewCheckbox(box, L[info.name], function(self)
             ns.SetFeature(key, self:GetChecked())
             p:Refresh()
