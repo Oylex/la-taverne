@@ -176,6 +176,26 @@ function FinderPage.NewQuickButton(parent, k)
     b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight", "ADD")
     b:SetMotionScriptsWhileDisabled(true) -- (greyed: its tooltip says why)
     b.kind = k.key
+    -- While it's my call: the time gone darkens the icon, a round sweep (as a spell's cooldown),
+    -- and a small badge under the button says the time left.
+    b.sweep = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
+    b.sweep:SetSize(18, 18)
+    b.sweep:SetPoint("CENTER")
+    if b.sweep.SetSwipeTexture then b.sweep:SetSwipeTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask") end
+    if b.sweep.SetHideCountdownNumbers then b.sweep:SetHideCountdownNumbers(true) end
+    if b.sweep.SetDrawEdge then b.sweep:SetDrawEdge(false) end
+    b.sweep.noCooldownCount = true -- (OmniCC and the like: no numbers of their own over it)
+    b.sweep:SetReverse(true)
+    b.sweep:Hide()
+    b.badge = CreateFrame("Frame", nil, b, "BackdropTemplate")
+    b.badge:SetHeight(14)
+    b.badge:SetPoint("TOP", b, "BOTTOM", 0, 6)
+    b.badge:SetFrameLevel(b:GetFrameLevel() + 5)
+    K.BoxBackdrop(b.badge, { 0, 0, 0, 0.85 }, { 0.2, 1, 0.2, 0.9 })
+    b.badge.text = K.NewLabel(b.badge, "", "GameFontHighlightSmall")
+    b.badge.text:SetPoint("CENTER", 0, 0)
+    b.badge.text:SetTextColor(0.25, 1, 0.25)
+    b.badge:Hide()
     b:SetScript("OnClick", function(self, button)
         if button == "RightButton" then
             ns.ContextMenu(self, function(_, root)
@@ -215,6 +235,25 @@ function FinderPage.NewQuickButton(parent, k)
         self:SetAlpha(usable and 1 or 0.5)
         if mine then self.border:SetVertexColor(0.2, 1, 0.2) else self.border:SetVertexColor(1, 1, 1) end
         if mine then self:LockHighlight() else self:UnlockHighlight() end
+        -- My call: the sweep (started again only when the call changes) and the time left.
+        if mine then
+            local now, server = GetTime(), GetServerTime()
+            local id = c.id .. ":" .. c.ends
+            if self.sweepFor ~= id then
+                self.sweepFor = id
+                self.sweep:SetCooldown(now - (server - c.start), c.ends - c.start)
+                self.sweep:Show()
+            end
+            local left = math.max(0, c.ends - server)
+            self.badge.text:SetText(left >= 60 and format(L["%d min"], math.ceil(left / 60)) or format(L["%d s"], left))
+            self.badge:SetWidth(math.max(30, self.badge.text:GetStringWidth() + 10))
+            self.badge:Show()
+        else
+            self.sweepFor = nil
+            if self.sweep.Clear then self.sweep:Clear() else self.sweep:SetCooldown(0, 0) end
+            self.sweep:Hide()
+            self.badge:Hide()
+        end
     end
     return b
 end
@@ -463,14 +502,7 @@ local function BuildFinderPanel()
             items[#items + 1] = { text = left and format(L["Available for %d more min"], math.max(1, math.ceil(left / 60)))
                 or L["Available until you log out"], go = function() UI.OpenAvailability() end }
         end
-        -- (my call: a click stops it)
-        local c = ns.Calls:Mine()
-        if c then
-            local k = ns.Calls.Kind(c.kind)
-            items[#items + 1] = { text = (k and (ns.Calls.IconText(k) .. " " .. k.text) or "?") .. " · "
-                .. format(L["%d min"], math.max(1, math.ceil((c.ends - GetServerTime()) / 60))) .. "  |r|cffff6060" .. L["Stop"],
-                go = function() ns.Calls:Stop(L["Your zone call is cancelled."]) end }
-        end
+        -- (not my call: its quick call button shows it, with its time left, and stops it)
         for i, b in ipairs(self.me.buttons) do
             local item = items[i]
             b:SetShown(item ~= nil)

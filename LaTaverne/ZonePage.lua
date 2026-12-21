@@ -99,8 +99,9 @@ local function InitRow(row, p)
         return tip
     end
     row.tipName, row.tipInfo = p.name, info
-    -- (mine: Stop, as on the Me strip)
-    row.button:SetText(p.mine and L["Stop"] or L["Whisper"])
+    -- (mine: no button; its quick call button, top right, stops it)
+    row.button:SetText(L["Whisper"])
+    row.button:SetShown(not p.mine)
 end
 ZonePage.InitRow = InitRow
 
