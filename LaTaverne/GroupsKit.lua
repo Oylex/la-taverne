@@ -704,8 +704,11 @@ local function GroupBlock(l)
         local person = slot.person
         if person then
             local e = person.entry
+            -- (their level after the name, when known: "- Level 34")
+            local level = tonumber(e.level)
             Add((e.role and ns.RoleIcon(e.role) or "") .. " " .. NameText(e.name, e.class, e.tag or e.guest)
                 .. (e.key == leaderKey and (" " .. CROWN) or "")
+                .. ((level and level > 0) and ("  |cffb0b0b0- " .. format(L["Level %d"], level) .. "|r") or "")
                 .. (person.kind == "accepted" and ("  |cff808080" .. L["Accepted, waiting to join"] .. "|r") or ""), true)
         end
     end
