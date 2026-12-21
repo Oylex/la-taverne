@@ -1251,6 +1251,14 @@ local function BuildListingRow(row, rightMargin)
     ns.PlayerTip.Row(row)
 end
 
+-- A row's note (a group's, an available player's, a zone call's): its own small line under the
+-- row's second, « in quotes », in grey. nil: no note.
+local function NoteLine(note)
+    note = note and strtrim((note:gsub("\n", " ")))
+    if not note or note == "" then return nil end
+    return "|cffb0b0b0\194\171 " .. note .. " \194\187|r"
+end
+
 -- A group row's tooltip: its leader's, the group in the middle (GroupBlock), the hint last.
 local function GroupRowTip(l)
     local leaderMember = l.members[ns.NameKey(l.leader)]
@@ -1345,7 +1353,7 @@ local function FillListingRow(row, l)
     row.when:SetText(l.scheduled and Planned.PlannedWhen(l) or "")
     local hasNote = l.note and l.note ~= ""
     row.note:SetShown(hasNote and true or false)
-    row.note:SetText(hasNote and ("|cffb0b0b0\194\171 " .. l.note:gsub("\n", " ") .. " \194\187|r") or "")
+    row.note:SetText(hasNote and NoteLine(l.note) or "")
     row.note:ClearAllPoints()
     row.note:SetPoint("TOPLEFT", l.scheduled and row.when or row.title, "BOTTOMLEFT", 0, -4)
     row.note:SetPoint("RIGHT", first, "LEFT", -12, 0)
@@ -2251,14 +2259,14 @@ local function ZoneNames(dungeons, any, zones)
 end
 
 -- The second line of a player in the Players list: roles, dungeons (short), zones, note.
-local function AvailDetail(roles, dungeons, any, note, zones)
+local function AvailDetail(roles, dungeons, any, zones)
     local icons = ""
     for _, role in ipairs(ns.Groups.ROLES) do
         if roles and roles[role] then icons = icons .. ns.RoleIcon(role) .. " " end
     end
-    note = note and strtrim(note) ~= "" and ("  |cffffffff\"" .. strtrim(note) .. "\"|r") or ""
-    return icons .. "|cff9fdf7f" .. DungeonsShort(dungeons, any, ZoneNames(dungeons, any, zones)) .. "|r" .. note
+    return icons .. "|cff9fdf7f" .. DungeonsShort(dungeons, any, ZoneNames(dungeons, any, zones)) .. "|r"
 end
+
 
 -- Why I can't be available while in a party, said for where I am: leading my posted group,
 -- in someone's group of the finder, or just in a party. onList: the Availability list (where
@@ -2608,6 +2616,11 @@ local function BuildAvailabilityForm(parent, onDone)
     preview.detail:SetPoint("RIGHT", preview, "RIGHT", -8, 0)
     preview.detail:SetJustifyH("LEFT")
     preview.detail:SetWordWrap(false)
+    preview.note = NewLabel(preview, nil, "GameFontHighlightSmall")
+    preview.note:SetPoint("TOPLEFT", preview.detail, "BOTTOMLEFT", 0, -4)
+    preview.note:SetPoint("RIGHT", preview, "RIGHT", -8, 0)
+    preview.note:SetJustifyH("LEFT")
+    preview.note:SetWordWrap(false)
     preview:EnableMouse(true)
     preview:SetScript("OnEnter", function(self) ShowTooltip(self, self.tooltip) end)
     preview:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -2722,7 +2735,10 @@ local function BuildAvailabilityForm(parent, onDone)
         local me = ns.FullName("player")
         -- (as the row there: no level after the name; the player tooltip with what I'm available for)
         self.preview.name:SetText(NameText(me, class))
-        self.preview.detail:SetText(AvailDetail(draft.roles, dungeons, any, draft.note, draft.zones))
+        self.preview.detail:SetText(AvailDetail(draft.roles, dungeons, any, draft.zones))
+        local note = NoteLine(draft.note)
+        self.preview.note:SetText(note or "")
+        self.preview:SetHeight(PLAYER_ROW + (note and LISTING_LINE or 0))
         local tip = ns.PlayerTip.Lines(me, { class = class, level = UnitLevel("player") })
         local avail = AvailTooltip(draft.roles, dungeons, any, draft.note, draft.zones)
         self.preview.tooltip = ns.PlayerTip.Block(tip, avail)
@@ -2817,6 +2833,11 @@ function InitPlayerRow(row, e)
         row.detail:SetPoint("RIGHT", row.player, "RIGHT", -150, 0)
         row.detail:SetJustifyH("LEFT")
         row.detail:SetWordWrap(false)
+        row.note = NewLabel(row.player, nil, "GameFontHighlightSmall")
+        row.note:SetPoint("TOPLEFT", row.detail, "BOTTOMLEFT", 0, -4)
+        row.note:SetPoint("RIGHT", row.player, "RIGHT", -150, 0)
+        row.note:SetJustifyH("LEFT")
+        row.note:SetWordWrap(false)
         -- One hover area, the whole row (its buttons keep their own): the player's tooltip, what
         -- they're available for in it; right-click: favorite, whisper (PlayerTip.lua).
         ns.PlayerTip.Row(row.player)
@@ -2917,12 +2938,14 @@ function InitPlayerRow(row, e)
     row.name:ClearAllPoints()
     if available then
         row.name:SetPoint("TOPLEFT", 8, -8)
-        row.detail:SetText(AvailDetail(a.roles, a.dungeons, ns.Players.AnyOf(a), a.note, a.zones))
+        row.detail:SetText(AvailDetail(a.roles, a.dungeons, ns.Players.AnyOf(a), a.zones))
     else
         row.name:SetPoint("LEFT", 8, 0)
         row.detail:SetText("")
     end
     row.detail:SetShown(available)
+    -- (their note: a line of its own, as a group's; PlayerRowHeight counts it)
+    row.note:SetText(available and NoteLine(a.note) or "")
     -- (AFK, or without La Taverne: the whole line faded, so they read apart at a glance)
     row.player:SetAlpha((a and a.afk) and 0.5 or (e.tier == "none" and 0.6) or 1)
     row.invite:SetShown(e.tier ~= "none" and not offline)
@@ -2947,7 +2970,8 @@ end
 local function PlayerRowHeight(e)
     if e.kind == "toggle" then return TOGGLE_ROW end
     if e.kind == "message" then return MESSAGE_ROW end
-    return e.tier == "available" and PLAYER_ROW or PLAYER_ROW_SHORT
+    if e.tier ~= "available" then return PLAYER_ROW_SHORT end
+    return PLAYER_ROW + ((e.avail and NoteLine(e.avail.note)) and LISTING_LINE or 0)
 end
 
 local function InitDemandRow(row, d)
@@ -2987,6 +3011,6 @@ ns.GroupKit = {
     InitPendingRow = InitPendingRow, InitPlayerRow = InitPlayerRow, LeaderOffline = LeaderOffline, MIX_LINE = MIX_LINE, MemberRowInitializer = MemberRowInitializer,
     MissingFor = MissingFor, MissingLine = MissingLine, NewDungeonHover = NewDungeonHover, NewDungeonPicker = NewDungeonPicker, NewMixRow = NewMixRow,
     NewNameInput = NewNameInput, NewRoleButton = NewRoleButton, NewRoleDropdown = NewRoleDropdown, NewSwitch = NewSwitch, NewZoneInput = NewZoneInput,
-    Planned = Planned, PlayerRowHeight = PlayerRowHeight, RefreshDropdown = RefreshDropdown, ResizeMix = ResizeMix, RoleIcons = RoleIcons,
+    Planned = Planned, PlayerRowHeight = PlayerRowHeight, NoteLine = NoteLine, LISTING_LINE = LISTING_LINE, RefreshDropdown = RefreshDropdown, ResizeMix = ResizeMix, RoleIcons = RoleIcons,
     RoleMenu = RoleMenu, SameMix = SameMix, TOGGLE_ROW = TOGGLE_ROW, ZoneNames = ZoneNames,
 }

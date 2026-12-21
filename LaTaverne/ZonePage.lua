@@ -16,7 +16,11 @@ local function Kit() return ns.UIKit end
 -- A call's row: { name, key, class, level, tag, call, mine, where (its zone, for calls elsewhere) }.
 -- A row with a call has a second line (the call, how long ago, its note).
 -- (a call: as a group's row, the player then the call under it, with the same room)
-local function RowHeight(p) return p and p.call and 50 or 26 end
+local function RowHeight(p)
+    if not (p and p.call) then return 26 end
+    local G = ns.GroupKit
+    return 50 + ((G and G.NoteLine(p.call.note)) and G.LISTING_LINE or 0)
+end
 ZonePage.RowHeight = RowHeight
 
 local function InitRow(row, p)
@@ -42,6 +46,12 @@ local function InitRow(row, p)
         row.call:SetPoint("RIGHT", row.button, "LEFT", -10, 0)
         row.call:SetJustifyH("LEFT")
         row.call:SetWordWrap(false)
+        -- (its note: a line of its own, as a group's)
+        row.note = K.NewLabel(row, "", "GameFontHighlightSmall")
+        row.note:SetPoint("TOPLEFT", row.icon, "BOTTOMLEFT", 0, -4)
+        row.note:SetPoint("RIGHT", row.button, "LEFT", -10, 0)
+        row.note:SetJustifyH("LEFT")
+        row.note:SetWordWrap(false)
         -- One hover area, the whole row (its button keeps its own): the player's tooltip with
         -- the call in it; right-click: favorite, whisper.
         ns.PlayerTip.Row(row)
@@ -66,12 +76,14 @@ local function InitRow(row, p)
         .. (p.where and ("  |cff808080\194\183 " .. p.where .. "|r") or ""))
     if k then
         row.call:SetText(format("|cff%02x%02x%02x%s|r  |cff808080%s|r", k.color[1] * 255, k.color[2] * 255,
-            k.color[3] * 255, k.text, ns.Calls.AgoText(p.call))
-            .. (p.call.note and ("  \"" .. p.call.note .. "\"") or ""))
+            k.color[3] * 255, k.text, ns.Calls.AgoText(p.call)))
         row.call:Show()
     else
         row.call:Hide()
     end
+    local note = k and ns.GroupKit and ns.GroupKit.NoteLine(p.call.note)
+    row.note:SetText(note or "")
+    row.note:SetShown(note ~= nil)
     -- (its tooltip: the player, the call in the middle (on one line, its zone, how long ago, its
     -- note), then La Taverne's part; read when shown: "4 min ago" moves on)
     local info = { class = p.class, level = p.level, tag = p.tag }
