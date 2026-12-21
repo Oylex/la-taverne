@@ -1539,7 +1539,7 @@ local function InitPendingRow(row, p)
     if p.level then detail[#detail + 1] = format(L["Level %d"], p.level) end
     if p.newbie then detail[#detail + 1] = ns.NewbieIcon(12) .. " |cff9fdf7f" .. L["New player"] .. "|r" end
     row.detail:SetText(table.concat(detail, "   "))
-    row.note:SetText((p.status == "request" and p.note) and ("|cffd0c8b0\"" .. p.note .. "\"|r") or "")
+    row.note:SetText(p.status == "request" and NoteLine(p.note) or "")
 
     if p.status == "request" then
         row.status:SetText("|cffffd100" .. L["Wants to join"] .. "|r")

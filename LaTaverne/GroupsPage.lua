@@ -2065,9 +2065,7 @@ local function BuildManageView(parent)
     m.requestsHeader = NewLabel(m, L["Requests"], "GameFontNormal")
     m.box = NewScrollList(m, function(d)
         if d.status then return (d.status == "request" and d.note) and 54 or 40 end -- a request (its note: one more line)
-        if d.kind == "message" then return 24 end
-        if d.kind == "toggle" then return 40 end
-        return 38                                 -- an available player
+        return G.PlayerRowHeight(d)               -- an available player (as in the Group finder)
     end, function(row, d)
         if not row.parts then
             row.parts = true
