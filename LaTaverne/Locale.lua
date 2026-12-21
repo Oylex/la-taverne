@@ -960,9 +960,15 @@ if GetLocale() == "frFR" then
     L["The round buttons: a quick call where you are (help, under attack, campfire)."] = "Les boutons ronds : un appel rapide là où vous êtes (aide, on m'attaque, feu de camp)."
     L["Click: call now, for %d min. Right-click: another length."] = "Clic : appeler maintenant, pour %d min. Clic droit : une autre durée."
     L["Stop my call"] = "Arrêter mon appel"
+    -- The Group finder's tutorial steps (2.0.0)
+    L["Groups, available players and zone calls of your guild and the allied guilds, in one list. Hover a row for everything."] = "Les groupes, les joueurs disponibles et les appels de zone de votre guilde et des guildes alliées, dans une seule liste. Survolez une ligne pour tout voir."
+    L["A dungeon, a raid, a battleground or an activity, now or planned for later: players ask to join, you choose."] = "Un donjon, un raid, un champ de bataille ou une activité, maintenant ou planifié : les joueurs demandent à se joindre, vous choisissez."
+    L["No group yet? Say what you'd like to do and for how long: leaders invite you."] = "Pas encore de groupe ? Dites ce que vous aimeriez faire et pour combien de temps : les chefs vous invitent."
+    L["Help, under attack, campfire: one click tells the players of your zone, a second click stops it. Right-click: how long."] = "Aide, on m'attaque, feu de camp : un clic prévient les joueurs de votre zone, un second l'arrête. Clic droit : la durée."
+    L["Roles you can play"] = "Les rôles que vous pouvez jouer"
+    L["Tick every role you can play: leaders see them when you ask to join."] = "Cochez chaque rôle que vous pouvez jouer : les chefs les voient quand vous demandez à vous joindre."
     -- Create a group / I'm available on the Group finder (plan 21, step 8)
     L["Create a group or say you're available: the whole guild sees it here."] = "Créez un groupe ou dites que vous êtes disponible : toute la guilde le voit ici."
-    L["Groups, available players and zone calls in one list. Create a group or say you're available with these buttons; the round ones: a quick call where you are."] = "Les groupes, les joueurs disponibles et les appels de zone dans une seule liste. Créez un groupe ou dites que vous êtes disponible avec ces boutons ; les boutons ronds : un appel rapide là où vous êtes."
     L["Groups, Availability and Zone are now one tab: groups looking for players, players looking for a group and zone calls in one list. Create a group and I'm available, at the top, post yours."] = "Groupes, Disponibilités et Zone ne forment plus qu'un onglet : les groupes qui cherchent des joueurs, les joueurs qui cherchent un groupe et les appels de zone dans une seule liste. Créer un groupe et Je suis disponible, en haut, publient les vôtres."
     L["Create a group, or say you're available: the buttons at the top."] = "Créer un groupe, ou dire que vous êtes disponible : les boutons en haut."
     L["Where it was called: they may have moved since."] = "Là où l'appel a été fait : le joueur a pu bouger depuis."

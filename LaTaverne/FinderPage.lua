@@ -861,15 +861,34 @@ ns.RegisterTab({ key = "groups", label = "Group finder", feature = "groupfinder"
     end,
 })
 
--- Its first-time tutorial step (Tutorial.lua): a new id, so players who saw the old tabs' steps
--- (create, available, zone call) see this one.
-ns.RegisterTutorialStep({ feature = "groupfinder", order = 10, id = "finder", section = "groups",
-    title = L["Group finder"],
-    text = L["Groups, available players and zone calls in one list. Create a group or say you're available with these buttons; the round ones: a quick call where you are."],
-    target = function()
-        if panel and panel.post and panel.post[1]:IsVisible() then return panel.post[1], "below" end
-        return UI:SideTab("groups"), "left"
-    end })
+-- Its first-time tutorial steps (Tutorial.lua), one thing each: the list, Create a group, I'm
+-- available, the quick calls, the roles I can play. New ids (2.0.0), so players who saw the old
+-- tabs' steps (create, available, zone call) see these. Each points at its place on the Group
+-- finder, or at the side tab while it isn't shown.
+local function FinderStep(order, id, title, text, frame)
+    ns.RegisterTutorialStep({ feature = "groupfinder", order = order, id = id, section = "groups",
+        title = title, text = text,
+        target = function()
+            local f = panel and frame(panel)
+            if f and f:IsVisible() then return f, "below" end
+            return UI:SideTab("groups"), "left"
+        end })
+end
+FinderStep(10, "finder", L["Group finder"],
+    L["Groups, available players and zone calls of your guild and the allied guilds, in one list. Hover a row for everything."],
+    function(p) return p.header.info end)
+FinderStep(11, "finder-create", L["Create a group"],
+    L["A dungeon, a raid, a battleground or an activity, now or planned for later: players ask to join, you choose."],
+    function(p) return p.post and p.post[1] end)
+FinderStep(12, "finder-avail", L["I'm available"],
+    L["No group yet? Say what you'd like to do and for how long: leaders invite you."],
+    function(p) return p.post and p.post[2] end)
+FinderStep(13, "finder-calls", L["Quick call"],
+    L["Help, under attack, campfire: one click tells the players of your zone, a second click stops it. Right-click: how long."],
+    function(p) return p.quick and p.quick[2] end)
+FinderStep(14, "finder-roles", L["Roles you can play"],
+    L["Tick every role you can play: leaders see them when you ask to join."],
+    function(p) return p.roleButtons and p.roleButtons.HEALER end)
 
 -- Its section of Options (UI.lua's page): the alerts (chat lines, cards, sounds) of the groups,
 -- activities and calls.
