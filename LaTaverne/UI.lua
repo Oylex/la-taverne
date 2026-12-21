@@ -1305,9 +1305,14 @@ function BuildNetworkPanel()
     local guildChoice = ns.NewDropdown(p)
     guildChoice:SetWidth(220)
     guildChoice:SetPoint("LEFT", search, "RIGHT", 12, 0)
-    local SORTS = { { "name", L["Name"] }, { "seen", L["Last heard from"] }, { "version", L["Version"] } }
+    -- (saved keys: "name" is the default, saved as nil)
+    local SORTS = {
+        { "name", L["Name (A to Z)"] }, { "name_za", L["Name (Z to A)"] },
+        { "seen", L["Last heard from (newest first)"] }, { "seen_old", L["Last heard from (oldest first)"] },
+        { "version", L["Version (oldest first)"] }, { "version_new", L["Version (newest first)"] },
+    }
     local sortChoice = ns.NewDropdown(p)
-    sortChoice:SetWidth(170)
+    sortChoice:SetWidth(200)
     sortChoice:SetPoint("TOPRIGHT", -24, -48)
     local sortLabel = NewLabel(p, L["Sort by"])
     sortLabel:SetPoint("RIGHT", sortChoice, "LEFT", -10, 0)
@@ -1334,13 +1339,22 @@ function BuildNetworkPanel()
         if not cached or GetTime() - cached.at >= SORT_EVERY then
             table.sort(players, function(a, b)
                 if fav[a.key] ~= fav[b.key] then return fav[a.key] end
-                if mode == "seen" and (a.seen or 0) ~= (b.seen or 0) then return (a.seen or 0) > (b.seen or 0) end
-                if mode == "version" then
-                    -- Oldest version first (who needs to update), unknown last.
+                -- Each way up and down; what's unknown (never heard, no version) always last.
+                if mode == "seen" or mode == "seen_old" then
+                    if (a.seen ~= nil) ~= (b.seen ~= nil) then return a.seen ~= nil end
+                    if a.seen and a.seen ~= b.seen then
+                        if mode == "seen" then return a.seen > b.seen end
+                        return a.seen < b.seen
+                    end
+                elseif mode == "version" or mode == "version_new" then
                     local va, vb = ns.Comm:GetVersion(a.name), ns.Comm:GetVersion(b.name)
-                    if va and vb and va ~= vb then return ns.CompareVersions(va, vb) < 0 end
+                    if va and vb and va ~= vb then
+                        if mode == "version" then return ns.CompareVersions(va, vb) < 0 end
+                        return ns.CompareVersions(va, vb) > 0
+                    end
                     if (va ~= nil) ~= (vb ~= nil) then return va ~= nil end
                 end
+                if mode == "name_za" then return a.name > b.name end
                 return a.name < b.name
             end)
             local rank = {}
