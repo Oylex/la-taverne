@@ -2632,7 +2632,9 @@ local function BuildAvailabilityForm(parent, onDone)
     -- Greyed out: why, in its tooltip.
     f.confirm:SetMotionScriptsWhileDisabled(true)
     f.confirm:SetScript("OnEnter", function(self)
-        if self.why then ShowTooltip(self, { self:GetText(), "|cffff4040" .. self.why .. "|r" }) end
+        -- (nothing changed: grey, as on My group; a reason: red)
+        if self.why then ShowTooltip(self, { self:GetText(),
+            (self.why == L["Nothing changed."] and "|cff999999" or "|cffff4040") .. self.why .. "|r" }) end
     end)
     f.confirm:SetScript("OnLeave", function() GameTooltip:Hide() end)
     f.second = NewButton(inner, "", 200, 26)
@@ -2666,6 +2668,26 @@ local function BuildAvailabilityForm(parent, onDone)
         if self.tab == "activities" then return ns.Activities end
         local tab = self.tab
         return PickableDungeons(false, true, function(d) return KindOf(d.key) == tab end)
+    end
+
+    -- Changed from what I'm available for now (Save greyed otherwise).
+    function f:Dirty(dungeons, any)
+        local saved = P.Settings()
+        local function Same(a, b)
+            for k in pairs(a or {}) do if not (b and b[k]) then return false end end
+            for k in pairs(b or {}) do if not (a and a[k]) then return false end end
+            return true
+        end
+        local mine = ns.Groups:GetMyRoles()
+        for _, role in ipairs(ns.Groups.ROLES) do
+            if (draft.roles[role] == true) ~= (mine[role] == true) then return true end
+        end
+        -- (zones count only with an activity wanted: the confirm drops them otherwise)
+        local activity = any.activities == true
+        for key in pairs(dungeons) do if ns.IsActivity(key) then activity = true end end
+        return not Same(dungeons, saved.dungeons) or not Same(any, saved.any)
+            or not Same(activity and draft.zones or {}, saved.zones)
+            or draft.duration ~= saved.duration or strtrim(draft.note or "") ~= (saved.note or "")
     end
 
     -- What I want, as Players.Apply takes it: the ticks of the "list" kinds, the "any" kinds.
@@ -2750,6 +2772,8 @@ local function BuildAvailabilityForm(parent, onDone)
             why = L["Choose something for at least one kind: any, or ticked in its list."]
         elseif not active and (ns.InParty() or ns.Groups:GetMine()) then
             why = InPartyText(false)
+        elseif active and not self:Dirty(dungeons, any) then
+            why = L["Nothing changed."] -- (greyed, as Save on My group)
         end
         -- Why the button is greyed out: in its tooltip. The bottom line is for errors only.
         self.message:SetText("")
