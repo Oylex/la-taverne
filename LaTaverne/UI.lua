@@ -1043,11 +1043,13 @@ local function StateText(p)
         return "|cff808080" .. (ver and ("La Taverne v" .. ver) or ("La Taverne, " .. L["version not heard yet"])) .. "|r"
     elseif p.ally then
         if p.remembered then return "|cff808080" .. L["Not heard since you logged in"] .. "|r" end
-        local short = VOUCH_SHORT[p.state]
+        -- Verified: nothing to say on the row (the tooltip says how); only what isn't is shown.
+        local short = p.state ~= "confirmed" and VOUCH_SHORT[p.state]
         -- Their La Taverne version first (as for guildmates), then whether they're checked.
         local ver = p.online and ns.Comm:GetVersion(p.name)
         return (ver and ((ns.Comm:IsLatest(ver) and "|cff40ff40" or "|cff808080") .. "La Taverne v" .. ver .. "|r  ") or "")
             .. ((short and (short[1] .. " |cff" .. short[2] .. L[short[3]] .. "|r"))
+            or (p.state == "confirmed" and "")
             or ("|cff808080" .. (p.state and L["Checking..."] or L["not checked yet"]) .. "|r"))
             .. ((p.hidden or 0) > 0 and ("  |cffff4040" .. format(L["%d hidden"], p.hidden) .. "|r") or "")
     end

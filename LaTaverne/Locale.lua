@@ -920,7 +920,8 @@ if GetLocale() == "frFR" then
 
     -- Vouching (0.13)
 
-    L["Confirmed by %s"] = "Confirmé par %s"
+    L["Vouched for by %s, a member of that guild."] = "Confirmé par %s, membre de cette guilde."
+    L["Verified member of [%s]"] = "Membre vérifié de [%s]"
     L["Not in [%s]"] = "Pas dans [%s]"
     L["Not checked yet: nobody from [%s] was online to confirm they're a member. They still get through; it's checked again once someone from [%s] is online."] = "Pas encore vérifié : personne de [%s] n'était en ligne pour confirmer qu'il en fait partie. Ses messages passent quand même ; c'est revérifié dès que quelqu'un de [%s] est en ligne."
     L["Checking..."] = "Vérification..."

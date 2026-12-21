@@ -245,7 +245,7 @@ local function Reason(rec, entry)
             return L["Only %s says this player is in [%s], and nobody vouches for %s."]:format(entry.by or "?",
                 TagOf(entry.guild), entry.by or "?")
         end
-        return L["Confirmed by %s"]:format(entry.by or "?")
+        return L["Vouched for by %s, a member of that guild."]:format(entry.by or "?")
     end
     if entry.state == "denied" then
         return L["%s, a member of [%s], says this player isn't in it."]:format(entry.by or "?", TagOf(entry.guild))
@@ -835,7 +835,9 @@ end
 function Vouch.StateText(item)
     local tag = item.tag or item.guild or "?"
     if item.state == "confirmed" then
-        return "|cff40ff40" .. (item.reason or L["Confirmed by %s"]:format(item.by or "?")) .. "|r"
+        -- What it means first, then how and by whom (grey).
+        return "|TInterface\\RaidFrame\\ReadyCheck-Ready:0|t |cff40ff40" .. L["Verified member of [%s]"]:format(tag) .. "|r\n"
+            .. "|cffa0a0a0" .. (item.reason or L["Vouched for by %s, a member of that guild."]:format(item.by or "?")) .. "|r"
     elseif item.state == "denied" then
         return "|cffff4040" .. (item.reason and L["Not in [%s]: %s"]:format(tag, item.reason) or L["Not in [%s]"]:format(tag)) .. "|r"
     elseif item.state == "disputed" then
