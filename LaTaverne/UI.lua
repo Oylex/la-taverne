@@ -1759,9 +1759,15 @@ local function BuildOptionsPanel()
         end)
         cb:SetPoint("TOPLEFT", 6, -5)
         cb.key = key
-        WithTooltip(cb, tip)
+        -- One tooltip for the whole box, the checkbox included: it doesn't move or blink between
+        -- them (leaving one for the other inside the box keeps it).
         box:EnableMouse(true)
-        WithTooltip(box, tip)
+        local function Show() if not (GameTooltip:IsShown() and GameTooltip:GetOwner() == box) then ShowTooltip(box, tip) end end
+        local function Hide() if not box:IsMouseOver() then GameTooltip:Hide() end end
+        for _, w in ipairs({ box, cb }) do
+            w:SetScript("OnEnter", Show)
+            w:SetScript("OnLeave", Hide)
+        end
         -- (another addon's module: "from MyAddon" after its line)
         local text = NewLabel(box, L[info.text] .. (info.addon and ("  |cff8fb8e8" .. format(L["from %s"], info.addon) .. "|r") or ""),
             "GameFontDisableSmall")
