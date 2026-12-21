@@ -988,7 +988,8 @@ local function AddTierLine(tip, line)
 end
 
 -- (a part's title as the Group finder's: room above it, its text at the bottom, a line after it)
-local HEAD_ROW, GUILD_ROW, PLAYER_ROW, NOTE_ROW, GAP_ROW = 30, 42, 24, 24, 10
+-- (a guild: a card with room around its two lines, and a gap before the next card)
+local HEAD_ROW, GUILD_ROW, PLAYER_ROW, NOTE_ROW, GAP_ROW = 30, 58, 24, 24, 10
 
 -- A party invite, the game's way (the game says why when it can't).
 local function InviteToGroup(name)
@@ -1088,7 +1089,7 @@ local function InitAllianceRow(row, item)
     if not row.built then
         row.card = CreateFrame("Frame", nil, row, "BackdropTemplate")
         row.card:SetPoint("TOPLEFT", 0, 0)
-        row.card:SetPoint("BOTTOMRIGHT", 0, 2)
+        row.card:SetPoint("BOTTOMRIGHT", 0, 6)
         BoxBackdrop(row.card, { 1, 0.82, 0, 0.06 }, { 1, 0.82, 0, 0.5 })
         row.head = NewLabel(row, nil, "GameFontNormal")
         row.head:SetPoint("BOTTOMLEFT", 8, 6)
@@ -1098,11 +1099,11 @@ local function InitAllianceRow(row, item)
         row.headLine:SetPoint("LEFT", row.head, "RIGHT", 10, 0)
         row.headLine:SetPoint("RIGHT", row, "RIGHT", -8, 0)
         row.title = NewLabel(row, nil, "GameFontNormal")
-        row.title:SetPoint("TOPLEFT", 10, -6)
+        row.title:SetPoint("TOPLEFT", 14, -10)
         row.side = NewLabel(row, nil, "GameFontHighlightSmall")
-        row.side:SetPoint("TOPRIGHT", -12, -7)
+        row.side:SetPoint("TOPRIGHT", -16, -11)
         row.relay = NewLabel(row, nil, "GameFontHighlightSmall")
-        row.relay:SetPoint("TOPLEFT", 26, -24)
+        row.relay:SetPoint("TOPLEFT", 30, -31)
         row.relay:SetJustifyH("LEFT")
         row.relay:SetWordWrap(false)
         row.name = NewLabel(row)
@@ -1148,7 +1149,7 @@ local function InitAllianceRow(row, item)
         -- (as wide as its text, in any language)
         local text = row.who:GetFontString()
         if text then row.who:SetWidth(math.ceil(text:GetStringWidth()) + 20) end
-        row.who:SetPoint("BOTTOMRIGHT", -10, 5)
+        row.who:SetPoint("BOTTOMRIGHT", -14, 12)
         row.who:SetFrameLevel(row.hit:GetFrameLevel() + 2)
         -- (on the press: the list is redrawn often, a redraw between the press and the release
         -- lost the click)
@@ -1612,7 +1613,7 @@ function BuildNetworkPanel()
                     tip[#tip + 1] = "|cff808080" .. L["The relay passes on the guild chat and map positions of their members without La Taverne."] .. "|r"
                 end
                 rows[#rows + 1] = { kind = "guild", name = g.name, tag = g.tag, mine = g.mine, never = never,
-                    side = table.concat(parts, "  ·  "), relay = table.concat(relay, "   ·   "), tooltip = tip, whoName = whoName }
+                    side = table.concat(parts, "  ·  "), relay = table.concat(relay, "     ·     "), tooltip = tip, whoName = whoName }
             end
         end
 
