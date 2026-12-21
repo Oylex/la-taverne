@@ -1195,7 +1195,6 @@ if GetLocale() == "frFR" then
     L["Announce in chat"] = "Annoncer dans le chat"
     L["Group posted: the guild sees it in Groups."] = "Groupe publié : la guilde le voit dans Groupes."
     L["Members (%d/%d)"] = "Membres (%d/%d)"
-    L["Requests"] = "Demandes"
     L["Requests (%d)"] = "Demandes (%d)"
     L["No requests yet. Guild members can see your group now."] = "Pas encore de demande. Les membres de la guilde voient votre groupe."
     L["%d requests waiting for the leader"] = "%d demandes en attente du chef"

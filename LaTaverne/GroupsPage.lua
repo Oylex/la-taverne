@@ -2062,7 +2062,8 @@ local function BuildManageView(parent)
     -- Requests: players asking to join, waiting for my answer.
     -- Under them, while the group looks for players: the available players who'd fit it, each
     -- with Invite (the Players page's rows), so the leader doesn't have to go looking.
-    m.requestsHeader = NewLabel(m, L["Requests"], "GameFontNormal")
+    -- (both parts fold, their headers in the list: they scroll with it)
+    m.showRequests = true
     m.box = NewScrollList(m, function(d)
         if d.status then return (d.status == "request" and d.note) and 54 or 40 end -- a request (its note: one more line)
         return G.PlayerRowHeight(d)               -- an available player (as in the Group finder)
@@ -2106,10 +2107,8 @@ local function BuildManageView(parent)
         self.members:SetPoint("RIGHT", self, "RIGHT", -20, 0)
         self.members:SetHeight(MEMBER_ROW * rows)
         local after = listTop - MEMBER_ROW * rows
-        self.requestsHeader:ClearAllPoints()
-        self.requestsHeader:SetPoint("TOPLEFT", 8, after - 14)
         self.box:ClearAllPoints()
-        self.box:SetPoint("TOPLEFT", 0, after - 34)
+        self.box:SetPoint("TOPLEFT", 0, after - 4)
         self.box:SetPoint("BOTTOMRIGHT", -20, 30) -- clear of "Announce in chat" below
     end
 
@@ -2173,11 +2172,13 @@ local function BuildManageView(parent)
         end
 
         local requests = Requests(mine)
-        self.requestsHeader:SetText(#requests > 0 and format(L["Requests (%d)"], #requests) or L["Requests"])
-        local list = {}
-        for _, p in ipairs(requests) do list[#list + 1] = p end
-        if #requests == 0 then
-            list[1] = { kind = "message", text = L["No requests yet. Guild members can see your group now."] }
+        local list = { { kind = "toggle", label = L["Requests (%d)"], count = #requests, open = self.showRequests,
+            onClick = function() self.showRequests = not self.showRequests UI:Refresh() end } }
+        if self.showRequests then
+            for _, p in ipairs(requests) do list[#list + 1] = p end
+            if #requests == 0 then
+                list[#list + 1] = { kind = "message", text = L["No requests yet. Guild members can see your group now."] }
+            end
         end
         -- Available players who fit, not already in the group, invited or asking.
         if ns.Groups:IsOpen(mine) then
