@@ -189,7 +189,7 @@ function FinderPage.NewQuickButton(parent, k)
     b.sweep:Hide()
     b.badge = CreateFrame("Frame", nil, b, "BackdropTemplate")
     b.badge:SetHeight(14)
-    b.badge:SetPoint("TOP", b, "BOTTOM", 0, 6)
+    b.badge:SetPoint("BOTTOM", b, "BOTTOM", 0, 0) -- (on the ring's bottom: nothing under the button covered)
     b.badge:SetFrameLevel(b:GetFrameLevel() + 5)
     K.BoxBackdrop(b.badge, { 0, 0, 0, 0.85 }, { 0.2, 1, 0.2, 0.9 })
     b.badge.text = K.NewLabel(b.badge, "", "GameFontHighlightSmall")
@@ -213,16 +213,21 @@ function FinderPage.NewQuickButton(parent, k)
     b:SetScript("OnEnter", function(self)
         local c = C:Mine()
         local why = C:QuickBlocked()
-        local state
+        -- (what it does, a blank line, its state; the clicks in grey, as in the other tooltips)
+        local lines = { k.text, L["Players in this zone are told; your guild and the allied guilds see it on the map."], "", spaced = true }
+        local GREY = "|cff999999"
         if c and c.kind == k.key then
-            state = "|cff20ff20" .. format(L["Your call, ends in %d min. Click: stop it."],
+            lines[#lines + 1] = "|cff20ff20" .. format(L["Your call, ends in %d min."],
                 math.max(1, math.ceil((c.ends - GetServerTime()) / 60))) .. "|r"
+            lines[#lines + 1] = ""
+            lines[#lines + 1] = GREY .. L["Click: stop it."] .. "|r"
         elseif why then
-            state = "|cffff4040" .. why .. "|r"
+            lines[#lines + 1] = "|cffff4040" .. why .. "|r"
         else
-            state = format(L["Click: call now, for %d min. Right-click: another length."], C:QuickLength(k.key) / 60)
+            lines[#lines + 1] = GREY .. format(L["Click: call now, for %d min."], C:QuickLength(k.key) / 60) .. "|r"
+            lines[#lines + 1] = GREY .. L["Right-click: another length."] .. "|r"
         end
-        K.ShowTooltip(self, { k.text, L["Players in this zone are told; your guild and the allied guilds see it on the map."], state })
+        K.ShowTooltip(self, lines)
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
     function b:Update()
