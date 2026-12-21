@@ -318,8 +318,9 @@ local function Build()
     end
     for i = 1, 2 do
         local p = Person(ALLY_TAG)
+        -- (the second one in a dungeon: still available, marked so)
         recruiters[#recruiters + 1] = { key = p.key, name = p.name, guild = ALLY_GUILD, tag = ALLY_TAG, class = p.class,
-            level = Level(0), seen = now - i * 60 }
+            level = Level(0), seen = now - i * 60, inst = i == 2 or nil }
     end
 
     -- The relay of each guild (both jobs): one of its players online.
@@ -544,7 +545,15 @@ local function PatchAll()
     Patch(Rc, "GetJoin", function() return nil end)
     Patch(Rc, "JoinGuilds", function() return {} end)
     Patch(Rc, "IsJoinSent", function() return false end)
-    Patch(Rc, "GetRecruiters", function() return data.recruiters end)
+    -- (me too, available for my guild, as GetRecruiters(true) gives it: not counted)
+    Patch(Rc, "GetRecruiters", function(_, withMe)
+        if not withMe then return data.recruiters end
+        local list = { unpack(data.recruiters) }
+        local _, class = UnitClass("player")
+        list[#list + 1] = { key = ns.NameKey(ns.FullName("player")), name = ns.FullName("player"), guild = ns.Guild:GetName(),
+            tag = ns.Alliance:GetTag(ns.Guild:GetName() or ""), class = class, level = UnitLevel("player"), me = true }
+        return list
+    end)
     Patch(Rc, "CountRecruitersForMe", function() return 0 end)
     Patch(Rc, "GetCandidates", function() return data.candidates end)
     Patch(Rc, "CountCandidates", function() return #data.candidates end)
