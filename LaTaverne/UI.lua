@@ -2631,8 +2631,7 @@ function UI:ShowSection(key)
             local page = lastPage[key]
             -- Group finder: back on My group while in one (not a look around from before), the
             -- list otherwise; never a form left open (I'm available).
-            if page == "browse" or page == "mygroup" or page == "planned" or page == "players"
-                or page == "lookingfor" then
+            if page == "browse" or page == "mygroup" or page == "planned" or page == "players" then
                 page = GroupsHome()
             end
             if not page or not PageAllowed(page) then page = VisiblePages(section)[1] end

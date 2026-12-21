@@ -954,15 +954,17 @@ if GetLocale() == "frFR" then
     L["%s is available for %s here."] = "%s est disponible pour %s ici."
     L["Available here: %s – %s"] = "Disponible ici : %s – %s"
     L["Click: open the Group finder."] = "Clic : ouvrir la Recherche de groupe."
-    L["Groups, available players and zone calls in one list. Looking for...: post a group or say you're available. The round buttons: a quick call where you are."] = "Les groupes, les joueurs disponibles et les appels de zone dans une seule liste. Je cherche... : publier un groupe ou dire que vous êtes disponible. Les boutons ronds : un appel rapide là où vous êtes."
     L["A chat line when a guild member or an ally calls for help in the zone you're in (hard quest, under attack, campfire), or is available for an activity there, with the new groups sound if it's on. They always show on the map."] = "Une ligne dans le chat quand un membre de la guilde ou un allié demande de l'aide dans la zone où vous êtes (quête difficile, on l'attaque, feu de camp), ou y est disponible pour une activité, avec le son des nouveaux groupes s'il est activé. Ils sont toujours sur la carte."
     L["Your call, ends in %d min. Click: stop it."] = "Votre appel, se termine dans %d min. Clic : l'arrêter."
     L["Players in this zone are told; your guild and the allied guilds see it on the map."] = "Les joueurs de cette zone sont prévenus ; votre guilde et les guildes alliées le voient sur la carte."
-    L["Looking for...: post a group or say you're available."] = "Je cherche... : publier un groupe ou dire que vous êtes disponible."
     L["The round buttons: a quick call where you are (help, under attack, campfire)."] = "Les boutons ronds : un appel rapide là où vous êtes (aide, on m'attaque, feu de camp)."
-    L["Post a group or say you're available."] = "Publier un groupe ou dire que vous êtes disponible."
     L["Click: call now, for %d min. Right-click: another length."] = "Clic : appeler maintenant, pour %d min. Clic droit : une autre durée."
     L["Stop my call"] = "Arrêter mon appel"
+    -- Create a group / I'm available on the Group finder (plan 21, step 8)
+    L["Create a group or say you're available: the whole guild sees it here."] = "Créez un groupe ou dites que vous êtes disponible : toute la guilde le voit ici."
+    L["Groups, available players and zone calls in one list. Create a group or say you're available with these buttons; the round ones: a quick call where you are."] = "Les groupes, les joueurs disponibles et les appels de zone dans une seule liste. Créez un groupe ou dites que vous êtes disponible avec ces boutons ; les boutons ronds : un appel rapide là où vous êtes."
+    L["Groups, Availability and Zone are now one tab: groups looking for players, players looking for a group and zone calls in one list. Create a group and I'm available, at the top, post yours."] = "Groupes, Disponibilités et Zone ne forment plus qu'un onglet : les groupes qui cherchent des joueurs, les joueurs qui cherchent un groupe et les appels de zone dans une seule liste. Créer un groupe et Je suis disponible, en haut, publient les vôtres."
+    L["Create a group, or say you're available: the buttons at the top."] = "Créer un groupe, ou dire que vous êtes disponible : les boutons en haut."
     L["Where it was called: they may have moved since."] = "Là où l'appel a été fait : le joueur a pu bouger depuis."
     -- Recruiting page (plan 24)
     L["Recruiting for %s"] = "Recruter pour %s"
@@ -1842,7 +1844,6 @@ if GetLocale() == "frFR" then
 
     -- Group finder tab (FinderPage.lua, plan 21)
     L["Group finder"] = "Recherche de groupe"
-    L["Looking for..."] = "Je cherche..."
     L["Post a group..."] = "Publier un groupe..."
     L["Groups looking for players, players looking for a group, and zone calls: your guild's and the allied guilds'."] = "Les groupes qui cherchent des joueurs, les joueurs qui cherchent un groupe et les appels de zone : ceux de votre guilde et des guildes alliées."
     L["Only what's in the zone you're in: activities and calls there, players available there. Dungeons, raids, battlegrounds and anything without a zone are hidden."] = "Seulement ce qui est dans votre zone : les activités et les appels qui s'y trouvent, les joueurs disponibles pour cette zone. Les donjons, raids, champs de bataille et tout ce qui n'a pas de zone sont masqués."
@@ -1850,15 +1851,12 @@ if GetLocale() == "frFR" then
     L["Shows everything again: all, no dungeon or type chosen, every box unticked. Your roles and New player stay."] = "Affiche de nouveau tout : Tous, aucun donjon ni type choisi, toutes les cases décochées. Vos rôles et « nouveau joueur » restent."
     L["Nothing here right now."] = "Rien pour le moment."
     L["Nothing matches your filters."] = "Rien ne correspond à vos filtres."
-    L["Looking for...: post a group or say you're available, the whole guild sees it here."] = "Je cherche... : publiez un groupe ou dites que vous êtes disponible, toute la guilde le voit ici."
     L["Right now in %s"] = "En ce moment dans %s"
     L["Groups looking for players (%d)"] = "Groupes qui cherchent des joueurs (%d)"
     L["Players looking for a group (%d)"] = "Joueurs qui cherchent un groupe (%d)"
     L["Calls elsewhere (%d)"] = "Appels ailleurs (%d)"
-    L["Post a group"] = "Publier un groupe"
     L["A dungeon, a raid, a battleground or an activity, now or planned for later. Players ask to join, you choose who comes."] = "Un donjon, un raid, un champ de bataille ou une activité, maintenant ou planifié pour plus tard. Les joueurs demandent à se joindre, vous choisissez qui vient."
     L["No group yet? Say what you'd do (dungeons, raids, battlegrounds, activities, and where) and for how long: leaders see you and invite you."] = "Pas encore de groupe ? Dites ce que vous feriez (donjons, raids, champs de bataille, activités, et où) et pour combien de temps : les chefs vous voient et vous invitent."
-    L["(click: open it)"] = "(clic : l'ouvrir)"
     L["You're in a group already: no need to be available."] = "Vous êtes déjà dans un groupe : pas besoin d'être disponible."
     L["You're in a party: click to post a group for your party instead (Quests, here)."] = "Vous êtes en groupe : cliquez pour le publier plutôt (Quêtes, ici)."
     L["%d min left"] = "%d min restantes"
@@ -1891,7 +1889,6 @@ if GetLocale() == "frFR" then
 
     -- What's new 2.0.0 (draft, plan 22)
     L["Favorites"] = "Favoris"
-    L["Groups, Availability and Zone are now one tab: groups looking for players, players looking for a group and zone calls in one list. Looking for... posts yours."] = "Groupes, Disponibilité et Zone ne forment plus qu'un onglet : les groupes qui cherchent des joueurs, les joueurs qui cherchent un groupe et les appels de zone dans une seule liste. Je cherche... publie le vôtre."
     L["Right-click a player to add them to your favorites: a star after their name, and their own sections in the Group finder."] = "Clic droit sur un joueur pour l'ajouter à vos favoris : une étoile après son nom, et leurs propres sections dans la Recherche de groupe."
     L["Options, Modules: turn each part of La Taverne on or off. Auto-invite is off unless you showed its tab."] = "Options, Modules : activez ou désactivez chaque partie de La Taverne. L'invitation automatique est désactivée sauf si vous affichiez son onglet."
 

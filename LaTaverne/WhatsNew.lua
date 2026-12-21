@@ -18,7 +18,7 @@ local L = ns.L
 local RELEASES = {
     { version = "2.0.0", items = {
         { icon = "Interface\\Icons\\INV_Misc_GroupNeedMore", title = L["Group finder"],
-          text = L["Groups, Availability and Zone are now one tab: groups looking for players, players looking for a group and zone calls in one list. Looking for... posts yours."] },
+          text = L["Groups, Availability and Zone are now one tab: groups looking for players, players looking for a group and zone calls in one list. Create a group and I'm available, at the top, post yours."] },
         { icon = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1", title = L["Favorites"],
           text = L["Right-click a player to add them to your favorites: a star after their name, and their own sections in the Group finder."] },
         { icon = "Interface\\Icons\\INV_Misc_Gear_01", title = L["Modules"],

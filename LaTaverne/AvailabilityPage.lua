@@ -2,7 +2,7 @@ local ADDON, ns = ...
 ns.PerfMark("AvailabilityPage")
 
 -- The "players" page: the "I'm available" form alone (GroupsKit.lua's), opened from the Group
--- finder's "Looking for..." button, my availability on its Me line, the minimap menu and the
+-- finder's "I'm available" button, my availability on its Me line, the minimap menu and the
 -- [Available] chat link. Back (or done) returns to the Group finder, where available players are
 -- listed.
 
