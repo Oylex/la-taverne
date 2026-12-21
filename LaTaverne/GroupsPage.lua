@@ -1968,9 +1968,11 @@ local function BuildManageView(parent)
 
     -- Bottom line: errors (red, a few seconds), or "Group posted" right after posting (green).
     m.message = NewLabel(m, nil, "GameFontHighlightSmall")
-    m.message:SetPoint("LEFT", m.guildPost, "RIGHT", 16, 0)
-    m.message:SetPoint("RIGHT", delist, "LEFT", -10, 0)
+    -- (its own line above the bottom buttons, the whole width: the list makes room while shown)
+    m.message:SetPoint("BOTTOMLEFT", 8, 32)
+    m.message:SetPoint("RIGHT", m, "RIGHT", -8, 0)
     m.message:SetJustifyH("LEFT")
+    m.message:SetWordWrap(false)
     local function ShowError(text)
         m.errorText, m.errorAt = text, GetTime()
         C_Timer.After(6.1, function() if m:IsShown() then UI:Refresh() end end)
@@ -2177,7 +2179,8 @@ local function BuildManageView(parent)
         end
         self:SetBanner(kind)
         local size = ns.Groups:GetSize(mine)
-        self.mixRow:SetMix(d and d.comp or ns.Groups:GetComposition(mine), size, ns.Groups:MissingRoles(mine))
+        local comp = d and d.comp or ns.Groups:GetComposition(mine)
+        self.mixRow:SetMix(comp, size, ns.Groups:MissingRoles(mine, comp))
 
         local entries = MemberEntries(mine)
         self:Place(kind ~= nil, MemberRows(entries))
@@ -2189,9 +2192,6 @@ local function BuildManageView(parent)
         local backups = mine.plan and Planned.PlanBackups(mine) or {}
         self.backups:SetShown(#backups > 0)
         self.backups:SetText(format(L["Backups (%d)"], #backups))
-        self.message:ClearAllPoints()
-        self.message:SetPoint("LEFT", #backups > 0 and self.backups or self.guildPost, "RIGHT", 16, 0)
-        self.message:SetPoint("RIGHT", self.delist, "LEFT", -10, 0)
         self.guildPost:SetEnabled(ns.Groups:CanPostInGuild())
         -- Greyed for a while (the group's first 5 minutes, or since the last announce): back on
         -- by itself.
@@ -2211,6 +2211,7 @@ local function BuildManageView(parent)
         else
             self.message:SetText("")
         end
+        self.box:SetPoint("BOTTOMRIGHT", -20, (self.message:GetText() or "") ~= "" and 48 or 30)
 
         local requests = Requests(mine)
         local list = { { kind = "toggle", label = L["Requests (%d)"], count = #requests, open = self.showRequests,

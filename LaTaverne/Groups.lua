@@ -587,8 +587,9 @@ function Groups:CountTaken(listing)
 end
 
 -- [role] = how many are still missing.
-function Groups:MissingRoles(listing)
-    local missing = CopyTable(self:GetComposition(listing))
+-- comp: another role mix than the group's (My group's draft, before Save).
+function Groups:MissingRoles(listing, comp)
+    local missing = CopyTable(comp or self:GetComposition(listing))
     local function take(role)
         if role and missing[role] then missing[role] = math.max(0, missing[role] - 1) end
     end
