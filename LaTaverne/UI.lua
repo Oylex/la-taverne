@@ -967,7 +967,7 @@ local NO_ICON = "|TInterface\\RaidFrame\\ReadyCheck-NotReady:14:14|t"
 -- A player's vouching state as an icon and one word, plus the full line for the tooltip.
 local VOUCH_SHORT = {
     confirmed = { READY_ICON, "20ff20", "confirmed" },
-    unverified = { WAIT_ICON, "ff9900", "not checked: nobody from their guild online" },
+    unverified = { WAIT_ICON, "ff9900", "not checked" }, -- (why: in the tooltip)
     disputed = { WAIT_ICON, "ff9900", "disputed" },
     denied = { NO_ICON, "ff4040", "not in this guild" },
 }
@@ -976,7 +976,7 @@ local VOUCH_SHORT = {
 -- relay) the same way. confirmed: "talks in their guild chat" when their relay vouched for them.
 local RELAYED_SHORT = {
     confirmed = { READY_ICON, "20ff20", "confirmed" },
-    unverified = { WAIT_ICON, "ff9900", "not checked: relay not checked yet" },
+    unverified = { WAIT_ICON, "ff9900", "not checked" },
     disputed = { WAIT_ICON, "ff9900", "disputed" },
     denied = { NO_ICON, "ff4040", "not in this guild" },
 }
@@ -1044,7 +1044,10 @@ local function StateText(p)
     elseif p.ally then
         if p.remembered then return "|cff808080" .. L["Not heard since you logged in"] .. "|r" end
         local short = VOUCH_SHORT[p.state]
-        return ((short and (short[1] .. " |cff" .. short[2] .. L[short[3]] .. "|r"))
+        -- Their La Taverne version first (as for guildmates), then whether they're checked.
+        local ver = p.online and ns.Comm:GetVersion(p.name)
+        return (ver and ((ns.Comm:IsLatest(ver) and "|cff40ff40" or "|cff808080") .. "La Taverne v" .. ver .. "|r  ") or "")
+            .. ((short and (short[1] .. " |cff" .. short[2] .. L[short[3]] .. "|r"))
             or ("|cff808080" .. (p.state and L["Checking..."] or L["online, not checked yet"]) .. "|r"))
             .. ((p.hidden or 0) > 0 and ("  |cffff4040" .. format(L["%d hidden"], p.hidden) .. "|r") or "")
     end

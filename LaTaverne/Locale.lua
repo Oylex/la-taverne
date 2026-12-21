@@ -1140,7 +1140,7 @@ if GetLocale() == "frFR" then
     L["GuildUnion has no allied guilds to import."] = "GuildUnion n'a pas de guilde alliée à importer."
     -- Alliance page
     L["confirmed"] = "confirmé"
-    L["not checked: nobody from their guild online"] = "pas vérifié : personne de sa guilde en ligne"
+    L["not checked"] = "pas vérifié"
     L["not in this guild"] = "pas dans cette guilde"
     L["Channel:"] = "Canal :"
     L["Alliance channel:"] = "Canal de l'alliance :"
@@ -1540,7 +1540,6 @@ if GetLocale() == "frFR" then
     L["Kept %s more."] = "Gardé encore %s."
     L["Asked again in %s at the earliest."] = "Redemandé dans %s au plus tôt."
     L["Asked again at their next message."] = "Redemandé à son prochain message."
-    L["not checked: relay not checked yet"] = "pas vérifié : relais pas encore vérifié"
     L["talks in their guild chat"] = "parle dans son chat de guilde"
     L["on the map only"] = "sur la carte seulement"
     L["Doesn't run La Taverne: their guild chat and map position reach you through their guild's relay."] = "N'utilise pas La Taverne : son chat de guilde et sa position sur la carte vous parviennent par le relais de sa guilde."
