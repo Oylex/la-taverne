@@ -549,9 +549,10 @@ end
 -- still shows. Kept 15 min.
 -- A late copy from the author (held in a fight: it arrives LATE or more after it was typed),
 -- with a text that doesn't match: the relay's copy of it may carry another text (the relay's
--- profanity filter changes the line it gets, not what the author typed). Then any relay copy of
--- the same author and guild from about then covers it, each relay copy only once (reported
--- 2026-12-19: lines seen twice after a boss fight).
+-- profanity filter changes the line it gets, not what the author typed). Then the relay copy of the
+-- same author and guild closest to it in time covers it, within RELAYS_WINDOW (further, it's another
+-- line of theirs, and this one was never seen), each relay copy only once (reported 2026-12-19:
+-- lines seen twice after a boss fight).
 local COPY_WINDOW, RELAYS_WINDOW, COPY_KEEP = 10, 3, 15 * 60
 local copies = {}   -- [guild \0 author \0 key] = { { t = server time, src = source }, ... }
 local byAuthor = {} -- [guild \0 author] = { { t, src, matched } }: the relays' copies, any text
@@ -581,12 +582,17 @@ local function IsCopy(guild, author, text, t, source)
     list[#list + 1] = entry
     local mine = byAuthor[who]
     if source == "\0" and now - t >= LATE and mine then
+        local best, bestGap
         for _, seen in ipairs(mine) do
-            if not seen.entry.matched and math.abs(seen.entry.t - t) <= COPY_WINDOW then
-                seen.entry.matched = true
-                entry.matched = true
-                return true
+            local gap = math.abs(seen.entry.t - t)
+            if not seen.entry.matched and gap <= RELAYS_WINDOW and (not best or gap < bestGap) then
+                best, bestGap = seen.entry, gap
             end
+        end
+        if best then
+            best.matched = true
+            entry.matched = true
+            return true
         end
     end
     if source ~= "\0" then

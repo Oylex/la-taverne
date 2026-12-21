@@ -1,0 +1,409 @@
+-- The whole addon in a fake game (game.lua): every page opened and every button clicked with each
+-- module off, commands of a module that's off, and several players with the real messages between
+-- them. Each scenario returns its failures (empty: passed). Names start with "addon:".
+local Game = require("game")
+
+local INFO = "LT:g:Alpha:AL\nLT:g:Beta:BE\nLT:k:secret12"
+local FEATURES = { "chat", "groupfinder", "map", "professions", "recruiting", "autoinvite" }
+
+local S = {}
+
+local function Player(net, opts, name, guild, more)
+    local o = { name = name, guild = guild, info = INFO, addonDir = opts.addonDir, verbose = opts.trace }
+    for k, v in pairs(more or {}) do o[k] = v end
+    return Game.New(net, o)
+end
+
+-- Every error raised so far, once each, with who raised it.
+local function Errors(f, ...)
+    for _, g in ipairs({ ... }) do
+        local seen = {}
+        for _, e in ipairs(g.errors) do
+            if not seen[e] and #f < 12 then
+                seen[e] = true
+                f[#f + 1] = g.name .. ": " .. e
+            end
+        end
+    end
+    return f
+end
+
+local function Check(f, ok, what) if not ok then f[#f + 1] = what end end
+
+-- Pages and buttons ------------------------------------------------------------------------------
+
+-- Every page of the window, then on each: every visible button hovered, clicked left and right.
+local function UseEverything(g)
+    local ns, net = g.ns, g.net
+    ns.db.advanced = true -- (the relay's page)
+    g:Call(ns.UI.Toggle, ns.UI)
+    local clicks = 0
+    for _, tab in ipairs(ns.tabs) do
+        for _, page in ipairs(tab.pages or {}) do
+            local function Open() ns.UI:ShowPage(page) ns.UI:Refresh() end
+            g:Call(Open)
+            net:Run(1)
+            local list = {}
+            for i, w in ipairs(g.frames) do list[i] = w end
+            for _, w in ipairs(list) do
+                if w:IsVisible() then
+                    for _, script in ipairs({ "OnEnter", "OnLeave" }) do
+                        local fn = w:GetScript(script)
+                        if fn then g:Call(fn, w) end
+                    end
+                    if w:GetScript("OnClick") then
+                        clicks = clicks + 1
+                        g:Call(w.Click, w)
+                        if w:IsVisible() then g:Call(w.Click, w, "RightButton") end
+                        g:Call(Open)
+                    end
+                end
+            end
+            net:Run(1)
+        end
+    end
+    return clicks
+end
+
+local COMMANDS = { "help", "autoinvite", "call", "call help", "call cancel", "recruit", "recruit on", "recruit stop", "map",
+    "map flash", "recipes", "relay", "debug", "test", "roster", "ally", "modules", "msglog", "who Bob" }
+
+local function EveryPage(label, off, more)
+    S[#S + 1] = { name = "addon: every page, button and command, " .. label, once = true,
+        run = function(seed, opts)
+            local f, net = {}, Game.Net(seed)
+            local modules = { autoinvite = true }
+            for _, key in ipairs(off) do modules[key] = false end
+            -- (a guildmate is there first and relays: my own relay state is "ready", not "relaying")
+            local mate, ally = Player(net, opts, "Cam Tester", "Alpha"), Player(net, opts, "Bob Tester", "Beta")
+            mate:Login()
+            ally:Login()
+            net:Run(60)
+            local me = Player(net, opts, "Ann Tester", "Alpha", { modules = modules, locale = more and more.locale })
+            local missing = {}
+            if more and more.locale == "frFR" then
+                getmetatable(me.ns.L).__index = function(_, k) missing[k] = true return k end
+            end
+            me:Login()
+            net:Run(60)
+            local clicks = UseEverything(me)
+            Check(f, clicks > 20, "only " .. clicks .. " buttons clicked: the pages didn't open")
+            for _, c in ipairs(COMMANDS) do me:Slash(c) net:Run(1) end
+            net:Run(30)
+            if more and more.check then more.check(f, me, missing) end
+            return Errors(f, me, mate, ally)
+        end }
+end
+
+EveryPage("all modules on", {})
+for _, key in ipairs(FEATURES) do EveryPage(key .. " off", { key }) end
+EveryPage("all modules off", FEATURES)
+EveryPage("in French", {}, { locale = "frFR", check = function(f, _, missing)
+    local list = {}
+    for k in pairs(missing) do if type(k) == "string" and k:find("%a%a") then list[#list + 1] = k end end
+    table.sort(list)
+    for i = 1, math.min(#list, 15) do f[#f + 1] = "no French for: " .. list[i] end
+end })
+
+-- Modules off --------------------------------------------------------------------------------------
+
+S[#S + 1] = { name = "addon: a module that's off answers nothing", once = true,
+    run = function(seed, opts)
+        local f = {}
+        for _, off in ipairs(FEATURES) do
+            local net = Game.Net(seed)
+            local me = Player(net, opts, "Ann Tester", "Alpha", { modules = { autoinvite = true, [off] = false } })
+            me:Login()
+            net:Run(5)
+            local counts = me.ns.Comm:HandlerCounts()
+            for feature, types in pairs(me.ns.FEATURE_TYPES) do
+                for _, t in ipairs(types) do
+                    local n = (counts.guild[t] or 0) + (counts.ally[t] or 0)
+                    if feature == off then
+                        Check(f, n == 0, off .. " off: " .. t .. " still has " .. n .. " handler(s)")
+                    else
+                        Check(f, n > 0, off .. " off: " .. t .. " (" .. feature .. ") lost its handler")
+                    end
+                end
+            end
+            Errors(f, me)
+        end
+        return f
+    end }
+
+S[#S + 1] = { name = "addon: a command whose module is off says so and does nothing", once = true,
+    run = function(seed, opts)
+        local f, net = {}, Game.Net(seed)
+        local off = {}
+        for _, key in ipairs(FEATURES) do off[key] = false end
+        local me = Player(net, opts, "Ann Tester", "Alpha", { modules = off })
+        me:Login()
+        net:Run(30)
+        for cmd, feature in pairs(me.ns.COMMAND_FEATURES) do
+            Check(f, me.ns.commands[cmd], cmd .. ": no such command")
+            Check(f, me.ns.FEATURE_INFO[feature], cmd .. ": no such module, " .. feature)
+        end
+        for _, cmd in ipairs({ "autoinvite", "call help", "call pvp", "recruit on", "map", "recipes", "g hello" }) do
+            local from, sent = #me.printed + 1, #me.sent
+            me:Slash(cmd)
+            net:Run(5)
+            Check(f, me:Said("is turned off", from), cmd .. ": doesn't say its module is off")
+            Check(f, #me.printed == from, cmd .. ": printed something else too")
+            Check(f, #me.sent == sent, cmd .. ": sent a message")
+        end
+        Check(f, not me.ns.Calls:Mine(), "a zone call started")
+        return Errors(f, me)
+    end }
+
+S[#S + 1] = { name = "addon: Setup's relay rule keeps both jobs with a module off", once = true,
+    run = function(seed, opts)
+        local f = {}
+        for _, off in ipairs({ "none", "chat", "map" }) do
+            local net = Game.Net(seed)
+            local me = Player(net, opts, "Ann Tester", "Alpha", { modules = { [off] = false } })
+            me:Login()
+            net:Run(30)
+            me:Call(function() me.ns.UI:Toggle() me.ns.UI:ShowPage("officers") me.ns.UI:Refresh() end)
+            local n = 0
+            for _, w in ipairs(me.frames) do
+                local job = rawget(w, "job")
+                if (job == "chat" or job == "map") and w:IsVisible() then n = n + 1 end
+            end
+            Check(f, n == 2, off .. " off: " .. n .. " boxes on the Setup page, not Guild chat and Map positions")
+            local known = me.ns.Relay:GetKnownJobs()
+            local rule = me.ns.Alliance.RelayRuleWith(nil, "chat", false, known)
+            Check(f, me.ns.Alliance.RelayLine(rule) == "LT:r:map", off .. " off: chat unticked doesn't leave the map")
+            Errors(f, me)
+        end
+        return f
+    end }
+
+S[#S + 1] = { name = "addon: the map button's menu offers the Group finder only while it's on", once = true,
+    run = function(seed, opts)
+        local f = {}
+        for _, on in ipairs({ true, false }) do
+            local net = Game.Net(seed)
+            local me = Player(net, opts, "Ann Tester", "Alpha", { modules = { groupfinder = on } })
+            local map = me:Create("Frame", "WorldMapFrame")
+            me:Login()
+            net:Run(30)
+            -- The menu's entries, by their text.
+            local texts = {}
+            local root = setmetatable({}, { __index = function() return function(_, text)
+                texts[text or ""] = true
+                return Game.MenuRoot()
+            end end })
+            me.ns.ContextMenu = function(owner, generator) generator(owner, root) end
+            for _, w in ipairs(me.frames) do if w:GetParent() == map and w:GetScript("OnClick") then me:Call(w.Click, w) end end
+            Check(f, texts["Options"], "the menu didn't open")
+            Check(f, (texts["Group finder"] or false) == on, "Group finder " .. (on and "missing" or "offered while it's off"))
+            Errors(f, me)
+        end
+        return f
+    end }
+
+-- The Guild Info's relay line: written, read back, the same rule.
+S[#S + 1] = { name = "addon: the relay rule survives the Guild Info", once = true,
+    run = function(seed, opts)
+        local f, net = {}, Game.Net(seed)
+        local me = Player(net, opts, "Ann Tester", "Alpha")
+        local A = me.ns.Alliance
+        local known = { "chat", "map" }
+        local cases = {
+            { nil, "chat", false, "LT:r:map" }, { nil, "map", false, "LT:r:chat" },
+            { { map = true }, "map", false, "LT:r:off" }, { "off", "chat", true, "LT:r:chat" },
+            { { chat = true }, "map", true, "LT:r:chat,map" },
+            -- (a job of a newer version, kept)
+            { { chat = true, news = true }, "chat", false, "LT:r:news" },
+        }
+        for i, c in ipairs(cases) do
+            local rule = A.RelayRuleWith(c[1], c[2], c[3], known)
+            local line = A.RelayLine(rule)
+            Check(f, line == c[4], "case " .. i .. ": " .. tostring(line) .. ", expected " .. tostring(c[4]))
+        end
+        Check(f, A.RelayRuleWith("off", "chat", true, { "chat" }) == nil, "every job ticked: a line is still written")
+        for _, job in ipairs(known) do
+            Check(f, A.RelayRuleAllows(nil, job) and not A.RelayRuleAllows("off", job), "no line or off misread for " .. job)
+        end
+        local read = A.Parse(INFO .. "\r\nLT:g:Beta:XX\nWelcome!")
+        Check(f, read.count == 2 and read.guilds.beta.tag == "BE" and read.key == "secret12", "the guild lines are misread")
+        return Errors(f, me)
+    end }
+
+-- Several players -----------------------------------------------------------------------------------
+
+local function Two(seed, opts, more)
+    local net = Game.Net(seed)
+    local a, b = Player(net, opts, "Ann Tester", "Alpha", more), Player(net, opts, "Bob Tester", "Beta")
+    a:Login()
+    b:Login()
+    net:Run(60)
+    return net, a, b
+end
+
+S[#S + 1] = { name = "addon: a group and a sign-up between two guilds",
+    run = function(seed, opts)
+        local net, a, b = Two(seed, opts)
+        local f = {}
+        a:Call(function()
+            a.ns.Groups:Create("QUEST", { [a.ns.NameKey(a.name)] = "TANK" }, nil, "Élite près du pont", nil, { size = 5 })
+        end)
+        net:Run(20)
+        local l = b.ns.Groups:GetListings()[1]
+        Check(f, l and l.leader == a.name, "the ally doesn't see the group")
+        if l then
+            Check(f, l.note == "Élite près du pont", "its note arrived as " .. tostring(l.note))
+            b:Call(function() b.ns.Groups:SetMyRole("DAMAGER", true) b.ns.Groups:Apply(l.id, "me voilà") end)
+            net:Run(20)
+            local mine = a.ns.Groups:GetMine()
+            local p = mine and mine.pending[b.ns.NameKey(b.name)]
+            Check(f, p and p.status == "request", "the leader doesn't see the sign-up")
+            a:Call(function() a.ns.Groups:Delist() end)
+            net:Run(20)
+            Check(f, #b.ns.Groups:GetListings() == 0, "the removed group stays at the ally's")
+        end
+        return Errors(f, a, b)
+    end }
+
+S[#S + 1] = { name = "addon: a zone call between two guilds, then ended",
+    run = function(seed, opts)
+        local net, a, b = Two(seed, opts)
+        local f = {}
+        a:Slash("call help")
+        net:Run(10)
+        Check(f, #b.ns.Calls:All() == 1, "the ally doesn't get the call")
+        a:Slash("call cancel")
+        net:Run(30)
+        Check(f, #b.ns.Calls:All() == 0, "the ended call stays")
+        return Errors(f, a, b)
+    end }
+
+-- An availability here for Quests also sends 1.9.0's quest partner call, for as long as it lasts.
+-- 1.9.0 (and 1.8.0) drop a call whose L (left) or A (age) is over 30 min.
+S[#S + 1] = { name = "addon: the copy of an availability here stays within the older versions' limits", once = true,
+    run = function(seed, opts)
+        local net, a, b = Two(seed, opts)
+        local f = {}
+        local count, last = 0, nil
+        b.ns.Comm:OnAlly("CALL", function(_, p)
+            if p.k ~= "PARTNER" then return end
+            count, last = count + 1, net.now
+            Check(f, type(p.L) == "number" and p.L >= 1 and p.L <= 1800, "L = " .. tostring(p.L))
+            Check(f, type(p.A) == "number" and p.A >= 0 and p.A <= 1800, "A = " .. tostring(p.A))
+        end)
+        a:Call(function()
+            local P = a.ns.Players
+            a.ns.Groups:SetMyRole("DAMAGER", true)
+            local s = P.Settings()
+            s.dungeons, s.zones, s.duration = { QUEST = true }, { [a.ns.MyZone()] = true }, 0
+            local ok, err = P:Start()
+            Check(f, ok, "not available: " .. tostring(err))
+        end)
+        net:Run(45 * 60)
+        Check(f, count >= 40 and last and net.now - last < 90, count .. " copies in 45 min, or they stopped")
+        Errors(f, a, b)
+        while #f > 6 do table.remove(f) end
+        return f
+    end }
+
+-- Allied chat --------------------------------------------------------------------------------------
+
+-- Lines as they arrive at Ann's: from Bob's own La Taverne (Author) and from relays (Relay).
+-- Returns the allied lines she sees, in order.
+local function Lines(seed, opts, play)
+    local net = Game.Net(seed)
+    local a, b = Player(net, opts, "Ann Tester", "Alpha"), Player(net, opts, "Bob Tester", "Beta")
+    local r, r2 = Player(net, opts, "Rey Tester", "Beta"), Player(net, opts, "Sam Tester", "Beta")
+    for _, g in ipairs({ a, b, r, r2 }) do g:Login() end
+    net:Run(60)
+    local base = a.env.GetServerTime()
+    local from = #a.ns.db.allyLog
+    local function Author(text, t) b.ns.Comm:SendAlly("CHAT", { m = text, t = base + t, c = "WARRIOR", f = 1 }) net:Run(2) end
+    local function Relay(text, t, second)
+        local who = second and r2 or r
+        who.ns.Comm:SendAlly("RCHAT", { a = b.name, m = text, t = base + t, c = "WARRIOR", rp = a.ns.Relay.RP })
+        net:Run(2)
+    end
+    play(Author, Relay, function(s) net:Run(s) end)
+    local out = {}
+    for i = from + 1, #a.ns.db.allyLog do out[#out + 1] = (a.ns.db.allyLog[i].m:gsub(" |cff808080.*$", "")) end
+    return table.concat(out, " / "), a, b, r, r2
+end
+
+local function ChatCase(name, expected, play)
+    S[#S + 1] = { name = "addon: allied chat, " .. name, once = true, run = function(seed, opts)
+        local shown, a, b, r, r2 = Lines(seed, opts, play)
+        local f = {}
+        Check(f, shown == expected, "shown: " .. shown .. "; expected: " .. expected)
+        return Errors(f, a, b, r, r2)
+    end }
+end
+
+ChatCase("a late copy of a relayed line shows once", "pull", function(Author, Relay, Wait)
+    Relay("pull", 0) Wait(60) Author("pull", 0)
+end)
+ChatCase("a late copy the relay's filter changed shows once", "what the ****", function(Author, Relay, Wait)
+    Relay("what the ****", 1) Wait(60) Author("what the heck", 0)
+end)
+ChatCase("a late line the relay missed shows, its neighbour once", "second / first", function(Author, Relay, Wait)
+    Relay("second", 5) Wait(60) Author("first", 0) Author("second", 5)
+end)
+ChatCase("two filtered lines close together, each once", "**** one / **** two", function(Author, Relay, Wait)
+    Relay("**** one", 0) Relay("**** two", 2) Wait(60) Author("darn two", 2) Author("darn one", 0)
+end)
+ChatCase("the same line typed twice shows twice", "+1 / +1", function(Author, Relay, Wait)
+    Author("+1", 0) Author("+1", 3) Wait(5) Relay("+1", 0) Relay("+1", 3)
+end)
+ChatCase("two relays at once show a line once", "hello", function(_, Relay)
+    Relay("hello", 0) Relay("hello", 1, true)
+end)
+
+-- Notes --------------------------------------------------------------------------------------------
+
+S[#S + 1] = { name = "addon: a personal note is cut between letters", once = true,
+    run = function(seed, opts)
+        local f, net = {}, Game.Net(seed)
+        local me = Player(net, opts, "Ann Tester", "Alpha")
+        me:Login()
+        local N, long = me.ns.Notes, ("é"):rep(500)
+        N.Set("Bob Tester", long)
+        Check(f, N.Get("Bob Tester") == long, "500 accented letters don't fit")
+        N.Set("Bob Tester", "a" .. ("é"):rep(600))
+        Check(f, N.Get("Bob Tester") == "a" .. ("é"):rep(499), "cut elsewhere than after 500 letters")
+        Check(f, me.ns.Groups.CleanRequestNote(" " .. ("é"):rep(70)) == ("é"):rep(me.ns.Groups.REQUEST_NOTE_MAX), "a join request's note is cut elsewhere")
+        N.Set("Bob Tester", "  ")
+        Check(f, N.Get("Bob Tester") == nil, "an empty note is kept")
+        return Errors(f, me)
+    end }
+
+-- The public API (MODULES.md) ------------------------------------------------------------------------
+
+S[#S + 1] = { name = "addon: another addon's module, its messages and its limits", once = true,
+    run = function(seed, opts)
+        local f, net = {}, Game.Net(seed)
+        local function Load(name, guild, on)
+            local g = Player(net, opts, name, guild, { modules = { My_Raids = on } })
+            g.got = {}
+            g.m = g.env.LaTaverne:RegisterModule({ key = "My_Raids", label = "Raids", messages = { "SIGN" } })
+            g.m:On("SIGN", function(sender, p, info) g.got[#g.got + 1] = sender .. " " .. tostring(p.x) .. " " .. info.scope end)
+            g:Login()
+            return g
+        end
+        local a, b, off = Load("Ann Tester", "Alpha"), Load("Bob Tester", "Beta"), Load("Cam Tester", "Alpha", false)
+        net:Run(60)
+        Check(f, a.m:Send("SIGN", { x = 1 }, "ally"), "not sent to the allies")
+        Check(f, a.m:Send("SIGN", { x = 2 }, "guild"), "not sent to the guild")
+        net:Run(10)
+        Check(f, table.concat(b.got, ",") == "Ann Tester 1 ally", "the ally got: " .. table.concat(b.got, ","))
+        Check(f, #off.got == 0 and not off.m:Send("SIGN", {}, "guild"), "a module that's off sends or receives")
+        Check(f, not a.m:Send("SIGN", { x = ("x"):rep(2000) }, "guild"), "a message too big was sent")
+        local sent = 0
+        for _ = 1, 50 do if a.m:Send("SIGN", { x = 3 }, "guild") then sent = sent + 1 end end
+        Check(f, sent == 28, sent .. " more messages in a minute, 28 expected (30 with the first two)")
+        for what, spec in pairs({ ["a bad key"] = { key = "a b" }, ["a taken key"] = { key = "chat" }, ["a bad type"] = { key = "Ok", messages = { "a.b" } } }) do
+            Check(f, not pcall(a.env.LaTaverne.RegisterModule, a.env.LaTaverne, spec), what .. " is accepted")
+        end
+        return Errors(f, a, b, off)
+    end }
+
+return S

@@ -1021,15 +1021,35 @@ function ns.IsConfirmDialogShown(kind)
     return f ~= nil and f:IsShown() and true or false
 end
 
--- Slash commands: modules add handlers to ns.commands.
+-- A text cut to so many letters (letters, not bytes: an accented one takes two, and half of one
+-- shows as a broken sign).
+function ns.CutLetters(text, max)
+    local letters = 0
+    for i = 1, #text do
+        local b = text:byte(i)
+        if b < 128 or b >= 192 then -- (not the second byte of a letter)
+            letters = letters + 1
+            if letters > max then return text:sub(1, i - 1) end
+        end
+    end
+    return text
+end
+
+-- Slash commands: modules add handlers to ns.commands. A feature's command while it's off
+-- (Options, Modules): one line says so, nothing runs (its module never started).
 ns.commands = {}
+ns.COMMAND_FEATURES = { autoinvite = "autoinvite", call = "groupfinder", recruit = "recruiting",
+    map = "map", recipes = "professions", g = "chat" }
 
 SLASH_LATAVERNE1 = "/taverne"
 SlashCmdList.LATAVERNE = function(msg)
     local cmd, rest = strtrim(msg or ""):match("^(%S*)%s*(.-)$")
     cmd = (cmd or ""):lower()
-    local handler = ns.commands[cmd]
-    if handler then
+    local handler, feature = ns.commands[cmd], ns.COMMAND_FEATURES[cmd]
+    if handler and not ns.FeatureOn(feature) then
+        ns.Print(format(ns.L["%s is turned off. To turn it on: Options, Modules, then Reload now."],
+            ns.L[ns.FEATURE_INFO[feature].name]))
+    elseif handler then
         handler(rest or "")
     elseif cmd == "" then
         ns.UI:Toggle()

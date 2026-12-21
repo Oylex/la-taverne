@@ -21,10 +21,13 @@ Both checks must pass. GitHub runs them on every push and pull request too.
    function or global goes in `read_globals` in `.luacheckrc`: check it exists in the game first,
    a typo looks the same. Install: the `luacheck.exe` of a release at
    https://github.com/lunarmodules/luacheck/releases, or `luarocks install luacheck`.
-2. **Relay simulator**: `luajit tests/run.lua`. Players of several guilds log in, fight, leave and
-   disconnect, and the guild relay must keep one relay per guild and job. It first compiles every
+2. **Tests**: `luajit tests/run.lua` (`--only addon:` or `--only files:` for a quick part). The whole addon
+   runs in a fake game: every page opened and every button clicked with each module off, two guilds
+   exchanging groups, calls and chat; every `L["..."]` has its French; `README.md` and `CURSEFORGE.md` say
+   the same. A bug fixed gets a scenario there when it can. And the relay simulator: players of several guilds log in, fight, leave and
+   disconnect, and the guild relay must keep one relay per guild and job. The run first compiles every
    file of the .toc: the game refuses some code luacheck lets through (more than 200 locals in a
-   file's main chunk: the whole file doesn't load). Needed for any change
+   file's main chunk: the whole file doesn't load). The simulator is needed for any change
    to `Relay.lua` or `Schedule.lua`, and to what they call in `Comm.lua`. For a change to the election, run more
    seeds (`--seeds 20`). How it works: `tests/README.md`.
 

@@ -64,15 +64,7 @@ Groups.REQUEST_NOTE_MAX = REQUEST_NOTE_MAX
 local function CleanRequestNote(note)
     if type(note) ~= "string" then return nil end
     note = strtrim((note:gsub("[|\r\n]", " ")))
-    local letters, cut = 0, #note
-    for i = 1, #note do
-        local b = note:byte(i)
-        if b < 128 or b >= 192 then -- (not the second byte of a letter)
-            letters = letters + 1
-            if letters > REQUEST_NOTE_MAX then cut = i - 1 break end
-        end
-    end
-    note = strtrim(note:sub(1, cut))
+    note = strtrim(ns.CutLetters(note, REQUEST_NOTE_MAX))
     return note ~= "" and note or nil
 end
 Groups.CleanRequestNote = CleanRequestNote

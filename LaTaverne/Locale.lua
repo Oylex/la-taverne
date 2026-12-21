@@ -1330,6 +1330,7 @@ if GetLocale() == "frFR" then
     L["unknown"] = "inconnu"
     -- Why not, why it stopped (Relay.WhyText)
     L["switched off"] = "désactivé"
+    L["its module is off"] = "son module est désactivé"
     L["no alliance"] = "pas d'alliance"
     L["alliance channel not ready"] = "canal de l'alliance pas prêt"
     L["alliance channel not working properly"] = "canal de l'alliance qui fonctionne mal"
@@ -1872,6 +1873,7 @@ if GetLocale() == "frFR" then
     -- Options: Modules (plan 20, R7)
     L["Modules"] = "Modules"
     L["Reload now"] = "Recharger maintenant"
+    L["%s is turned off. To turn it on: Options, Modules, then Reload now."] = "Module désactivé : %s. Pour l'activer : Options, Modules, puis Recharger maintenant."
     L["A module was turned on or off: it changes after a reload."] = "Un module a été activé ou désactivé : le changement se fait après un rechargement."
     L["The allied guilds' guild chat in yours, and yours in theirs."] = "Le chat de guilde des guildes alliées dans le vôtre, et le vôtre dans le leur."
     L["Groups, availability, planned groups and zone calls."] = "Groupes, disponibilités, groupes planifiés et appels de zone."
@@ -1897,7 +1899,7 @@ if GetLocale() == "frFR" then
 
     -- What's new 2.0.0 (draft, plan 22)
     L["Favorites"] = "Favoris"
-    L["Right-click a player to add them to your favorites: a star after their name, and their own sections in the Group finder."] = "Clic droit sur un joueur pour l'ajouter à vos favoris : une étoile après son nom, et leurs propres sections dans la Recherche de groupe."
+    L["Right-click a player to add them to your favorites: a star after their name, first in the Alliance tab, and in the Group finder while they're online."] = "Clic droit sur un joueur pour l'ajouter à vos favoris : une étoile après son nom, en premier dans l'onglet Alliance, et dans la Recherche de groupe quand il est en ligne."
     L["Options, Modules: turn each part of La Taverne on or off. Auto-invite is off unless you showed its tab."] = "Options, Modules : activez ou désactivez chaque partie de La Taverne. L'invitation automatique est désactivée sauf si vous affichiez son onglet."
 
     -- Alliance tab: every player in one list (2.0.0)

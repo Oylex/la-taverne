@@ -1,4 +1,4 @@
--- Runs the relay simulator's scenarios (tests/sim). From the repo root:
+-- Runs the tests of tests/sim: the relay simulator's scenarios, and the others (tests/README.md). From the repo root:
 --   luajit tests/run.lua                 every scenario, seeds 1 to 3
 --   luajit tests/run.lua --seeds 10      seeds 1 to 10
 --   luajit tests/run.lua --seed 7 --only "busy" --trace    one seed, one scenario, every event
@@ -25,6 +25,8 @@ end
 local scenarios = require("scenarios")
 for _, s in ipairs(require("schedule")) do scenarios[#scenarios + 1] = s end
 for _, s in ipairs(require("clock")) do scenarios[#scenarios + 1] = s end
+for _, s in ipairs(require("addon")) do scenarios[#scenarios + 1] = s end
+for _, s in ipairs(require("files")) do scenarios[#scenarios + 1] = s end
 local addonDir = here .. "/../LaTaverne"
 local failed, known = 0, 0
 local started = os.clock()
@@ -69,7 +71,8 @@ end
 
 for _, s in ipairs(scenarios) do
     if not only or s.name:lower():find(only, 1, true) then
-        for seed = first, first + seeds - 1 do
+        -- (once: nothing random in it, one seed is enough)
+        for seed = first, s.once and first or first + seeds - 1 do
             local ok, fails, rec = pcall(s.run, seed, { addonDir = addonDir, trace = trace })
             local crashed = not ok
             if crashed then fails, rec = { "crashed: " .. tostring(fails) }, nil end

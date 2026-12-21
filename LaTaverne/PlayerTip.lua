@@ -330,7 +330,7 @@ function Notes.Set(name, text)
         if ns.db.notes and not next(ns.db.notes) then ns.db.notes = nil end
     else
         ns.db.notes = ns.db.notes or {}
-        ns.db.notes[key] = { name = name, text = text:sub(1, NOTE_MAX), t = GetServerTime() }
+        ns.db.notes[key] = { name = name, text = ns.CutLetters(text, NOTE_MAX), t = GetServerTime() }
     end
     if ns.UI and ns.UI.Refresh then ns.UI:Refresh() end
 end

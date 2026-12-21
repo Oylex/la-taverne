@@ -1,7 +1,7 @@
 name: Checks
 
-# Every push and pull request: luacheck on the addon (config in .luacheckrc), and the relay
-# simulator (tests/README.md).
+# Every push and pull request: luacheck on the addon (config in .luacheckrc), and the tests: the
+# whole addon in a fake game, the relay simulator (tests/README.md).
 on:
   push:
     branches: ["**"]

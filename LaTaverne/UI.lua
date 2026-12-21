@@ -682,9 +682,9 @@ local function BuildOfficerPanel()
     NewLabel(p, L["For members without La Taverne"]):SetPoint("TOPLEFT", below, "TOPLEFT", 16, -150)
     -- (Checked in RefreshDraft from relayDraft: the rule being edited.)
     local relayChecks = {}
-    for i, job in ipairs(ns.Relay:GetJobs()) do
+    for i, job in ipairs(ns.Relay:GetKnownJobs()) do
         local cb = NewCheckbox(p, ns.Relay.JobText(job), function(self)
-            relayDraft = ns.Alliance.RelayRuleWith(relayDraft, job, self:GetChecked(), ns.Relay:GetJobs())
+            relayDraft = ns.Alliance.RelayRuleWith(relayDraft, job, self:GetChecked(), ns.Relay:GetKnownJobs())
             Changed(true)
         end)
         cb:SetPoint("TOPLEFT", below, "TOPLEFT", 276 + (i - 1) * 180, -144)

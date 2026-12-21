@@ -112,12 +112,13 @@ local function Send(c)
     local now = GetServerTime()
     -- left and age stay within the kind's own length: 1.7.0 drops a call outside it. Sent again
     -- every RESEND, so a longer call still lasts there (its end pushed back each time). L and A:
-    -- the real ones, for the versions that let the length be chosen.
+    -- the real ones, for the versions that let the length be chosen. They drop an age over LONGEST:
+    -- the copy of an availability here (PARTNER) goes on longer than any call, its age stops there.
     local left, age = c.ends - now, now - c.start
     local last = byKey[c.kind].last
     local shortLeft = math.min(left, last)
     local payload = { k = c.kind, z = c.zone, id = c.id, left = shortLeft, age = math.max(0, math.min(age, last - shortLeft)),
-        L = left, A = age, note = c.note } -- (not "n" or "g": Comm's own, for the alliance channel)
+        L = left, A = math.max(0, math.min(age, LONGEST)), note = c.note } -- (not "n" or "g": Comm's own, for the alliance channel)
     if m then payload.p = format("%d %d %d", m, math.floor(x * 10000 + 0.5), math.floor(y * 10000 + 0.5)) end
     -- (a copy for each: the guild channel, and the alliance channel when there is one)
     ns.Comm:Send("CALL", payload, "NORMAL")

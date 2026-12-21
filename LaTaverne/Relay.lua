@@ -200,6 +200,7 @@ end
 -- Why I can't do this job right now (a short code, Relay.WhyText), or nil.
 local function CantReason(job)
     if not ns.db.relay.help then return "off" end
+    if not JOBS[job] then return "module" end -- (its module is off: Options, Modules)
     if loggingOut then return "logout" end
     if not ns.Alliance:IsActive() then return "alliance" end
     -- My guildmates said the allied guilds don't hear me (op unseen): my alliance channel looks
@@ -313,7 +314,7 @@ end
 -- everything I sent (coordination share); parts held back SLOW_PART or more before going out
 -- (held) or refused (failed, and failCodes: [the game's result code] = count); budget warnings.
 -- prefix: [prefix] = ring of seconds, the same per prefix (the game's limit is per prefix).
-local meter = { sec = {}, min = {}, prefix = { [PREFIX] = {} }, peak = 0, items = 0, parts = 0, maxParts = 0, rly = 0, all = 0,
+local meter = { sec = {}, min = {}, prefix = { [PREFIX] = {}, [MAP_PREFIX] = {} }, peak = 0, items = 0, parts = 0, maxParts = 0, rly = 0, all = 0,
     held = 0, failed = 0, failCodes = {}, failKinds = {}, resent = {}, hitLines = 0, lostAgain = 0, warnings = 0, thJobs = {}, failBy = {} }
 -- Per job, since login (the window): thJobs[job] parts held back or refused; failBy[job][kind]
 -- [code] parts refused, by message type and the game's result code.
@@ -485,6 +486,11 @@ function Relay:IsHolding(job)
 end
 
 function Relay:GetJobs() return JOB_ORDER end
+
+-- Every job this version knows, also those whose module is off here: the Setup page edits the
+-- rule for the whole guild, not for this player's modules.
+local KNOWN_JOBS = { "chat", "map" }
+function Relay:GetKnownJobs() return KNOWN_JOBS end
 
 -- Messages out ----------------------------------------------------------------------------------
 
@@ -1429,7 +1435,7 @@ end
 -- Text -----------------------------------------------------------------------------------------
 
 local WHY = {
-    off = "switched off", alliance = "no alliance", channel = "alliance channel not ready",
+    off = "switched off", module = "its module is off", alliance = "no alliance", channel = "alliance channel not ready",
     chat = "allied chat off", info = "Guild Info not read yet", officers = "turned off by the officers",
     broken = "alliance channel not working properly", newer = "a newer relay is in use", instance = "in an instance", raid = "in a raid group",
     away = "away", logout = "logged out", better = "a better relay took over", ["two holders"] = "another relay",
@@ -1450,6 +1456,9 @@ function Relay.JobText(job)
     return L[JOB_NAMES[job] or tostring(job)]
 end
 
+-- The job my state speaks of: the guild chat, or the one left when its module is off.
+local function StateJob() return JOBS.chat and "chat" or JOB_ORDER[1] or "chat" end
+
 -- My state in a few words (Options, Alliance page, minimap tooltip): relaying (green), ready
 -- to (and my tier), or why not (grey).
 function Relay:MyStateText()
@@ -1458,7 +1467,7 @@ function Relay:MyStateText()
         if jobs[job].holding then held[#held + 1] = Relay.JobText(job) end
     end
     if #held > 0 then return "|cff20ff20" .. format(L["Relaying: %s"], table.concat(held, ", ")) .. "|r" end
-    local tier, why = Tier("chat")
+    local tier, why = Tier(StateJob())
     if not tier then return "|cff808080" .. format(L["Not relaying: %s"], Relay.WhyText(why)) .. "|r" end
     local text = Relay.TierText(tier)
     if why then text = text .. ", " .. Relay.WhyText(why) end
@@ -1473,7 +1482,7 @@ function Relay:MyStateShort()
         if jobs[job].holding then held[#held + 1] = Relay.JobText(job) end
     end
     if #held > 0 then return "|cff20ff20" .. format(L["Relaying for the guild: %s"], table.concat(held, ", ")) .. "|r" end
-    local tier, why = Tier("chat")
+    local tier, why = Tier(StateJob())
     -- Paused: orange (it would help, something stops it), grey when I turned it off.
     if not tier then
         return (why == "off" and "|cff808080" or "|cffff9900") .. format(L["Paused (%s)"], Relay.WhyText(why)) .. "|r"
