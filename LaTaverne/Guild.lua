@@ -21,8 +21,18 @@ local function RebuildRoster()
     wipe(roster)
     rosterCount = 0
     if not IsInGuild() then return end
+    local now = GetServerTime()
     for i = 1, GetNumGuildMembers() or 0 do
         local name, rank, rankIndex, level, _, zone, _, _, online, _, classFile = GetGuildRosterInfo(i)
+        -- Offline: when they were last online, from the game (years, months, days, hours: about).
+        local seen
+        if name and not online and GetGuildRosterLastOnline then
+            local years, months, days, hours = GetGuildRosterLastOnline(i)
+            if years or months or days or hours then
+                seen = now - ((years or 0) * 365 * 86400 + (months or 0) * 30 * 86400 + (days or 0) * 86400
+                    + (hours or 0) * 3600)
+            end
+        end
         if name then
             roster[ns.NameKey(name)] = {
                 name = name,
@@ -33,6 +43,7 @@ local function RebuildRoster()
                 online = online and true or false,
                 -- (where the game shows them in the guild roster, while online)
                 zone = online and type(zone) == "string" and zone ~= "" and zone or nil,
+                seen = seen,
             }
             rosterCount = rosterCount + 1
         end

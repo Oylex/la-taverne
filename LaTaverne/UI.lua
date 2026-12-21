@@ -1202,7 +1202,8 @@ local function InitAllianceRow(row, item)
             or (ns.ClassIcon(p.class) .. " |cff9d9d9d" .. p.name .. "|r" .. (tag and ("  |cff8fb8e8[" .. tag .. "]|r") or ""))
         row.name:SetText(name .. ns.PlayerTip.Marks(p.name))
         row.state:SetText(StateText(p))
-        row.seen:SetText(p.seen and Ago(p.seen) or "")
+        -- (offline and nothing known: "unknown", so the column never looks broken)
+        row.seen:SetText(p.seen and Ago(p.seen) or (not p.online and ("|cff808080" .. L["unknown"] .. "|r")) or "")
         if p.online and not p.addon then row:SetAlpha(0.6) end
         row.hit.tooltip = PlayerTooltip(p)
         row.hit.menu = PlayerMenu(p.name, (p.ally or p.relayed) and p.state ~= "confirmed",
@@ -1244,7 +1245,10 @@ local function Collect()
             mine = true, addon = true, guild = myGuild })
     end
     for _, m in ipairs(ns.Guild:GetMembers()) do
-        Add({ name = m.name, class = m.class, level = m.level, online = m.online, mine = true, guild = myGuild })
+        -- (the game's last online for an offline one, kept on their La Taverne row when it's later)
+        local had = m.name and byKey[ns.NameKey(m.name) or ""]
+        if had and m.seen and not had.online and (had.seen or 0) < m.seen then had.seen = m.seen end
+        Add({ name = m.name, class = m.class, level = m.level, online = m.online, seen = m.seen, mine = true, guild = myGuild })
     end
     for _, pl in ipairs(ns.Vouch:GetPlayers()) do Add(Copy(pl, { ally = true, addon = true })) end
     for _, pl in ipairs(ns.Vouch:GetRelayed()) do Add(Copy(pl, { relayed = true })) end
