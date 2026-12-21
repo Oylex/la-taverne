@@ -262,6 +262,14 @@ function Comm:GetVersion(name)
     return name and versions[ns.NameKey(name)]
 end
 
+-- Is this version the latest known (mine, or a newer one heard from someone)?
+function Comm:IsLatest(v)
+    if type(v) ~= "string" or ns.version == "?" then return false end
+    local latest = ns.version
+    if newerSeen and ns.CompareVersions(newerSeen, latest) > 0 then latest = newerSeen end
+    return ns.CompareVersions(v, latest) >= 0
+end
+
 local function NoteVersion(sender, v)
     if type(v) ~= "string" or #v > 16 or not v:match("^%d+%.%d+") then return end
     versions[ns.NameKey(sender)] = v

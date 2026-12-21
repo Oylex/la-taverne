@@ -61,8 +61,8 @@ function PlayerTip.Lines(name, info)
     local tav = {}
     local ver = ns.IsMe(name) and ns.version or ns.Comm:GetVersion(name)
     if ver and ver ~= "?" then
-        local old = ns.version ~= "?" and ns.CompareVersions(ver, ns.version) < 0
-        tav[#tav + 1] = "|cff808080La Taverne v" .. ver .. "|r" .. (old and ("  |cffff9900" .. L["(old version)"] .. "|r") or "")
+        -- (green: the latest known; grey: older)
+        tav[#tav + 1] = (ns.Comm:IsLatest(ver) and "|cff40ff40" or "|cff808080") .. "La Taverne v" .. ver .. "|r"
     elseif heard or (looks and looks.seen) then
         tav[#tav + 1] = "|cff808080La Taverne, " .. L["version not heard yet"] .. "|r" -- (a hello remembered, nothing from them this session yet)
     elseif member and member.online then

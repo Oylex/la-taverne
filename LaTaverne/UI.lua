@@ -1038,10 +1038,9 @@ local function StateText(p)
         end
         if not p.online then return "|cff808080" .. L["offline"] .. "|r" end
         local ver = ns.Comm:GetVersion(p.name)
-        local old = ver and ns.version ~= "?" and ns.CompareVersions(ver, ns.version) < 0
-        -- The version always, and "(old version)" after it in orange when it's behind mine.
+        -- The version always: green when it's the latest known, grey otherwise.
+        if ver and ns.Comm:IsLatest(ver) then return "|cff40ff40La Taverne v" .. ver .. "|r" end
         return "|cff808080" .. (ver and ("La Taverne v" .. ver) or ("La Taverne, " .. L["version not heard yet"])) .. "|r"
-            .. (old and ("  |cffff9900" .. L["(old version)"] .. "|r") or "")
     elseif p.ally then
         if p.remembered then return "|cff808080" .. L["Not heard since you logged in"] .. "|r" end
         local short = VOUCH_SHORT[p.state]
