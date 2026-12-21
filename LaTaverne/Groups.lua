@@ -1492,6 +1492,19 @@ end)
 function Groups:SetComposition(values)
     local l = self:GetMine()
     if not l or type(values) ~= "table" then return false end
+    local ok, err = self:CompositionProblem(values)
+    if not ok then return false, err end
+    l.composition = self:ValidComposition(self:GetSize(l), values)
+    UpdateState(l)
+    self:Broadcast()
+    Changed()
+    return true
+end
+
+-- Whether my group could take that role mix (My group's draft, before Save). Returns ok, error.
+function Groups:CompositionProblem(values)
+    local l = self:GetMine()
+    if not l or type(values) ~= "table" then return false end
     local size = self:GetSize(l)
     local total = 0
     for _, role in ipairs(self.ROLES) do total = total + (tonumber(values[role]) or 0) end
@@ -1509,10 +1522,6 @@ function Groups:SetComposition(values)
             return false, format(L["Already %d %s in the group: keep at least that many."], n, ns.RoleLabel(role))
         end
     end
-    l.composition = self:ValidComposition(size, values)
-    UpdateState(l)
-    self:Broadcast()
-    Changed()
     return true
 end
 

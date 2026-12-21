@@ -1357,9 +1357,9 @@ local function FillListingRow(row, l)
     row.note:ClearAllPoints()
     row.note:SetPoint("TOPLEFT", l.scheduled and row.when or row.title, "BOTTOMLEFT", 0, -4)
     row.note:SetPoint("RIGHT", first, "LEFT", -12, 0)
-    -- The leader, with their favorite star (an allied one: their tag).
-    row.leader:SetText(NameText(l.leader, LeaderClass(l), l.tag) .. " " .. CROWN
-        .. ns.PlayerTip.Marks(l.leader))
+    -- The leader, with their favorite star (an allied one: their tag); me: "(you)" in green.
+    row.leader:SetText(NameText(l.leader, LeaderClass(l), l.tag)
+        .. (ns.IsMe(l.leader) and ("  |cff40ff40" .. L["(you)"] .. "|r") or ns.PlayerTip.Marks(l.leader)))
     -- (the tooltip read when shown: an allied leader's checked state changes while it's listed)
     row.tipLines = function() return GroupRowTip(l) end
     row.tipName = l.leader
@@ -1791,7 +1791,6 @@ local function InitGroupRow(row, l, invite)
         row.status:SetPoint("BOTTOMRIGHT", row.decline, "TOPRIGHT", 0, 3)
         local blocked = JoinBlocked()
         if blocked and CanRemoveMineFirst() then
-            row.status:SetText("|cffff9900" .. L["Your group will be removed."] .. "|r")
             row.button.tooltip = { L["Accept"], "|cffff9900" .. L["Asks first: your group is removed, then you accept."] .. "|r" }
             row.button:SetScript("OnClick", function(button) AcceptInvitation(button, l) end)
         elseif blocked then
@@ -1847,13 +1846,13 @@ local function InitGroupRow(row, l, invite)
         tip[#tip + 1] = L["Shift-click: add a note for the leader."]
         row.button.tooltip = tip
         row.button:SetScript("OnClick", function(button) Join(button, l, IsShiftKeyDown()) end)
+        -- (what happens to my group: in the tooltip, not on the row)
         if CanRemoveMineFirst() then
             tip[#tip + 1] = "|cffff9900" .. L["Asks first: your group is removed, then your request is sent."] .. "|r"
-            row.status:SetText("|cffff9900" .. (ns.Groups:IsLeaderAway(l) and (L["Leader offline"] .. " · ") or "")
-                .. L["Your group will be removed."] .. "|r")
         elseif ns.Groups:GetMine() then
-            row.status:SetText("|cffff9900" .. L["Your group will be removed if you're accepted."] .. "|r")
-        elseif ns.Groups:IsLeaderAway(l) then
+            tip[#tip + 1] = "|cffff9900" .. L["Your group will be removed if you're accepted."] .. "|r"
+        end
+        if ns.Groups:IsLeaderAway(l) then
             -- A request still works: it's sent again when they're back.
             row.status:SetText("|cff808080" .. L["Leader offline"] .. "|r")
         end
@@ -2959,6 +2958,23 @@ function InitPlayerRow(row, e)
         ns.Groups:InviteMember(e.name, e.class, e.level)
     end)
     row.whisper:SetScript("OnClick", function() Whisper(e.name) end)
+    -- Mine (the Group finder): Your availability in Invite's place, green, to its form (as my
+    -- group's row has Your group).
+    row.invite:ClearAllPoints()
+    if e.mine then
+        row.invite:SetPoint("RIGHT", row.whisper, "RIGHT", 0, 0)
+        row.invite:SetText("|cff20ff20" .. L["Your availability"] .. "|r")
+        local fs = row.invite:GetFontString()
+        row.invite:SetWidth(math.max(90, (fs and fs:GetStringWidth() or 90) + 24))
+        row.invite:SetEnabled(true)
+        row.invite:Show()
+        row.invite:SetScript("OnEnter", function(self) ShowTooltip(self, { L["Your availability"], L["Change it, or remove it."] }) end)
+        row.invite:SetScript("OnClick", function() UI.OpenAvailability() end)
+    else
+        row.invite:SetPoint("RIGHT", row.whisper, "LEFT", -10, 0)
+        row.invite:SetText(L["Invite"])
+        row.invite:SetWidth(90)
+    end
 end
 
 local function PlayerRowHeight(e)

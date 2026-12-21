@@ -1079,7 +1079,7 @@ local function BuildCreateForm(parent)
         Planned.PlannedSoonNote()
         ns.Groups:SetLastRole(f.myRole) -- the next form starts with it
         -- My group says it went out (see BuildManageView).
-        UI.justPosted = GetTime()
+        -- (no "posted" line: the group shows on My group at once)
 
         wipe(f.extra)
         f.error = nil
@@ -1844,10 +1844,19 @@ local function BuildManageView(parent)
     local m = CreateFrame("Frame", nil, parent)
     m:SetAllPoints()
 
-    -- Header: the group on the left, "See the other groups" (My group panel) and Remove group
-    -- on the right.
-    local delist = NewButton(m, L["Remove group"], 150)
-    delist:SetPoint("TOPRIGHT", -2, -4)
+    -- Header: the group on the left, Back on the right (My group panel). Bottom right, as on the
+    -- I'm available page: Save (the role mix, the note and the options change only then), and
+    -- Remove group left of it.
+    m.save = NewButton(m, L["Save"], 140, 22)
+    m.save:SetPoint("BOTTOMRIGHT", -2, 2)
+    m.save:SetMotionScriptsWhileDisabled(true)
+    m.save:SetScript("OnEnter", function(self)
+        ShowTooltip(self, { L["Save"], self:IsEnabled() and L["The role mix, the note and the options: the guild sees them once saved."]
+            or ("|cff999999" .. L["Nothing changed."] .. "|r") })
+    end)
+    m.save:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    local delist = NewButton(m, L["Remove group"], 150, 22)
+    delist:SetPoint("RIGHT", m.save, "LEFT", -8, 0)
     delist:SetScript("OnClick", function() ns.Groups:Delist() end)
     m.delist = delist
     -- A La Taverne line about the group for the players who run it (not guild chat), on demand,
@@ -1872,7 +1881,7 @@ local function BuildManageView(parent)
 
     -- Started from a planned group: its backups, invited by hand (a place free, someone missing).
     m.backups = NewButton(m, "", 150)
-    m.backups:SetPoint("BOTTOMRIGHT", -2, 2)
+    m.backups:SetPoint("LEFT", m.guildPost, "RIGHT", 8, 0)
     m.backups:SetScript("OnEnter", function(self)
         ShowTooltip(self, { self:GetText(), L["The planned group's backups: click to invite one, with the role you accepted them as."] })
     end)
@@ -1898,7 +1907,7 @@ local function BuildManageView(parent)
     m.title = NewLabel(m, nil, "GameFontNormalLarge")
     m.titleHit = NewDungeonHover(m, m.title)
     m.title:SetPoint("TOPLEFT", 8, -8)
-    m.title:SetPoint("RIGHT", delist, "LEFT", -10, 0) -- then left of "See the other groups"
+    m.title:SetPoint("RIGHT", m, "RIGHT", -120, 0) -- (then left of Back)
     m.title:SetJustifyH("LEFT")
     m.title:SetWordWrap(false)
 
@@ -1960,7 +1969,7 @@ local function BuildManageView(parent)
     -- Bottom line: errors (red, a few seconds), or "Group posted" right after posting (green).
     m.message = NewLabel(m, nil, "GameFontHighlightSmall")
     m.message:SetPoint("LEFT", m.guildPost, "RIGHT", 16, 0)
-    m.message:SetPoint("RIGHT", m, "RIGHT", -8, 0)
+    m.message:SetPoint("RIGHT", delist, "LEFT", -10, 0)
     m.message:SetJustifyH("LEFT")
     local function ShowError(text)
         m.errorText, m.errorAt = text, GetTime()
@@ -1968,75 +1977,101 @@ local function BuildManageView(parent)
         UI:Refresh()
     end
 
-    -- Looking for: the role mix, changed right away with the arrows.
-    m.mixRow = NewMixRow(m, function(values)
+    -- The draft: what Save sends (the role mix, the note, the options), from my group as it is
+    -- until changed here. Dropped when the page closes (Back, another page): as the I'm available
+    -- form, nothing saves without Save.
+    local draft, draftFor
+    local function Draft()
         local mine = ns.Groups:GetMine()
+        if not mine then return nil end
+        if not draft or draftFor ~= mine.id then
+            draftFor = mine.id
+            draft = { comp = CopyTable(ns.Groups:GetComposition(mine)), note = mine.note or "",
+                newbies = mine.newbies == true, discord = mine.discord == true, channel = mine.discordChannel or "" }
+        end
+        return draft
+    end
+    local function Dirty()
+        local mine, d = ns.Groups:GetMine(), draft
+        if not mine or not d or draftFor ~= mine.id then return false end
+        local comp = ns.Groups:GetComposition(mine)
+        for _, role in ipairs(ns.Groups.ROLES) do
+            if (comp[role] or 0) ~= (d.comp[role] or 0) then return true end
+        end
+        return strtrim(d.note) ~= (mine.note or "") or d.newbies ~= (mine.newbies == true)
+            or d.discord ~= (mine.discord == true)
+            or (d.discord and strtrim(d.channel) ~= (mine.discordChannel or ""))
+    end
+    m:SetScript("OnHide", function() draft, draftFor = nil, nil end)
+
+    -- Looking for: the role mix, with the arrows (saved with Save).
+    m.mixRow = NewMixRow(m, function(values)
+        local mine, d = ns.Groups:GetMine(), Draft()
         if not mine then return end
         values = values or CopyTable(ns.Groups.DEFAULT_COMPOSITION[ns.Groups:GetSize(mine)])
-        local ok, err = ns.Groups:SetComposition(values)
-        if not ok and err then ShowError(err) end
+        local ok, err = ns.Groups:CompositionProblem(values)
+        if not ok then
+            if err then ShowError(err) end
+            return
+        end
+        d.comp = CopyTable(values)
+        UI:Refresh()
     end)
 
-    -- Note, a few lines, editable. Saving shows: a Save button (under the "Note" label) while
-    -- there are unsaved changes, then "Note saved" for a moment. Leaving the field still saves;
-    -- Escape puts the saved note back.
+    -- Note, a few lines (saved with Save).
     local noteLabel = NewLabel(m, L["Note"])
     local noteArea = NewTextArea(m, 460, 52, ns.Groups.NOTE_MAX)
     m.note = noteArea.edit
-
-    local saveNote = NewButton(m, L["Save"], 110, 22)
-    saveNote:SetPoint("TOPLEFT", noteLabel, "BOTTOMLEFT", -2, -8)
-    saveNote:Hide()
-    local savedText = NewLabel(m, "|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t |cff40ff40" .. L["Note saved"] .. "|r", "GameFontHighlightSmall")
-    savedText:SetPoint("LEFT", saveNote, "LEFT", 2, 0)
-    savedText:Hide()
-    local savedAt = 0
-
-    local function SavedNote()
-        local mine = ns.Groups:GetMine()
-        return mine and mine.note or ""
-    end
-    local function Typed() return strtrim(m.note:GetText() or "") end
-    local function UpdateSave()
-        local dirty = Typed() ~= SavedNote()
-        saveNote:SetShown(dirty)
-        if dirty then savedText:Hide() end
-    end
-    local function SaveNote()
-        if Typed() == SavedNote() then return end
-        ns.Groups:SetNote(Typed())
-        saveNote:Hide()
-        savedText:Show()
-        savedAt = GetTime()
-        local stamp = savedAt
-        C_Timer.After(3, function() if savedAt == stamp then savedText:Hide() end end)
-    end
-
-    m.note:SetScript("OnEditFocusLost", SaveNote)
-    m.note:SetScript("OnEscapePressed", function(self)
-        self:SetText(SavedNote())
-        self:ClearFocus()
+    m.note:HookScript("OnTextChanged", function(self, user)
+        local d = user and Draft()
+        if d then
+            d.note = self:GetText() or ""
+            m:RefreshSave()
+        end
     end)
-    saveNote:SetScript("OnClick", function()
-        SaveNote()
-        m.note:ClearFocus()
-    end)
-    -- (after SetScript: SetScript would drop the hooks)
-    m.note:HookScript("OnTextChanged", UpdateSave)
     SetPlaceholder(m.note, L["Example: chain runs, quests welcome"])
 
-    -- Options, changed right away
-    local function SaveOptions()
-        ns.Groups:SetOptions(m.newbies:GetChecked(), m.discord:GetChecked(), m.discordChannel:GetText())
+    -- Options (saved with Save).
+    local function DraftOptions()
+        local d = Draft()
+        if not d then return end
+        d.newbies, d.discord = m.newbies:GetChecked() and true or false, m.discord:GetChecked() and true or false
+        UI:Refresh()
     end
-    m.newbies = NewCheckbox(m, ns.NewbieIcon(16) .. " " .. L["New players welcome"], SaveOptions)
-    m.discord = NewCheckbox(m, ns.DiscordIcon(16) .. " " .. L["Discord required"], SaveOptions)
+    m.newbies = NewCheckbox(m, ns.NewbieIcon(16) .. " " .. L["New players welcome"], DraftOptions)
+    m.discord = NewCheckbox(m, ns.DiscordIcon(16) .. " " .. L["Discord required"], DraftOptions)
     PlaceAfterLabel(m.discord, m.newbies, 28)
     m.discordChannel = NewInput(m, 180, 40)
     PlaceAfterLabel(m.discordChannel, m.discord, 14)
-    m.discordChannel:SetScript("OnEditFocusLost", SaveOptions)
+    m.discordChannel:HookScript("OnTextChanged", function(self, user)
+        local d = user and Draft()
+        if d then
+            d.channel = self:GetText() or ""
+            m:RefreshSave()
+        end
+    end)
     m.discordChannel:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     SetPlaceholder(m.discordChannel, L["Channel name"])
+
+    function m:RefreshSave() self.save:SetEnabled(Dirty()) end
+    m.save:SetScript("OnClick", function()
+        local d = Draft()
+        if not d or not Dirty() then return end
+        local Gr = ns.Groups
+        local ok, err = Gr:SetComposition(d.comp)
+        if not ok then
+            if err then ShowError(err) end
+            return
+        end
+        Gr:SetNote(strtrim(d.note))
+        Gr:SetOptions(d.newbies, d.discord, d.channel)
+        draft, draftFor = nil, nil
+        m.note:ClearFocus()
+        m.discordChannel:ClearFocus()
+        m.savedAt = GetTime()
+        C_Timer.After(4.1, function() if m:IsShown() then UI:Refresh() end end)
+        UI:Refresh()
+    end)
 
     -- Members (with invited and accepted players): mirror of the real party, role editable by
     -- the leader. Inviting someone sits on the header row, like in the create form.
@@ -2117,11 +2152,15 @@ local function BuildManageView(parent)
         self.titleHit.dungeon = mine.dungeon
         self.titleHit.listing = mine
         self.titleHit:Fit()
-        if not self.note:HasFocus() then self.note:SetText(mine.note or "") end
-        self.newbies:SetChecked(mine.newbies == true)
-        self.discord:SetChecked(mine.discord == true)
-        self.discordChannel:SetShown(mine.discord == true)
-        if not self.discordChannel:HasFocus() then self.discordChannel:SetText(mine.discordChannel or "") end
+        -- (the draft while changed here, else the group as it is)
+        local d = (draft and draftFor == mine.id) and draft or nil
+        if not self.note:HasFocus() then self.note:SetText(d and d.note or mine.note or "") end
+        local discord = (d and d.discord) or (not d and mine.discord == true)
+        self.newbies:SetChecked(d and d.newbies or (not d and mine.newbies == true))
+        self.discord:SetChecked(discord)
+        self.discordChannel:SetShown(discord)
+        if not self.discordChannel:HasFocus() then self.discordChannel:SetText(d and d.channel or mine.discordChannel or "") end
+        self:RefreshSave()
 
         local state = ns.Groups:GetState(mine)
         local kind
@@ -2134,7 +2173,7 @@ local function BuildManageView(parent)
         end
         self:SetBanner(kind)
         local size = ns.Groups:GetSize(mine)
-        self.mixRow:SetMix(ns.Groups:GetComposition(mine), size, ns.Groups:MissingRoles(mine))
+        self.mixRow:SetMix(d and d.comp or ns.Groups:GetComposition(mine), size, ns.Groups:MissingRoles(mine))
 
         local entries = MemberEntries(mine)
         self:Place(kind ~= nil, MemberRows(entries))
@@ -2146,7 +2185,9 @@ local function BuildManageView(parent)
         local backups = mine.plan and Planned.PlanBackups(mine) or {}
         self.backups:SetShown(#backups > 0)
         self.backups:SetText(format(L["Backups (%d)"], #backups))
-        self.message:SetPoint("RIGHT", #backups > 0 and self.backups or self, #backups > 0 and "LEFT" or "RIGHT", -8, 0)
+        self.message:ClearAllPoints()
+        self.message:SetPoint("LEFT", #backups > 0 and self.backups or self.guildPost, "RIGHT", 16, 0)
+        self.message:SetPoint("RIGHT", self.delist, "LEFT", -10, 0)
         self.guildPost:SetEnabled(ns.Groups:CanPostInGuild())
         -- Greyed for a while (the group's first 5 minutes, or since the last announce): back on
         -- by itself.
@@ -2161,12 +2202,8 @@ local function BuildManageView(parent)
             self.message:SetText("|cffff4040" .. L["You're not the party leader: La Taverne can't invite. Get the lead back, or remove your group."] .. "|r")
         elseif self.errorText and GetTime() - self.errorAt < 6 then
             self.message:SetText("|cffff4040" .. self.errorText .. "|r")
-        elseif UI.justPosted and GetTime() - UI.justPosted < 8 then
-            self.message:SetText("|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t |cff40ff40" .. L["Group posted: the guild sees it in Groups."] .. "|r")
-            if not self.postedTimer then
-                self.postedTimer = true
-                C_Timer.After(8.1, function() self.postedTimer = nil UI:Refresh() end)
-            end
+        elseif self.savedAt and GetTime() - self.savedAt < 4 then
+            self.message:SetText("|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t |cff40ff40" .. L["Changes saved"] .. "|r")
         else
             self.message:SetText("")
         end
@@ -2276,15 +2313,10 @@ local function BuildMyGroupPanel()
     p.manage = BuildManageView(p)
     p.member = BuildMemberView(p)
 
-    -- In the header, top right: the other groups, and the invitations waiting there (leader:
-    -- left of Remove group; member: in the corner). Browse has "My group" in that corner.
-    p.others = NewButton(p, "", 180)
+    -- In the header, top right: Back to the Group finder (as on the I'm available page).
+    p.others = NewButton(p, L["Back"], 110)
+    p.others:SetPoint("TOPRIGHT", -2, -4)
     p.others:SetScript("OnClick", function() UI:ShowPage("browse") end)
-    p.others:SetScript("OnEnter", function(self)
-        ShowTooltip(self, { L["See the other groups"],
-            L["Open groups and invitations. Your group stays as it is."] })
-    end)
-    p.others:SetScript("OnLeave", function() GameTooltip:Hide() end)
     p.manage.title:SetPoint("RIGHT", p.others, "LEFT", -10, 0)
     p.member.title:SetPoint("RIGHT", p.others, "LEFT", -10, 0)
 
@@ -2298,17 +2330,6 @@ local function BuildMyGroupPanel()
         self.member:SetShown(joined ~= nil)
         self.form:SetShown(mine == nil and joined == nil)
         self.others:SetShown(mine ~= nil or joined ~= nil)
-        self.others:ClearAllPoints()
-        if mine then
-            self.others:SetPoint("RIGHT", self.manage.delist, "LEFT", -6, 0)
-        else
-            self.others:SetPoint("TOPRIGHT", -2, -4)
-        end
-        local invites = #ns.Groups:GetInvitations()
-        self.others:SetText(invites > 0
-            and ("|TInterface\\RaidFrame\\ReadyCheck-Waiting:14:14|t " .. format(L["Invitations waiting (%d): see the groups"], invites))
-            or L["See the other groups"])
-        self.others:SetWidth(math.max(170, self.others:GetFontString():GetStringWidth() + 30))
         if mine then
             self.manage:Refresh(mine)
         elseif joined then
