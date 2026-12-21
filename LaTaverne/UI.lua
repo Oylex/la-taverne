@@ -1042,7 +1042,7 @@ local function StateText(p)
         if ver and ns.Comm:IsLatest(ver) then return "|cff40ff40La Taverne v" .. ver .. "|r" end
         return "|cff808080" .. (ver and ("La Taverne v" .. ver) or ("La Taverne, " .. L["version not heard yet"])) .. "|r"
     elseif p.ally then
-        if p.remembered then return "|cff808080" .. L["Not heard since you logged in"] .. "|r" end
+        if p.remembered then return "|cff808080" .. L["offline"] .. "|r" end
         -- Verified: nothing to say on the row (the tooltip says how); only what isn't is shown.
         local short = p.state ~= "confirmed" and VOUCH_SHORT[p.state]
         -- Their La Taverne version first (as for guildmates), then whether they're checked.
@@ -1053,7 +1053,7 @@ local function StateText(p)
             or ("|cff808080" .. (p.state and L["Checking..."] or L["not checked yet"]) .. "|r"))
             .. ((p.hidden or 0) > 0 and ("  |cffff4040" .. format(L["%d hidden"], p.hidden) .. "|r") or "")
     end
-    return "|cff808080" .. L["Not heard since you logged in"] .. "|r"
+    return "|cff808080" .. L["offline"] .. "|r"
 end
 
 local function PlayerTooltip(p)
@@ -1067,7 +1067,7 @@ local function PlayerTooltip(p)
         tip = ns.PlayerTip.Lines(p.name, { class = p.class, level = p.level, tag = p.tag, guild = p.guild,
             offline = not p.online, stateLines = state })
     elseif p.ally then
-        local state = { p.remembered and L["Seen before, not heard from since you logged in."] or ns.Vouch.StateText(p) }
+        local state = { not p.remembered and ns.Vouch.StateText(p) or nil } -- (offline: the tooltip says so, and when they were last heard)
         if (p.hidden or 0) > 0 then state[#state + 1] = format(L["%d messages hidden this session."], p.hidden) end
         if p.seen then state[#state + 1] = L["Last heard from:"] .. " " .. Ago(p.seen) end
         if not p.remembered then AddTierLine(state, p.tierLine) end

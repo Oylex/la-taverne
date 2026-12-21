@@ -1156,8 +1156,6 @@ if GetLocale() == "frFR" then
     L["%d groups"] = "%d groupes"
     L["1 available"] = "1 disponible"
     L["%d available"] = "%d disponibles"
-    L["Not heard since you logged in"] = "Pas entendu depuis votre connexion"
-    L["Seen before, not heard from since you logged in."] = "Déjà vu avant, pas entendu depuis votre connexion."
     L["Last heard from:"] = "Dernier signe :"
     L["Your group is posted (%s): the available players who fit it are below."] = "Votre groupe est publié (%s) : les joueurs disponibles qui lui conviennent sont en dessous."
     L["Your group is posted (%s): no need to be available."] = "Votre groupe est publié (%s) : pas besoin d'être disponible."
