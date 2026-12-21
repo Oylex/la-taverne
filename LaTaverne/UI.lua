@@ -1396,7 +1396,15 @@ function BuildNetworkPanel()
             wipe(p.order)
             p:Refresh()
         end)
+        -- (the guilds never seen last, as in the list below)
+        local guilds = {}
         for _, g in ipairs(Guilds()) do
+            if not p.neverSeen[g.key] then guilds[#guilds + 1] = g end
+        end
+        for _, g in ipairs(Guilds()) do
+            if p.neverSeen[g.key] then guilds[#guilds + 1] = g end
+        end
+        for _, g in ipairs(guilds) do
             local radio = root:CreateRadio(g.name .. "  |cff8fb8e8[" .. (g.tag or "?") .. "]|r", function() return p.guildFilter == g.key end, function()
                 p.guildFilter = g.key
                 wipe(p.order)
