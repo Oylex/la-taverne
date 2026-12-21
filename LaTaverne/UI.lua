@@ -973,7 +973,7 @@ local VOUCH_SHORT = {
 }
 
 -- A relayed player's (Vouch.lua: a member without La Taverne, heard through their guild's
--- relay) the same way. confirmed: "talks in their guild chat" when their relay vouched for them.
+-- relay) the same way. (only the states that aren't verified show).
 local RELAYED_SHORT = {
     confirmed = { READY_ICON, "20ff20", "confirmed" },
     unverified = { WAIT_ICON, "ff9900", "not checked" },
@@ -1026,11 +1026,11 @@ local FOLD_CLOSED = "|TInterface\\Buttons\\UI-PlusButton-Up:16:16|t "
 -- The middle column: what La Taverne knows of them.
 local function StateText(p)
     if p.relayed then
-        local short = RELAYED_SHORT[p.state]
-        local label = short and L[short[3]]
-        if p.state == "confirmed" and p.source == "relay" then label = L["talks in their guild chat"] end
-        return LYNX_GREY .. ((short and (short[1] .. " |cff" .. short[2] .. label .. "|r"))
-            or ("|cff808080" .. L["on the map only"] .. "|r"))
+        -- "Without La Taverne" as for guildmates, then only a state that isn't verified (the
+        -- tooltip says how they were, or that they're only on the map).
+        local short = p.state ~= "confirmed" and RELAYED_SHORT[p.state]
+        return LYNX_GREY .. "|cff808080" .. L["Without La Taverne"] .. "|r"
+            .. (short and ("  " .. short[1] .. " |cff" .. short[2] .. L[short[3]] .. "|r") or "")
             .. ((p.hidden or 0) > 0 and ("  |cffff4040" .. format(L["%d hidden"], p.hidden) .. "|r") or "")
     elseif p.mine then
         if not p.addon then

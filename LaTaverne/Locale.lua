@@ -1540,8 +1540,6 @@ if GetLocale() == "frFR" then
     L["Kept %s more."] = "Gardé encore %s."
     L["Asked again in %s at the earliest."] = "Redemandé dans %s au plus tôt."
     L["Asked again at their next message."] = "Redemandé à son prochain message."
-    L["talks in their guild chat"] = "parle dans son chat de guilde"
-    L["on the map only"] = "sur la carte seulement"
     L["Doesn't run La Taverne: their guild chat and map position reach you through their guild's relay."] = "N'utilise pas La Taverne : son chat de guilde et sa position sur la carte vous parviennent par le relais de sa guilde."
     L["Without La Taverne"] = "Sans La Taverne"
     L["Also adds each allied player's vouching tier to their tooltip on the Alliance tab: 1, seen first-hand; 2, told by someone you vouch for; 3, their claim only."] = "Ajoute aussi le niveau de vérification de chaque joueur allié à son infobulle dans l'onglet Alliance : 1, vu de vos yeux ; 2, dit par quelqu'un dont vous vous portez garant ; 3, sa parole seulement."
