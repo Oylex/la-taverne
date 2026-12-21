@@ -1904,7 +1904,7 @@ if GetLocale() == "frFR" then
     L["Search a player..."] = "Chercher un joueur..."
     L["All guilds"] = "Toutes les guildes"
     L["Guilds (%d)"] = "Guildes (%d)"
-    L["Players (%d)"] = "Joueurs (%d)"
+    L["Online (%d)"] = "En ligne (%d)"
     L["No player matches."] = "Aucun joueur ne correspond."
     L["Right-click: favorite, note, whisper, invite."] = "Clic droit : favori, note, chuchoter, inviter."
     L["Right-click: /who, favorite, note, whisper, invite."] = "Clic droit : /who, favori, note, chuchoter, inviter."

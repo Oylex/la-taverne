@@ -1641,7 +1641,7 @@ function BuildNetworkPanel()
             for _, pl in ipairs(Sorted(favOn, "favOn")) do rows[#rows + 1] = { kind = "player", player = pl } end
             for _, pl in ipairs(Sorted(favOff, "favOff")) do rows[#rows + 1] = { kind = "player", player = pl } end
         end
-        if Head(rows, "players", format(L["Players (%d)"], #online)) then
+        if Head(rows, "players", format(L["Online (%d)"], #online)) then
             if #online == 0 then
                 rows[#rows + 1] = { kind = "note", text = (needle ~= "" or self.guildFilter) and L["No player matches."]
                     or L["Nobody online right now."] }
