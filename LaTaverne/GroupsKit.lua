@@ -10,7 +10,7 @@ local UI = ns.UI
 local L = ns.L
 local K = ns.UIKit
 local Ago, BoxBackdrop, CROWN, ClassColored, LeaderClass, LevelLine = K.Ago, K.BoxBackdrop, K.CROWN, K.ClassColored, K.LeaderClass, K.LevelLine
-local MyClass, NameText, NewButton, NewCheckbox, NewIconButton, NewInfoIcon = K.MyClass, K.NameText, K.NewButton, K.NewCheckbox, K.NewIconButton, K.NewInfoIcon
+local MyClass, NameText, NewButton, NewIconButton, NewInfoIcon = K.MyClass, K.NameText, K.NewButton, K.NewIconButton, K.NewInfoIcon
 local NewInput, NewLabel, NewPageTitle, NewScrollList, RoleText, RowBackground = K.NewInput, K.NewLabel, K.NewPageTitle, K.NewScrollList, K.RoleText, K.RowBackground
 local SECTION_FONT, ScrollToStart, SetListData, SetPlaceholder, ShowTooltip, Whisper = K.SECTION_FONT, K.ScrollToStart, K.SetListData, K.SetPlaceholder, K.ShowTooltip, K.Whisper
 
@@ -2864,11 +2864,6 @@ function InitPlayerRow(row, e)
         row.toggle.line:SetPoint("TOPLEFT", row.toggle.text, "BOTTOMLEFT", 0, -4)
         row.toggle.line:SetPoint("RIGHT", row.toggle, "RIGHT", 0, 0)
         row.toggle:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-        -- "Only those who fit my group", on the Available players header (with my group open).
-        row.toggle.fit = NewCheckbox(row.toggle, L["Only those who fit my group"], function(self)
-            if row.onFit then row.onFit(self:GetChecked() and true or false) end
-        end)
-        row.toggle.fit:SetPoint("LEFT", row.toggle.text, "RIGHT", 16, 0)
 
         row.message = NewLabel(row, "", "GameFontDisable")
         row.message:SetPoint("TOPLEFT", 12, -4)
@@ -2883,9 +2878,6 @@ function InitPlayerRow(row, e)
             or "|TInterface\\Buttons\\UI-PlusButton-Up:16:16|t ")
             .. format(e.label, e.count))
         row.toggle:SetScript("OnClick", e.onClick)
-        row.onFit = e.onFit
-        row.toggle.fit:SetShown(e.onFit ~= nil)
-        row.toggle.fit:SetChecked(e.fitChecked == true)
         return
     elseif e.kind == "message" then
         row.message:SetText(e.text)

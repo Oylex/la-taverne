@@ -280,12 +280,12 @@ local function BuildFinderPanel()
     p.newbie:SetPoint("LEFT", 264, 0)
     K.WithTooltip(p.newbie, { L["I'm a new player"], L["Leaders see it with your request."] })
 
-    -- Filters, on three lines. 1: what (all / dungeons / raids / battlegrounds / activities) and
-    -- one of them. 2: who. 3: the checkboxes, and Reset (with how many filters are on).
+    -- Filters, on two lines. 1: what (all / dungeons / raids / battlegrounds / activities) and
+    -- one of them. 2: the checkboxes, and Reset (with how many filters are on).
     local fp = CreateFrame("Frame", nil, p, "BackdropTemplate")
     fp:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -2)
     fp:SetPoint("RIGHT", p, "RIGHT", -2, 0)
-    fp:SetHeight(92)
+    fp:SetHeight(64)
     K.BoxBackdrop(fp, { 1, 0.82, 0, 0.12 }, { 1, 0.82, 0, 0.8 })
     p.filterPanel = fp
 
@@ -325,13 +325,6 @@ local function BuildFinderPanel()
         end
     end)
 
-    fp.who = G.NewSwitch(fp, nil, {
-        { text = L["Groups and players"], value = "all" },
-        { text = L["Groups"], value = "groups", tip = L["Only groups looking for players."] },
-        { text = L["Players"], value = "players", tip = L["Only players looking for a group."] },
-    }, function() return Gr:GetWho() end, function(who) Gr:SetWho(who) end)
-    fp.who:SetPoint("TOPLEFT", 8, -36)
-
     local function FilterCheck(text, tip, get, set)
         local cb = K.NewCheckbox(fp, text, function(self) set(self:GetChecked()) end)
         cb:SetScript("OnEnter", function(self) K.ShowTooltip(self, { text, tip }) end)
@@ -349,21 +342,16 @@ local function BuildFinderPanel()
         function() return Gr:GetFilters().zone == true end, function(on) Gr:SetFilter("zone", on) end)
     K.PlaceAfterLabel(fp.zone, fp.level, 20)
     fp.zone:SetMotionScriptsWhileDisabled(true)
-    -- While I lead an open group: available players who don't fit it fold away.
-    fp.fit = FilterCheck(L["Only those who fit my group"], L["Available players who could fill a spot in your group: a role it misses, and a dungeon they want."],
-        function() return ns.db.playersFitOnly ~= false end, function(on) ns.db.playersFitOnly = on UI:Refresh() end)
-    K.PlaceAfterLabel(fp.fit, fp.zone, 20)
 
     local reset = K.NewButton(fp, L["Reset"], 120, 22)
-    -- (on the Groups / Players row's right end: the boxes' row is full with a long language)
-    reset:SetPoint("TOPRIGHT", -8, -37)
+    -- (the boxes' row's right end)
+    reset:SetPoint("BOTTOMRIGHT", -8, 6)
     reset:SetScript("OnClick", function() Gr:ClearFilters() end)
     K.WithTooltip(reset, { L["Reset"], L["Shows everything again: all, no dungeon or type chosen, every box unticked. Your roles and New player stay."] })
     fp.reset = reset
 
-    function fp:Refresh(canFit)
+    function fp:Refresh()
         self.kind:Update()
-        self.who:Update()
         local kind = Gr:GetBrowseKind()
         local list = kind ~= "all" and kind ~= "activities"
         self.dungeons:SetShown(list)
@@ -373,7 +361,7 @@ local function BuildFinderPanel()
             self.dungeons:Update()
         end
         if kind == "activities" then self.types:GenerateMenu() end
-        for _, cb in ipairs({ self.role, self.level, self.zone, self.fit }) do cb:SetChecked(cb.get()) end
+        for _, cb in ipairs({ self.role, self.level, self.zone }) do cb:SetChecked(cb.get()) end
         -- (in an instance: no zone to match; greyed, the tooltip says so)
         local zone = ns.MyZone()
         self.zone:SetEnabled(zone ~= nil)
@@ -383,7 +371,6 @@ local function BuildFinderPanel()
             self.zone:SetScript("OnEnter", function(b) K.ShowTooltip(b, { L["In my zone"],
                 L["Only what's in the zone you're in: activities and calls there, players available there. Dungeons, raids, battlegrounds and anything without a zone are hidden."] }) end)
         end
-        self.fit:SetShown(canFit and Gr:GetWho() ~= "groups")
         local n = Gr:CountFilters()
         self.reset:SetText(n > 0 and format(L["Reset (%d)"], n) or L["Reset"])
         self.reset:SetAlpha(n > 0 and 1 or 0.5)
@@ -459,7 +446,6 @@ local function BuildFinderPanel()
     -- The list, built from the groups, the planned groups, the available players and the calls.
     function p:Build()
         local P, C = ns.Players, ns.Calls
-        local who = Gr:GetWho()
         local kind = Gr:GetBrowseKind()
         local zoneOn = Gr:ZoneFilterOn()
         local zone = ns.MyZone()
@@ -469,9 +455,8 @@ local function BuildFinderPanel()
         local list = {}
 
         -- Groups (and planned groups), as on the old group list.
-        local invitations, active, busy, planned, withMe, soon = {}, {}, {}, {}, 0, {}
-        if who ~= "players" then
-            invitations = Gr:GetInvitations()
+        local invitations, active, busy, planned, withMe, soon = Gr:GetInvitations(), {}, {}, {}, 0, {}
+        do
             local invited = {}
             for _, l in ipairs(invitations) do invited[l.id] = true end
             local later, laterBusy = {}, {}
@@ -527,14 +512,11 @@ local function BuildFinderPanel()
 
         -- Players: available ones (here: named my zone), the others online. Calls: in my zone,
         -- elsewhere (activities and all only: a call is no dungeon).
-        local here, players, misfits = {}, {}, {}
+        local here, players = {}, {}
         local listed = {} -- name key -> the available player's entry (a quest partner call joins it)
         local favOnline = {}
         local Fav = ns.Favorites
-        local mine = Gr:GetMine()
-        local canFit = mine ~= nil and Gr:IsOpen(mine)
-        local fitOnly = canFit and ns.db.playersFitOnly ~= false
-        if who ~= "groups" then
+        do
             for _, e in ipairs(P:GetOnline()) do
                 e.kind, e.board, e.partnerCall = "player", "player", nil
                 local fav = Fav.Is(e.name)
@@ -544,8 +526,6 @@ local function BuildFinderPanel()
                     if kind == "all" and not zoneOn and fav then favOnline[#favOnline + 1] = e end
                 elseif not PlayerPasses(e.avail) then
                     filtered = filtered + 1
-                elseif fitOnly and not P:FitsGroup(e.avail, mine) then
-                    misfits[#misfits + 1] = e
                 elseif zone and not inside and FinderPage.NamesMyZone(e.avail) then
                     here[#here + 1] = e
                     listed[ns.NameKey(e.name)] = e
@@ -599,7 +579,7 @@ local function BuildFinderPanel()
             list[#list + 1] = Separator(L["You're invited"])
             for _, l in ipairs(invitations) do list[#list + 1] = { board = "group", listing = l, invite = true } end
         end
-        here, players, misfits = FavoritesFirst(here), FavoritesFirst(players), FavoritesFirst(misfits)
+        here, players = FavoritesFirst(here), FavoritesFirst(players)
         -- 2. Right now, here: calls in my zone, then players available there.
         if #callsHere + #here > 0 then
             list[#list + 1] = Separator(format(L["Right now in %s"], ns.ZoneName(zone) or "?"))
@@ -611,13 +591,10 @@ local function BuildFinderPanel()
             list[#list + 1] = Separator(format(L["Groups looking for players (%d)"], #active))
             for _, e in ipairs(active) do list[#list + 1] = e end
         end
-        -- 4. Players looking for a group (those who don't fit my group: folded after them).
+        -- 4. Players looking for a group (those who fit my group: on My group too).
         if #players > 0 then
             list[#list + 1] = Separator(format(L["Players looking for a group (%d)"], #players))
             for _, e in ipairs(players) do list[#list + 1] = e end
-        end
-        if #misfits > 0 then
-            Fold("misfits", L["Available, but not for your group (%d)"], #misfits, misfits, list)
         end
         -- 5. Folded: planned, in progress or full, calls elsewhere, others online.
         if #planned > 0 then
@@ -680,7 +657,7 @@ local function BuildFinderPanel()
         end
         self.callRows = #callsHere > 0 or (#callsElsewhere > 0 and p.unfolded.calls == true)
         self.callCount = #C:All() + (C:Mine() and 1 or 0)
-        return list, filtered, canFit
+        return list, filtered
     end
 
     function p:Refresh()
@@ -693,8 +670,8 @@ local function BuildFinderPanel()
             button:SetChecked(myRoles[role] == true)
         end
         self.newbie:SetChecked(Gr:IsNewPlayer())
-        local list, filtered, canFit = self:Build()
-        fp:Refresh(canFit)
+        local list, filtered = self:Build()
+        fp:Refresh()
         self.hidden:SetText(filtered > 0 and format(L["(%d hidden)"], filtered) or "")
         self.hiddenHit:SetShown(filtered > 0)
         self.empty:SetText(filtered > 0 and L["Nothing matches your filters."] or L["Nothing here right now."])

@@ -381,29 +381,18 @@ function Groups:InMyZone(l)
     return ns.IsActivity(l.dungeon) and Groups.IsMyZone(l.zone)
 end
 
--- What the Group finder lists: "all" (groups and players), "groups" or "players".
-local WHO = { groups = true, players = true }
-function Groups:GetWho()
-    local who = self:GetFilters().who
-    return WHO[who] and who or "all"
-end
-
-function Groups:SetWho(who)
-    self:GetFilters().who = WHO[who] and who or nil
-    Changed()
-end
-
 -- How many filters are on: a kind, a dungeon or type, each checkbox.
 function Groups:CountFilters()
     local f = self:GetFilters()
     return (self:GetBrowseKind() ~= "all" and 1 or 0) + (self:GetSubFilter() and 1 or 0)
         + (f.role and 1 or 0) + (f.level and 1 or 0) + (self:ZoneFilterOn() and 1 or 0)
-        + (self:GetWho() ~= "all" and 1 or 0)
+
 end
 
 -- Everything back to all (my roles and "new player" stay).
 function Groups:ClearFilters()
     local f = self:GetFilters()
+    -- (who: the Groups / Players switch of older versions, gone)
     f.kind, f.sub, f.role, f.level, f.zone, f.who = nil, nil, nil, nil, nil, nil
     Changed()
 end
