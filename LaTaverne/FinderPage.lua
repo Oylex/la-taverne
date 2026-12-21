@@ -505,10 +505,11 @@ local function BuildFinderPanel()
                 local entry = { board = "group", listing = l }
                 if invited[l.id] then
                     -- (on top)
-                elseif mineOrIn then
-                    active[#active + 1] = entry
                 elseif not Gr:PassesFilters(l) and not (focus and focus.id == l.id) then
                     filtered = filtered + 1
+                elseif mineOrIn then
+                    -- (mine, or one I'm in: on top of the groups, open or not, when the filters let it)
+                    active[#active + 1] = entry
                 elseif state ~= "running" and state ~= "full" then
                     -- (activities after dungeons)
                     if Gr:IsActivity(l) then later[#later + 1] = entry else active[#active + 1] = entry end
@@ -576,10 +577,12 @@ local function BuildFinderPanel()
             end
         end
         -- Me, available (not while paused in a dungeon: the others don't see me then), as the
-        -- others see me, first of my part of the list, whatever the filters (as my group).
+        -- others see me, first of my part of the list, when the filters let me (as my group).
         do
             local a = not P:IsPaused() and P:MyEntry()
-            if a then
+            if a and not PlayerPasses(a) then
+                filtered = filtered + 1
+            elseif a then
                 local e = { kind = "player", board = "player", key = a.key, name = a.name, class = a.class,
                     level = a.level, tier = "available", avail = a, mine = true }
                 if kind == "all" and zone and not inside and FinderPage.NamesMyZone(a) then
