@@ -1387,7 +1387,9 @@ function BuildNetworkPanel()
         else
             text = "|cff808080" .. L["nobody"] .. "|r"
         end
-        return format(L[RELAY_LABEL[job] or "Relay: %s"], text), entry
+        -- The label in gold, the name after it as is: easy to tell apart at a glance.
+        local label = L[RELAY_LABEL[job] or "Relay: %s"]:gsub("%%s", "|r%%s")
+        return format("|cffffd100" .. label, text), entry
     end
 
     -- The guilds of the setup, mine first then the setup's order: { name, tag, mine, key }.
