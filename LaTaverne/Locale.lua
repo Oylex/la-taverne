@@ -963,6 +963,7 @@ if GetLocale() == "frFR" then
     L["Post a group or say you're available."] = "Publier un groupe ou dire que vous êtes disponible."
     L["Click: call now, for %d min. Right-click: another length."] = "Clic : appeler maintenant, pour %d min. Clic droit : une autre durée."
     L["Stop my call"] = "Arrêter mon appel"
+    L["Where it was called: they may have moved since."] = "Là où l'appel a été fait : le joueur a pu bouger depuis."
     -- Recruiting page (plan 24)
     L["Recruiting for %s"] = "Recruter pour %s"
     L["You're not available: they don't see you."] = "Vous n'êtes pas disponible : ils ne vous voient pas."

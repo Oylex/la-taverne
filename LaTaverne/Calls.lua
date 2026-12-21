@@ -41,13 +41,14 @@ local BADGE_AT = 11     -- the badge's centre, right and up from the dot's
 local PIN = "LaTaverneZoneCallPin"
 
 -- The calls: key (sent), text, seconds it lasts by default (the most 1.7.0 takes), its icon,
--- its ring colour on the map.
+-- its ring colour on the map. fixed: its marker stays where it was called (the elite's camp, the
+-- fire), not on its player's dot; the others follow their player (someone attacked runs).
 local KINDS = {
-    { key = "HELP", text = L["Help: hard quest / elite"], last = 600,
+    { key = "HELP", text = L["Help: hard quest / elite"], last = 600, fixed = true,
       icon = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull", color = { 1, 0.82, 0 } },
     { key = "PVP", text = L["Help: under attack (PvP)"], last = 180,
       icon = "Interface\\Icons\\Ability_DualWield", color = { 1, 0.2, 0.2 } },
-    { key = "FIRE", text = L["Campfire / buffs"], last = 180,
+    { key = "FIRE", text = L["Campfire / buffs"], last = 180, fixed = true,
       icon = "Interface\\Icons\\Spell_Fire_Fire", color = { 1, 0.5, 0.1 } },
     -- (from 1.9.0, and sent only as the compatibility copy of an availability here: never offered)
     { key = "PARTNER", text = L["Looking for a quest partner"], last = 600, legacy = true,
@@ -106,6 +107,8 @@ end
 
 local function Send(c)
     local m, x, y = ns.AllyMap.Here()
+    -- (a fixed call: where it was called, each time it's sent again)
+    if byKey[c.kind].fixed and c.m then m, x, y = c.m, c.x, c.y end
     local now = GetServerTime()
     -- left and age stay within the kind's own length: 1.7.0 drops a call outside it. Sent again
     -- every RESEND, so a longer call still lasts there (its end pushed back each time). L and A:
@@ -151,6 +154,7 @@ function Calls:Start(kindKey, seconds, note)
     -- (kept as typed; cleaned where it's shown)
     note = type(note) == "string" and strtrim(note) ~= "" and strtrim(note) or nil
     s.call = { kind = k.key, zone = zone, id = s.callId, start = now, ends = now + last, note = note }
+    if k.fixed then s.call.m, s.call.x, s.call.y = ns.AllyMap.Here() end -- (kept: a /reload keeps the place)
     s.lastStart = now
     endAgain = nil -- (the new call replaces the old one on the others' maps)
     Send(s.call)
@@ -492,9 +496,11 @@ local function Shown()
     local m, x, y = ns.AllyMap.Here()
     if c then
         local now, server = GetTime(), GetServerTime()
+        local fixed = byKey[c.kind].fixed and c.m
         out[#out + 1] = { key = "me", name = ns.FullName("player"), mine = true, kind = c.kind, zone = c.zone,
             note = CleanNote(c.note),
-            m = m, x = x, y = y, start = now - (server - c.start), ends = now + (c.ends - server) }
+            m = fixed and c.m or m, x = fixed and c.x or x, y = fixed and c.y or y,
+            start = now - (server - c.start), ends = now + (c.ends - server) }
     else
         local zone, activity = Calls:MyHere()
         if zone then
@@ -558,6 +564,7 @@ local function ShowTooltip(pin)
     local now = GetTime()
     GameTooltip:AddLine(format(L["Called %s, ends in %d min"], Ago(now - e.start), math.max(1, math.ceil((e.ends - now) / 60))),
         0.8, 0.8, 0.8)
+    if k.fixed and e.m then GameTooltip:AddLine(L["Where it was called: they may have moved since."], 0.8, 0.8, 0.8, true) end
     if e.mine then
         GameTooltip:AddLine(L["Click: open the Group finder."], 0.6, 0.6, 0.6)
     else
@@ -644,7 +651,11 @@ local registered = false
 -- call was made.
 local function Place(e, shown)
     local m, x, y
-    if e.mine then
+    local k = e.kind and byKey[e.kind]
+    if k and k.fixed and e.m and not e.here then
+        -- (a fixed call: its own place; its player's dot shows where they are now)
+        m, x, y = e.m, e.x, e.y
+    elseif e.mine then
         m, x, y = ns.AllyMap.Here()
     else
         m, x, y = ns.AllyMap:Where(e.name)
