@@ -12,9 +12,9 @@ ns.PerfMark("FinderPage")
 --   - The roles I can play and "new player" (what I offer when I ask to join), then the filters:
 --     what (all, dungeons, raids, battlegrounds, activities, and one of them), needs my role, at
 --     my level, in my zone (strict: only what names the zone I'm in).
---   - The list, top to bottom: invitations; Right now, here (calls in my zone, players available
+--   - The list, top to bottom: invitations; Right now, here ("All" only: calls in my zone, players available
 --     who named it); groups looking for players; players looking for a group; folded: planned
---     groups, in progress or full, calls elsewhere, others online.
+--     groups, in progress or full, calls elsewhere ("All" only), others online.
 -- Each row is the one its old page had (GroupsKit.lua's group and player rows, ZonePage.lua's call
 -- rows), with its own buttons. Nothing new on the wire: the same data, the same messages.
 
@@ -600,7 +600,8 @@ local function BuildFinderPanel()
         end
 
         -- Players: available ones (here: named my zone), the others online. Calls: in my zone,
-        -- elsewhere (activities and all only: a call is no dungeon).
+        -- elsewhere. Right now, here and the calls: on "All" only, the page's overview; with a
+        -- kind chosen, the players available here are in the players' list like the others.
         local here, players = {}, {}
         local listed = {} -- name key -> the available player's entry (a quest partner call joins it)
         local favOnline = {}
@@ -615,7 +616,7 @@ local function BuildFinderPanel()
                     if kind == "all" and not zoneOn and fav then favOnline[#favOnline + 1] = e end
                 elseif not PlayerPasses(e.avail) then
                     filtered = filtered + 1
-                elseif zone and not inside and FinderPage.NamesMyZone(e.avail) then
+                elseif kind == "all" and zone and not inside and FinderPage.NamesMyZone(e.avail) then
                     here[#here + 1] = e
                     listed[ns.NameKey(e.name)] = e
                 else
@@ -634,7 +635,7 @@ local function BuildFinderPanel()
             return first
         end
         local callsHere, callsElsewhere = {}, {}
-        if kind == "all" or kind == "activities" then
+        if kind == "all" then
             local myCall = C:MineEntry()
             if myCall and zone and not inside then
                 local _, class = UnitClass("player")
