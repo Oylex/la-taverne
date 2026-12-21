@@ -15,7 +15,8 @@ local function Kit() return ns.UIKit end
 
 -- A call's row: { name, key, class, level, tag, call, mine, where (its zone, for calls elsewhere) }.
 -- A row with a call has a second line (the call, how long ago, its note).
-local function RowHeight(p) return p and p.call and 38 or 26 end
+-- (a call: as a group's row, the player then the call under it, with the same room)
+local function RowHeight(p) return p and p.call and 50 or 26 end
 ZonePage.RowHeight = RowHeight
 
 local function InitRow(row, p)
@@ -35,8 +36,8 @@ local function InitRow(row, p)
         -- The player first (as a group's leader, an available player), then the call under it:
         -- its icon, then its text.
         row.icon = row:CreateTexture(nil, "ARTWORK")
-        row.icon:SetSize(14, 14)
-        row.call = K.NewLabel(row, "", "GameFontHighlightSmall")
+        row.icon:SetSize(16, 16)
+        row.call = K.NewLabel(row, "", "GameFontNormal")
         row.call:SetPoint("LEFT", row.icon, "RIGHT", 4, 0)
         row.call:SetPoint("RIGHT", row.button, "LEFT", -10, 0)
         row.call:SetJustifyH("LEFT")
@@ -50,9 +51,9 @@ local function InitRow(row, p)
     row.icon:SetShown(k ~= nil)
     if k then row.icon:SetTexture(k.icon) end
     row.name:ClearAllPoints()
-    if k then row.name:SetPoint("TOPLEFT", 8, -4) else row.name:SetPoint("LEFT", 8, 0) end
+    if k then row.name:SetPoint("TOPLEFT", 8, -8) else row.name:SetPoint("LEFT", 8, 0) end
     row.icon:ClearAllPoints()
-    row.icon:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -3)
+    row.icon:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -5)
     -- (a long name and tag: cut short before the button, never under it)
     row.name:SetPoint("RIGHT", row.button, "LEFT", -10, 0)
     row.name:SetJustifyH("LEFT")
