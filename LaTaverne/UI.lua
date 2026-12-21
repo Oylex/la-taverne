@@ -1135,6 +1135,9 @@ local function InitAllianceRow(row, item)
         if text then row.who:SetWidth(math.ceil(text:GetStringWidth()) + 20) end
         row.who:SetPoint("BOTTOMRIGHT", -10, 5)
         row.who:SetFrameLevel(row.hit:GetFrameLevel() + 2)
+        -- (on the press: the list is redrawn often, a redraw between the press and the release
+        -- lost the click)
+        row.who:RegisterForClicks("LeftButtonDown")
         row.who:SetScript("OnClick", function(self) if self.name then ns.Vouch:WhoPlayer(self.name) end end)
         row.who:SetScript("OnEnter", function(self)
             ShowTooltip(self, { L["Check with /who"],
