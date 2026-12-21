@@ -1257,13 +1257,11 @@ end
 
 function BuildNetworkPanel()
     local p = NewPanel()
+    -- (Short: what the page is, what to do on it, and the one mark that needs explaining.)
     NewPageTitle(p, L["Guild Alliance"], { L["Guild Alliance"],
-        L["Guilds linked together: their groups, available players and guild chat are shared, as if it were one guild."],
-        L["Every player La Taverne knows is here: your guild's members, the allied guilds' players, and your favorites, first with their star. Right-click a player to add or remove a favorite, or to write a note only you see."],
-        L["Their guild is checked: what the game shows (group, target, nameplate), your other characters' guild rosters, or their guild's members. Players shown in another guild are ignored."],
-        L["Not checked yet: nobody from their guild was online to confirm them. They still get through, and are checked again later."],
-        L["Disputed: someone says they aren't in that guild, but nobody vouches for that someone. They still get through."],
-        L["Auto-invite waits for your click for players not checked yet or disputed."] })
+        L["Allied guilds share their groups and guild chat, as if they were one guild. Every player La Taverne knows is listed here."],
+        L["Right-click a player: favorite, personal note, whisper."],
+        L["In orange: not yet confirmed as a member of their guild. Their tooltip says why."] })
     -- Top right: Setup (players who can edit the Guild Info), then the channel left of it.
     local setupPage = NewButton(p, L["Setup"], 130, 24)
     setupPage:SetPoint("TOPRIGHT", -2, -4)

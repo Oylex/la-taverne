@@ -928,7 +928,6 @@ if GetLocale() == "frFR" then
     L["Online. Checked once they post a group or talk."] = "En ligne. Vérifié dès qu'il publie un groupe ou parle."
     L["not checked yet"] = "pas encore vérifié"
     L["Allied players seen"] = "Joueurs alliés vus"
-    L["Not checked yet: nobody from their guild was online to confirm them. They still get through, and are checked again later."] = "Pas encore vérifié : personne de sa guilde n'était en ligne pour le confirmer. Il passe quand même, et sera revérifié plus tard."
     L["Questions about me"] = "Questions sur moi"
     L["Stay quiet (normal)"] = "Ne pas répondre (normal)"
     L["Answer: yes, in my guild"] = "Répondre : oui, dans ma guilde"
@@ -959,9 +958,6 @@ if GetLocale() == "frFR" then
     L["%d hidden"] = "%d masqués"
     L["%d messages hidden this session."] = "%d messages masqués pendant cette session."
     L["waits for your click"] = "attend votre clic"
-    L["Their guild is checked: what the game shows (group, target, nameplate), your other characters' guild rosters, or their guild's members. Players shown in another guild are ignored."] = "Leur guilde est vérifiée : ce que montre le jeu (groupe, cible, barre de nom), les listes de membres vues par vos autres personnages, ou les membres de leur guilde. Les joueurs montrés dans une autre guilde sont ignorés."
-    L["Disputed: someone says they aren't in that guild, but nobody vouches for that someone. They still get through."] = "Contesté : quelqu'un dit qu'il n'est pas dans cette guilde, mais personne ne peut confirmer ce quelqu'un. Il passe quand même."
-    L["Auto-invite waits for your click for players not checked yet or disputed."] = "L'invitation automatique attend votre clic pour les joueurs pas encore vérifiés ou contestés."
 
     -- Filters, alerts, guild chat line (0.12)
 
@@ -973,6 +969,9 @@ if GetLocale() == "frFR" then
     L["Fit me: a dungeon needs one of your roles and is at your level; an activity is in the zone you're in."] = "Qui me conviennent : un donjon a besoin d'un de vos rôles et est à votre niveau ; une activité est dans votre zone."
     L["With a sound: for all of them."] = "Avec un son : pour tous."
     L["Module: %s"] = "Module : %s"
+    L["Allied guilds share their groups and guild chat, as if they were one guild. Every player La Taverne knows is listed here."] = "Les guildes alliées partagent leurs groupes et leur chat de guilde, comme une seule guilde. Tous les joueurs que La Taverne connaît sont ici."
+    L["Right-click a player: favorite, personal note, whisper."] = "Clic droit sur un joueur : favori, note personnelle, chuchoter."
+    L["In orange: not yet confirmed as a member of their guild. Their tooltip says why."] = "En orange : pas encore confirmé comme membre de sa guilde. Son infobulle dit pourquoi."
     L["All groups"] = "Tous les groupes"
     L["Only groups that fit me"] = "Seulement ceux qui me conviennent"
     L["None"] = "Aucun"
@@ -1081,7 +1080,6 @@ if GetLocale() == "frFR" then
     L["Alliance"] = "Alliance"
     L["Setup"] = "Configuration"
     L["Set up the guilds once, then send the setup to an officer of each allied guild (Export, then Import on their side)."] = "Configurez les guildes une fois, puis envoyez la configuration à un officier de chaque guilde alliée (Exporter, puis Importer de leur côté)."
-    L["Guilds linked together: their groups, available players and guild chat are shared, as if it were one guild."] = "Des guildes liées entre elles : leurs groupes, leurs joueurs disponibles et le chat de guilde sont partagés, comme une seule guilde."
     L["Shown because GuildUnion is installed: it shares guild chat too. Keep only one of the two sharing, or allied lines show twice."] = "Affiché parce que GuildUnion est installé : il partage aussi le chat de guilde. Ne laissez qu'un seul des deux le partager, sinon les lignes alliées s'affichent deux fois."
     L["Officers set it up on the Setup tab."] = "Les officiers la configurent dans l'onglet Configuration."
     L["Nothing goes to your real guild: groups, players and chat stay in the test guild."] = "Rien ne va à votre vraie guilde : groupes, joueurs et chat restent dans la guilde de test."
@@ -1908,7 +1906,6 @@ if GetLocale() == "frFR" then
     L["No player matches."] = "Aucun joueur ne correspond."
     L["Right-click: favorite, note, whisper, invite."] = "Clic droit : favori, note, chuchoter, inviter."
     L["Right-click: /who, favorite, note, whisper, invite."] = "Clic droit : /who, favori, note, chuchoter, inviter."
-    L["Every player La Taverne knows is here: your guild's members, the allied guilds' players, and your favorites, first with their star. Right-click a player to add or remove a favorite, or to write a note only you see."] = "Tous les joueurs que La Taverne connaît sont ici : les membres de votre guilde, les joueurs des guildes alliées, et vos favoris, en premier avec leur étoile. Clic droit sur un joueur pour ajouter ou retirer un favori, ou écrire une note que vous seul voyez."
     L["Offline (%d)"] = "Hors ligne (%d)"
     L["%d online"] = "%d en ligne"
     L["never seen"] = "jamais vue"
