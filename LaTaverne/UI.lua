@@ -1048,7 +1048,7 @@ local function StateText(p)
         local ver = p.online and ns.Comm:GetVersion(p.name)
         return (ver and ((ns.Comm:IsLatest(ver) and "|cff40ff40" or "|cff808080") .. "La Taverne v" .. ver .. "|r  ") or "")
             .. ((short and (short[1] .. " |cff" .. short[2] .. L[short[3]] .. "|r"))
-            or ("|cff808080" .. (p.state and L["Checking..."] or L["online, not checked yet"]) .. "|r"))
+            or ("|cff808080" .. (p.state and L["Checking..."] or L["not checked yet"]) .. "|r"))
             .. ((p.hidden or 0) > 0 and ("  |cffff4040" .. format(L["%d hidden"], p.hidden) .. "|r") or "")
     end
     return "|cff808080" .. L["Not heard since you logged in"] .. "|r"
