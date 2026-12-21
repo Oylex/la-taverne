@@ -534,6 +534,7 @@ function ns.BuildInvitesPanel()
     local toggle = K.NewButton(p, "", 150, 24)
     toggle:SetPoint("TOPRIGHT", -2, -4)
     toggle:SetScript("OnClick", function() Invites:Toggle() end)
+    p.toggle = toggle -- (the tutorial points at it)
     -- The settings page, in place of this one (Back returns).
     local settings = K.NewButton(p, L["Settings"], 110, 24)
     settings:SetPoint("RIGHT", toggle, "LEFT", -8, 0)
@@ -1005,6 +1006,17 @@ ns.RegisterTab({ key = "autoinvite", label = "Auto-invite", feature = "autoinvit
 
 -- Its part of the minimap button. Menu: start it, or (running) its page, where the Stop button
 -- is. Not at all when the officers turned it off for my rank, or its tab is off in Options.
+-- Its first-time tutorial step (Tutorial.lua): only once the module is on (off by default), and
+-- only for players allowed to use it (its tab is there).
+ns.RegisterTutorialStep({ feature = "autoinvite", order = 60, id = "autoinvite", section = "autoinvite",
+    title = L["Auto-invite"],
+    text = L["Start it before an event: guild members who type a keyword like +1 in guild chat get a group invite. It stops on its own after a while."],
+    target = function(UI)
+        local p = UI:Panel("autoinvite")
+        if p and p.toggle and p.toggle:IsVisible() then return p.toggle, "below" end
+        return UI:SideTab("autoinvite"), "left"
+    end })
+
 ns.RegisterMinimap({ feature = "autoinvite", order = 60,
     menu = function(root, kit)
         if not Invites:IsShown() then return end

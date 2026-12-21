@@ -969,6 +969,7 @@ if GetLocale() == "frFR" then
     L["Fit me: a dungeon needs one of your roles and is at your level; an activity is in the zone you're in."] = "Qui me conviennent : un donjon a besoin d'un de vos rôles et est à votre niveau ; une activité est dans votre zone."
     L["With a sound: for all of them."] = "Avec un son : pour tous."
     L["Module: %s"] = "Module : %s"
+    L["Start it before an event: guild members who type a keyword like +1 in guild chat get a group invite. It stops on its own after a while."] = "Lancez-la avant un événement : les membres de la guilde qui écrivent un mot-clé comme +1 dans le chat de guilde reçoivent une invitation de groupe. Elle s'arrête toute seule après un moment."
     L["Name (A to Z)"] = "Nom (A à Z)"
     L["Name (Z to A)"] = "Nom (Z à A)"
     L["Last heard from (newest first)"] = "Dernier signe (récent d'abord)"
