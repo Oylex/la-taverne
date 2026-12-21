@@ -970,18 +970,6 @@ function Groups:AlertMode()
     return ns.db.notify == false and "none" or "all" -- before 0.12: a plain on/off
 end
 
--- New activities (Options): "all" (default), "zone" (only those in the zone I'm in), "none".
--- Until it's chosen, the new groups setting carries over (it covered Other): "None" stays
--- none, "only those that fit me" becomes only in my zone (not every activity anywhere).
-function Groups:ActivityAlertMode()
-    local mode = ns.db.activityAlerts
-    if mode == nil then
-        local groups = self:AlertMode()
-        if groups == "none" then return "none" end
-        if groups == "fit" then return "zone" end
-    end
-    return (mode == "zone" or mode == "none") and mode or "all"
-end
 
 -- "[View]" in chat: clicking it opens La Taverne on that group (see UI:OnLogin).
 local function GroupLink(l)
@@ -1025,24 +1013,20 @@ end
 Groups.GroupLink = GroupLink
 
 -- A new group, (replacement) a group in progress looking for players again, or (announce) the
--- leader's "Announce in chat". New groups and replacements follow my alert setting; announces
--- have their own on/off (Options). All: not from my ignore list, not when quiet.
+-- leader's "Announce in chat". All follow my one alert setting (Options: all, only those that
+-- fit me, none; an activity fits me in the zone I'm in). Not from my ignore list, not when quiet.
+-- (ns.db.activityAlerts and showAnnounces, their own settings before 2.0.0, are no longer read.)
 local function AlertNewGroup(l, replacement, announce)
     if ns.IsIgnored(l.leader) then return end
     -- A key I don't know (a later version's dungeon or activity type): listed, never announced
     -- here. That version decides who hears about it, I can't.
     if not ns.DungeonByKey(l.dungeon) then return end
+    local mode = Groups:AlertMode()
     if ns.IsActivity(l.dungeon) then
-        -- Activities (Other included, also from older versions) follow their own setting
-        -- (Options): all, only in my zone (a group without a zone isn't in it), or none.
-        local mode = Groups:ActivityAlertMode()
+        -- Activities (Other included): fit me = in the zone I'm in (a group without a zone isn't).
         if mode == "none" then return end
-        if mode == "zone" and not (l.zone and l.zone == ns.MyZone()) then return end
-        if announce and ns.db.showAnnounces == false then return end
-    elseif announce then
-        if ns.db.showAnnounces == false then return end
+        if mode == "fit" and not (l.zone and l.zone == ns.MyZone()) then return end
     else
-        local mode = Groups:AlertMode()
         -- Available players want a group: they hear about the ones that fit them, whatever the setting.
         local P = ns.Players
         if mode == "none" and P and P:IsActive() then mode = "fit" end

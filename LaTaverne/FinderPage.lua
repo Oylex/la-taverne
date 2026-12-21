@@ -814,7 +814,8 @@ ns.RegisterTutorialStep({ feature = "groupfinder", order = 10, id = "finder", se
 ns.RegisterOptions({ feature = "groupfinder", order = 10, build = function(S)
     S.Section(L["Group finder"])
     S.BindBox(L["Shortcut for a zone call"], "LATAVERNE_CALL")
-    -- New groups: a chat line for all of them, only those that fit me, or none.
+    -- New groups of every kind (dungeons, activities, leaders' announcements): a chat line for
+    -- all of them, only those that fit me, or none; the sound goes with it.
     local rowY = S.Row(L["Tell me about new groups"])
     local alerts = S.Choice(rowY, 220, {
             { text = L["All groups"], value = "all" },
@@ -822,23 +823,13 @@ ns.RegisterOptions({ feature = "groupfinder", order = 10, build = function(S)
             { text = L["None"], value = "none" },
         }, function() return ns.Groups:AlertMode() end, function(mode) ns.db.alerts = mode end,
         { L["Tell me about new groups"],
-            L["A chat line when a guild member posts a group. Fit me: it needs one of the roles you ticked in the group list, and the dungeon is at your level."] })
+            L["A chat line when someone posts a group: dungeons, raids and activities (quests, world bosses, farming, PvP...), and when a leader announces theirs."],
+            L["Fit me: a dungeon needs one of your roles and is at your level; an activity is in the zone you're in."],
+            L["With a sound: for all of them."] })
     local sound = S.Check(L["With a sound"], nil, function() return ns.db.alertSound == true end,
         function(on) ns.db.alertSound = on or nil end, rowY)
     sound:ClearAllPoints()
     sound:SetPoint("LEFT", alerts, "RIGHT", 12, 0)
-    -- Activities (quests, farming...): their own setting, the whole guild by default.
-    rowY = S.Row(L["Tell me about new activities"])
-    S.Choice(rowY, 220, {
-            { text = L["All activities"], value = "all" },
-            { text = L["Only in my zone"], value = "zone" },
-            { text = L["None"], value = "none" },
-        }, function() return ns.Groups:ActivityAlertMode() end, function(mode) ns.db.activityAlerts = mode end,
-        { L["Tell me about new activities"],
-            L["A chat line when someone posts a group that isn't a dungeon (quests, world bosses, farming, PvP...). My zone: only the activities in the zone you're in. Also for leaders' announcements."] })
-    S.Check(L["Show group announcements from leaders"], { L["Show group announcements from leaders"],
-        L["A chat line when a group leader clicks Announce in chat, with a link to the group. Not affected by the new groups setting above."] },
-        function() return ns.db.showAnnounces ~= false end, function(on) ns.db.showAnnounces = on end)
     S.Check(L["Zone calls in my zone"], { L["Zone calls in my zone"],
         L["A chat line when a guild member or an ally calls for help in the zone you're in (hard quest, under attack, campfire, quest partner), with the new groups sound if it's on. The calls always show on the map."] },
         function() return ns.db.zoneCalls ~= false end, function(on) ns.db.zoneCalls = on end)

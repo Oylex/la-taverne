@@ -1681,6 +1681,11 @@ local function BuildOptionsPanel()
     scroll:HookScript("OnScrollRangeChanged", function(_, _, yRange)
         if bar then bar:SetShown((yRange or 0) > 0.5) end
     end)
+    -- The wheel: two rows a tick (the template's half a page jumped past whole sections).
+    scroll:SetScript("OnMouseWheel", function(self, delta)
+        local to = math.max(0, math.min(self:GetVerticalScrollRange(), self:GetVerticalScroll() - delta * 2 * OPTION_ROW))
+        if bar then bar:SetValue(to) else self:SetVerticalScroll(to) end
+    end)
     local y = -8
 
     -- Section helpers: a header, then rows going down.
@@ -1703,7 +1708,12 @@ local function BuildOptionsPanel()
     -- differs from what's running.
     Section(L["Modules"])
     p.modChecks = {}
-    for _, key in ipairs(ns.FEATURES) do
+    -- (by name, in the player's language: the modules' sections below follow the same order)
+    local byName = {}
+    for _, key in ipairs(ns.FEATURES) do byName[#byName + 1] = key end
+    local function ModName(key) return L[ns.FEATURE_INFO[key].name] or key end
+    table.sort(byName, function(a, b) return ModName(a) < ModName(b) end)
+    for _, key in ipairs(byName) do
         local info = ns.FEATURE_INFO[key]
         local modY = Row()
         local cb = NewCheckbox(c, L[info.name], function(self)
@@ -1859,8 +1869,44 @@ local function BuildOptionsPanel()
         cb.key = lang.key
         langChecks[#langChecks + 1] = cb
     end
-    -- Advanced mode: the guild relay's tab beside Alliance (its figures; most players don't need
-    -- them). (On p: fewer locals here.)
+    -- After an update with something big: its headlines in a small window (WhatsNew.lua).
+    rowY = Row()
+    p.whatsNew = NewCheckbox(c, L["Show what's new after an update"], function(self)
+        ns.db.whatsNew = self:GetChecked() and true or false
+    end)
+    p.whatsNew:SetPoint("TOPLEFT", 12, rowY + 2)
+    WithTooltip(p.whatsNew, { L["Show what's new after an update"],
+        L["A small window with the headlines, the first time you log in after an update that brings something big. Not for fixes. The What's new button at the top shows it again."] })
+    -- The guild relay (Relay.lua): may I pass on my guild's chat and positions for the members
+    -- without La Taverne? Turning it off asks first (how many others can still relay). My state
+    -- on the right. (Its widgets in one table: fewer locals here.)
+    local relayUI = {}
+    rowY = Row()
+    relayUI.help = NewCheckbox(c, L["Help relay for my guild"], function(self)
+        if self:GetChecked() then
+            ns.Relay:SetHelp(true)
+        elseif not ns.Alliance:IsActive() then
+            ns.Relay:SetHelp(false)
+        else
+            self:SetChecked(true) -- until the popup is answered
+            ns.Relay:AskToStop(function()
+                ns.Relay:SetHelp(false)
+                p:Refresh()
+            end)
+        end
+    end)
+    relayUI.help:SetPoint("TOPLEFT", 12, rowY + 2)
+    WithTooltip(relayUI.help, { L["Help relay for my guild"],
+        L["Members of your guild who don't run La Taverne can't share their guild chat with the allied guilds. One La Taverne player of the guild passes their lines on for them (the relay), picked on its own among those who help: players in a city first, never in a dungeon or raid."],
+        L["Only La Taverne players of the allied guilds see the relayed lines. Nothing is written in the real guild chat."],
+        L["The relay also passes on, to the allied guilds' maps, the places of your members who share them through OpenMap without La Taverne."],
+        L["A few small messages a minute, on their own channel."] })
+    relayUI.state = NewLabel(c, "", "GameFontHighlightSmall")
+    relayUI.state:SetPoint("TOPLEFT", CONTROL_X, rowY - 4)
+    relayUI.off = NewLabel(c, L["Only with a Guild Alliance."], "GameFontDisableSmall")
+    relayUI.off:SetPoint("TOPLEFT", CONTROL_X, rowY - 4)
+    -- Advanced mode, last: the guild relay's tab beside Alliance (its figures; most players don't
+    -- need them). (On p: fewer locals here.)
     rowY = Row()
     p.advanced = NewCheckbox(c, L["Advanced mode"], function(self)
         ns.db.advanced = self:GetChecked() and true or false
@@ -1871,14 +1917,6 @@ local function BuildOptionsPanel()
         L["Adds the Guild relay tab beside Alliance: who passes on each guild's chat and OpenMap positions, and how it's going, in detail."],
         L["The relay works the same either way: this only shows it."],
         L["Also adds each allied player's vouching tier to their tooltip on the Alliance tab: 1, seen first-hand; 2, told by someone you vouch for; 3, their claim only."] })
-    -- After an update with something big: its headlines in a small window (WhatsNew.lua).
-    rowY = Row()
-    p.whatsNew = NewCheckbox(c, L["Show what's new after an update"], function(self)
-        ns.db.whatsNew = self:GetChecked() and true or false
-    end)
-    p.whatsNew:SetPoint("TOPLEFT", 12, rowY + 2)
-    WithTooltip(p.whatsNew, { L["Show what's new after an update"],
-        L["A small window with the headlines, the first time you log in after an update that brings something big. Not for fixes. The What's new button at the top shows it again."] })
     EndSection()
 
     -- Minimap ------------------------------------------------------------------
@@ -1890,11 +1928,12 @@ local function BuildOptionsPanel()
         if ns.db.minimap.hide then icon:Hide(ADDON) else icon:Show(ADDON) end
     end)
     minimap:SetPoint("TOPLEFT", 12, rowY + 2)
-    -- The game's add-on drawer by the minimap (only when the game has one).
+    -- The game's add-on drawer by the minimap (only when the game has one: its row stays, empty).
+    rowY = Row()
     local drawer = NewCheckbox(c, L["Show in the add-on drawer"], function(self)
         ns.Minimap:SetInDrawer(self:GetChecked())
     end)
-    drawer:SetPoint("TOPLEFT", CONTROL_X - 4, rowY + 2)
+    drawer:SetPoint("TOPLEFT", 12, rowY + 2)
     WithTooltip(drawer, { L["Show in the add-on drawer"], L["The game's button by the minimap that lists your add-ons."] })
     rowY = Row()
     local glow = NewCheckbox(c, L["Glow and count on the button when something waits for you"], function(self)
@@ -1910,6 +1949,11 @@ local function BuildOptionsPanel()
     local refreshers = {}
     local kit = { c = c, CONTROL_X = CONTROL_X, WithTooltip = WithTooltip, NewInfoIcon = NewInfoIcon }
     function kit.Section(text, info)
+        -- A module's first header says it's a module: "Module: Map".
+        if kit.moduleTitle then
+            text = format(L["Module: %s"], text)
+            kit.moduleTitle = nil
+        end
         local header = Section(text)
         if info then
             header.info = NewInfoIcon(c, info)
@@ -1941,40 +1985,23 @@ local function BuildOptionsPanel()
         kit.OnRefresh(function() box:Update() end)
         return box
     end
-    for _, spec in ipairs(ns.ActiveParts(ns.optionSections)) do
+    -- In the Modules list's order (by name).
+    local rank = {}
+    for i, key in ipairs(byName) do rank[key] = i end
+    local specs = ns.ActiveParts(ns.optionSections)
+    table.sort(specs, function(a, b)
+        local ra, rb = rank[a.feature] or 999, rank[b.feature] or 999
+        if ra ~= rb then return ra < rb end
+        return (a.order or 0) < (b.order or 0)
+    end)
+    local lastFeature
+    for _, spec in ipairs(specs) do
+        kit.moduleTitle = spec.feature ~= lastFeature or nil
+        lastFeature = spec.feature
         spec.build(kit)
+        kit.moduleTitle = nil
         EndSection()
     end
-
-    -- The guild relay (Relay.lua): may I pass on my guild's chat and positions for the members
-    -- without La Taverne? Turning it off asks first (how many others can still relay). My state
-    -- on the right. (Its widgets in one table: fewer locals here.)
-    local relayUI = {}
-    relayUI.header = Section(L["Guild relay"])
-    rowY = Row()
-    relayUI.help = NewCheckbox(c, L["Help relay for my guild"], function(self)
-        if self:GetChecked() then
-            ns.Relay:SetHelp(true)
-        elseif not ns.Alliance:IsActive() then
-            ns.Relay:SetHelp(false)
-        else
-            self:SetChecked(true) -- until the popup is answered
-            ns.Relay:AskToStop(function()
-                ns.Relay:SetHelp(false)
-                p:Refresh()
-            end)
-        end
-    end)
-    relayUI.help:SetPoint("TOPLEFT", 12, rowY + 2)
-    WithTooltip(relayUI.help, { L["Help relay for my guild"],
-        L["Members of your guild who don't run La Taverne can't share their guild chat with the allied guilds. One La Taverne player of the guild passes their lines on for them (the relay), picked on its own among those who help: players in a city first, never in a dungeon or raid."],
-        L["Only La Taverne players of the allied guilds see the relayed lines. Nothing is written in the real guild chat."],
-        L["The relay also passes on, to the allied guilds' maps, the places of your members who share them through OpenMap without La Taverne."],
-        L["A few small messages a minute, on their own channel."] })
-    relayUI.state = NewLabel(c, "", "GameFontHighlightSmall")
-    relayUI.state:SetPoint("TOPLEFT", CONTROL_X, rowY - 4)
-    relayUI.off = NewLabel(c, L["Only with a Guild Alliance."], "GameFontDisableSmall")
-    relayUI.off:SetPoint("LEFT", relayUI.header, "RIGHT", 10, 0)
     c:SetHeight(-y + 8)
 
     -- Bottom line: the error report (always there, so players know where to look), and the
@@ -2050,6 +2077,7 @@ local function BuildOptionsPanel()
         for _, fn in ipairs(refreshers) do fn() end
         local active = ns.Alliance:IsActive()
         relayUI.off:SetShown(not active)
+        relayUI.state:SetShown(active)
         relayUI.help:SetChecked(ns.db.relay.help ~= false)
         relayUI.help:SetEnabled(active and (not ns.FeatureOn("chat") or ns.AllyChat.Enabled()))
         relayUI.state:SetText(active and ns.Relay:MyStateText() or "")
