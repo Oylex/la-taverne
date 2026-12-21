@@ -1986,7 +1986,9 @@ local function BuildManageView(parent)
         if not mine then return nil end
         if not draft or draftFor ~= mine.id then
             draftFor = mine.id
-            draft = { comp = CopyTable(ns.Groups:GetComposition(mine)), note = mine.note or "",
+            -- (comp: only once the arrows are used; until then the live mix, which accepting
+            -- players can change meanwhile)
+            draft = { note = mine.note or "",
                 newbies = mine.newbies == true, discord = mine.discord == true, channel = mine.discordChannel or "" }
         end
         return draft
@@ -1996,7 +1998,7 @@ local function BuildManageView(parent)
         if not mine or not d or draftFor ~= mine.id then return false end
         local comp = ns.Groups:GetComposition(mine)
         for _, role in ipairs(ns.Groups.ROLES) do
-            if (comp[role] or 0) ~= (d.comp[role] or 0) then return true end
+            if d.comp and (comp[role] or 0) ~= (d.comp[role] or 0) then return true end
         end
         return strtrim(d.note) ~= (mine.note or "") or d.newbies ~= (mine.newbies == true)
             or d.discord ~= (mine.discord == true)
@@ -2058,10 +2060,12 @@ local function BuildManageView(parent)
         local d = Draft()
         if not d or not Dirty() then return end
         local Gr = ns.Groups
-        local ok, err = Gr:SetComposition(d.comp)
-        if not ok then
-            if err then ShowError(err) end
-            return
+        if d.comp then
+            local ok, err = Gr:SetComposition(d.comp)
+            if not ok then
+                if err then ShowError(err) end
+                return
+            end
         end
         Gr:SetNote(strtrim(d.note))
         Gr:SetOptions(d.newbies, d.discord, d.channel)

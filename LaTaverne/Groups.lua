@@ -364,9 +364,10 @@ function Groups:SetSubFilter(key)
     Changed()
 end
 
--- "In my zone" ticked.
+-- "In my zone" ticked, and I'm in a zone (in a dungeon, a raid or a battleground there's none:
+-- the box is greyed there, and filtering would hide everything).
 function Groups:ZoneFilterOn()
-    return self:GetFilters().zone == true
+    return self:GetFilters().zone == true and ns.MyZone() ~= nil
 end
 
 -- A zone (a uiMapID, a subzone brought up to its zone) is the one I'm in.
