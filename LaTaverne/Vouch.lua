@@ -27,7 +27,7 @@
 -- No game evidence in test mode, and the ledger isn't read there: the test guilds aren't real.
 --
 -- Relayed players: members of an allied guild without La Taverne, heard through their guild's
--- relay (Relay.lua: guild chat lines, OpenMap positions). The relay speaks for them, so they're
+-- relay (Relay.lua: guild chat lines, map positions). The relay speaks for them, so they're
 -- only as checked as the relay: a line passed on by a relay I vouch for in that guild is tier 2
 -- evidence for its author; from any other relay, they're "not checked yet". Map positions never
 -- vouch for anyone (OpenMap is left out of trust). The game shows them in another guild: their

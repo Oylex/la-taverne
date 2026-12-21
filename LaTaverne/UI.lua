@@ -676,7 +676,7 @@ local function BuildOfficerPanel()
     relayHeader:SetPoint("TOPLEFT", below, "TOPLEFT", 8, -116)
     NewInfoIcon(p, { L["Guild relay"],
         L["Members who don't run La Taverne can't share their guild chat with the allied guilds themselves. One La Taverne player of your guild passes it on for them (the relay), picked on its own among those online."],
-        L["OpenMap positions: the places your members without La Taverne share through OpenMap (its option Share where you are), passed on to the allied guilds' maps. Your own guild already sees them through OpenMap."],
+        L["Map positions: the places your members without La Taverne share through OpenMap (its option Share where you are), passed on to the allied guilds' maps. Your own guild already sees them through OpenMap."],
         L["Saved in the Guild Info, for your guild only: Export doesn't send it."],
         L["Each player can also stop relaying, in Options."] }):SetPoint("LEFT", relayHeader, "RIGHT", 6, 0)
     NewLabel(p, L["For members without La Taverne"]):SetPoint("TOPLEFT", below, "TOPLEFT", 16, -150)
@@ -1286,7 +1286,7 @@ function BuildNetworkPanel()
         UI:Refresh()
     end)
     WithTooltip(advanced, { L["Advanced mode"],
-        L["Adds the Guild relay tab beside Alliance: who passes on each guild's chat and OpenMap positions, and how it's going, in detail."],
+        L["Adds the Guild relay tab beside Alliance: who passes on each guild's chat and map positions, and how it's going, in detail."],
         L["The relay works the same either way: this only shows it."],
         L["Also adds each allied player's vouching tier to their tooltip on the Alliance tab: 1, seen first-hand; 2, told by someone you vouch for; 3, their claim only."] })
 
@@ -1995,7 +1995,7 @@ local function BuildOptionsPanel()
     relayUI.help:SetPoint("TOPLEFT", 12, rowY + 2)
     WithTooltip(relayUI.help, { L["Help relay for my guild"],
         L["Your guildmates who don't run La Taverne can't share anything with the allied guilds themselves. One La Taverne player of the guild does it for them: the relay, picked on its own among those who help (in a city first, never in a dungeon or raid)."],
-        L["For example their guild chat lines (Shared guild chat) and their OpenMap positions (Map), for the allied guilds' La Taverne players. Nothing is written in the real guild chat."],
+        L["For example their guild chat lines (Shared guild chat) and their map positions (Map), for the allied guilds' La Taverne players. Nothing is written in the real guild chat."],
         L["A few small messages a minute, on their own channel."],
         L["Ready: you take over when your guild needs a relay."],
         L["In a city first, then in the world, then those who fought recently."],

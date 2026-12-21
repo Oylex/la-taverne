@@ -1445,7 +1445,7 @@ function Relay.TierText(tier)
     return L[TIER_NAMES[tier] or "unknown"]
 end
 
-local JOB_NAMES = { chat = "Guild chat", map = "OpenMap positions" }
+local JOB_NAMES = { chat = "Guild chat", map = "Map positions" }
 function Relay.JobText(job)
     return L[JOB_NAMES[job] or tostring(job)]
 end
@@ -2042,7 +2042,7 @@ Relay.ShowLive = Relay.ShowWindow
 function Relay:JobsLine(guild)
     local playersOnline = self:HasPlayersOnline(guild)
     return L["chat:"] .. " " .. (self:StatusText(guild, "chat", playersOnline)) .. "  ·  "
-        .. L["OpenMap:"] .. " " .. (self:StatusText(guild, "map", playersOnline))
+        .. L["map:"] .. " " .. (self:StatusText(guild, "map", playersOnline))
 end
 
 -- The text, to copy and paste (the window's Copy report).
