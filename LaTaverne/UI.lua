@@ -1968,12 +1968,14 @@ local function BuildOptionsPanel()
     WithTooltip(relayUI.help, { L["Help relay for my guild"],
         L["Your guildmates who don't run La Taverne can't share anything with the allied guilds themselves. One La Taverne player of the guild does it for them: the relay, picked on its own among those who help (in a city first, never in a dungeon or raid)."],
         L["For example their guild chat lines (Shared guild chat) and their OpenMap positions (Map), for the allied guilds' La Taverne players. Nothing is written in the real guild chat."],
-        L["A few small messages a minute, on their own channel."] })
-    -- (beside the checkbox, the same size as the other labels)
+        L["A few small messages a minute, on their own channel."],
+        L["Ready: you take over when your guild needs a relay. Players in a city go first, then in the world, then those who fought recently. Paused: in a dungeon or raid, or something else stops it (the reason in brackets)."] })
+    -- Right after the checkbox's label: "Help relay for my guild: Ready (world)".
+    local helpLabel = relayUI.help.Text or relayUI.help.text
     relayUI.state = NewLabel(c, "", "GameFontHighlight")
-    relayUI.state:SetPoint("LEFT", relayUI.help, "LEFT", CONTROL_X - 12, 0)
-    relayUI.off = NewLabel(c, L["Only with a Guild Alliance."], "GameFontDisable")
-    relayUI.off:SetPoint("LEFT", relayUI.help, "LEFT", CONTROL_X - 12, 0)
+    relayUI.state:SetPoint("LEFT", helpLabel, "RIGHT", 0, 0)
+    relayUI.off = NewLabel(c, format(L[": %s"], "|cff808080" .. L["Only with a Guild Alliance."] .. "|r"), "GameFontHighlight")
+    relayUI.off:SetPoint("LEFT", helpLabel, "RIGHT", 0, 0)
     EndSection()
 
     -- Minimap ------------------------------------------------------------------
@@ -2136,7 +2138,7 @@ local function BuildOptionsPanel()
         relayUI.state:SetShown(active)
         relayUI.help:SetChecked(ns.db.relay.help ~= false)
         relayUI.help:SetEnabled(active and (not ns.FeatureOn("chat") or ns.AllyChat.Enabled()))
-        relayUI.state:SetText(active and ns.Relay:MyStateText() or "")
+        relayUI.state:SetText(active and format(L[": %s"], ns.Relay:MyStateShort()) or "")
 
         local errors = ns.Errors:Count()
         clearErrors:SetEnabled(errors > 0)
