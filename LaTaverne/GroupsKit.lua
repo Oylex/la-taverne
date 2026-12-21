@@ -1357,8 +1357,13 @@ local function FillListingRow(row, l)
     row.tipName = l.leader
 end
 
-local LISTING_ROW_HEIGHT = 58
+-- The Group finder's rows share one layout (groups, available players, zone calls): 8 px above
+-- the name, the second line 5 px under it in the normal font, 8 px under that; each small line
+-- more (a planned group's time, a note) 16. ZonePage.RowHeight follows it.
+local LISTING_ROW_HEIGHT = 50
 local LISTING_LINE = 16 -- a planned group's time, a note: a line each
+-- (a player's row: as a group's; one line: 8 px above and under the name)
+local PLAYER_ROW, PLAYER_ROW_SHORT, TOGGLE_ROW, MESSAGE_ROW = LISTING_ROW_HEIGHT, 30, 40, 24
 
 -- A group row's height: its time and its note add a line each.
 local function ListingRowHeight(l)
@@ -2594,12 +2599,12 @@ local function BuildAvailabilityForm(parent, onDone)
     local preview = CreateFrame("Frame", nil, inner)
     preview:SetPoint("TOPLEFT", 4, TOP - 368)
     preview:SetPoint("RIGHT", inner, "RIGHT", -4, 0)
-    preview:SetHeight(38) -- (as a row in the Players list)
+    preview:SetHeight(PLAYER_ROW) -- (as a row in the Players list)
     RowBackground(preview)
     preview.name = NewLabel(preview)
-    preview.name:SetPoint("TOPLEFT", 8, -4)
-    preview.detail = NewLabel(preview, nil, "GameFontHighlightSmall")
-    preview.detail:SetPoint("TOPLEFT", preview.name, "BOTTOMLEFT", 0, -3)
+    preview.name:SetPoint("TOPLEFT", 8, -8)
+    preview.detail = NewLabel(preview, nil, "GameFontNormal")
+    preview.detail:SetPoint("TOPLEFT", preview.name, "BOTTOMLEFT", 0, -5)
     preview.detail:SetPoint("RIGHT", preview, "RIGHT", -8, 0)
     preview.detail:SetJustifyH("LEFT")
     preview.detail:SetWordWrap(false)
@@ -2799,7 +2804,6 @@ end
 -- Rows: a player, the "Players not looking for a group right now (n)" line that folds the rest,
 -- or a message.
 -- Section header rows get room above them (spacing before a section, none after it).
-local PLAYER_ROW, PLAYER_ROW_SHORT, TOGGLE_ROW, MESSAGE_ROW = 38, 28, 40, 24
 
 function InitPlayerRow(row, e)
     if not row.built then
@@ -2807,9 +2811,9 @@ function InitPlayerRow(row, e)
         row.player:SetAllPoints()
         RowBackground(row.player)
         row.name = NewLabel(row.player)
-        row.name:SetPoint("TOPLEFT", 8, -4)
-        row.detail = NewLabel(row.player, nil, "GameFontHighlightSmall")
-        row.detail:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -3)
+        row.name:SetPoint("TOPLEFT", 8, -8)
+        row.detail = NewLabel(row.player, nil, "GameFontNormal")
+        row.detail:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -5)
         row.detail:SetPoint("RIGHT", row.player, "RIGHT", -150, 0)
         row.detail:SetJustifyH("LEFT")
         row.detail:SetWordWrap(false)
@@ -2912,7 +2916,7 @@ function InitPlayerRow(row, e)
     -- Available: a second line (roles, dungeons, note). The others: one line, the name centered.
     row.name:ClearAllPoints()
     if available then
-        row.name:SetPoint("TOPLEFT", 8, -4)
+        row.name:SetPoint("TOPLEFT", 8, -8)
         row.detail:SetText(AvailDetail(a.roles, a.dungeons, ns.Players.AnyOf(a), a.note, a.zones))
     else
         row.name:SetPoint("LEFT", 8, 0)
