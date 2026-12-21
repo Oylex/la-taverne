@@ -421,7 +421,8 @@ local function PatchAll()
     end
 
     -- Players: I'm available (45 minutes left), the others, who runs La Taverne.
-    Patch(P, "IsActive", function() return true end)
+    -- (never both, as in the game: leading my posted group, I'm not available)
+    Patch(P, "IsActive", function() return data.mine == nil end)
     Patch(P, "IsPaused", function() return false end)
     Patch(P, "Remaining", function() return 45 * 60 - (Now() - data.started) % (45 * 60) end)
     Patch(P, "GetAvailable", function() return data.available end)
