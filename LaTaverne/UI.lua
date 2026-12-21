@@ -1969,7 +1969,9 @@ local function BuildOptionsPanel()
         L["Your guildmates who don't run La Taverne can't share anything with the allied guilds themselves. One La Taverne player of the guild does it for them: the relay, picked on its own among those who help (in a city first, never in a dungeon or raid)."],
         L["For example their guild chat lines (Shared guild chat) and their OpenMap positions (Map), for the allied guilds' La Taverne players. Nothing is written in the real guild chat."],
         L["A few small messages a minute, on their own channel."],
-        L["Ready: you take over when your guild needs a relay. Players in a city go first, then in the world, then those who fought recently. Paused: in a dungeon or raid, or something else stops it (the reason in brackets)."] })
+        L["Ready: you take over when your guild needs a relay."],
+        L["In a city first, then in the world, then those who fought recently."],
+        L["Paused: in a dungeon or raid, or something else stops it (the reason in brackets)."] })
     -- Right after the checkbox's label: "Help relay for my guild: Ready (world)".
     local helpLabel = relayUI.help.Text or relayUI.help.text
     relayUI.state = NewLabel(c, "", "GameFontHighlight")
