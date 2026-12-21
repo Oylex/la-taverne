@@ -1723,21 +1723,53 @@ local function BuildOptionsPanel()
     for _, key in ipairs(ns.FEATURES) do byName[#byName + 1] = key end
     local function ModName(key) return L[ns.FEATURE_INFO[key].name] or key end
     table.sort(byName, function(a, b) return ModName(a) < ModName(b) end)
-    for _, key in ipairs(byName) do
+    -- A box per module, three to a row, all the same size: the checkbox with its name, then its
+    -- line, two lines at most (cut with "..."; the tooltip has it whole). Their width follows the
+    -- page's.
+    local MOD_COLS, MOD_H, MOD_GAP = 3, 66, 8
+    local boxes = {}
+    local top = y
+    for i, key in ipairs(byName) do
         local info = ns.FEATURE_INFO[key]
-        local modY = Row()
-        local cb = NewCheckbox(c, L[info.name], function(self)
+        local box = CreateFrame("Frame", nil, c, "BackdropTemplate")
+        BoxBackdrop(box, { 0, 0, 0, 0.35 }, { 0.45, 0.45, 0.45, 1 })
+        box:SetHeight(MOD_H)
+        box.col, box.row = (i - 1) % MOD_COLS, math.floor((i - 1) / MOD_COLS)
+        boxes[#boxes + 1] = box
+        local tip = { L[info.name], L[info.text], L["On or off after a reload: Reload now, or the next time you log in."] }
+        local cb = NewCheckbox(box, L[info.name], function(self)
             ns.SetFeature(key, self:GetChecked())
             p:Refresh()
         end)
-        cb:SetPoint("TOPLEFT", 12, modY + 2)
+        cb:SetPoint("TOPLEFT", 6, -5)
         cb.key = key
-        WithTooltip(cb, { L[info.name], L[info.text], L["On or off after a reload: Reload now, or the next time you log in."] })
+        WithTooltip(cb, tip)
+        box:EnableMouse(true)
+        WithTooltip(box, tip)
         -- (another addon's module: "from MyAddon" after its line)
-        NewLabel(c, L[info.text] .. (info.addon and ("  |cff8fb8e8" .. format(L["from %s"], info.addon) .. "|r") or ""),
-            "GameFontDisableSmall"):SetPoint("TOPLEFT", CONTROL_X, modY - 6)
+        local text = NewLabel(box, L[info.text] .. (info.addon and ("  |cff8fb8e8" .. format(L["from %s"], info.addon) .. "|r") or ""),
+            "GameFontDisableSmall")
+        text:SetPoint("TOPLEFT", 12, -33)
+        text:SetPoint("RIGHT", -10, 0)
+        text:SetHeight(26)
+        text:SetJustifyH("LEFT")
+        text:SetJustifyV("TOP")
+        text:SetWordWrap(true)
+        if text.SetMaxLines then text:SetMaxLines(2) end
         p.modChecks[#p.modChecks + 1] = cb
     end
+    local function PlaceModules(width)
+        local w = math.floor(((width or 0) - 24 - (MOD_COLS - 1) * MOD_GAP) / MOD_COLS)
+        if w < 100 then w = 200 end
+        for _, box in ipairs(boxes) do
+            box:ClearAllPoints()
+            box:SetWidth(w)
+            box:SetPoint("TOPLEFT", 12 + box.col * (w + MOD_GAP), top - box.row * (MOD_H + MOD_GAP))
+        end
+    end
+    PlaceModules(c:GetWidth())
+    c:HookScript("OnSizeChanged", function(_, width) PlaceModules(width) end)
+    y = top - math.ceil(#boxes / MOD_COLS) * (MOD_H + MOD_GAP) - 4
     local reloadY = Row()
     p.reload = NewButton(c, L["Reload now"], 140)
     -- (as wide as its text, with room on both sides: "Recharger maintenant" filled 140)
