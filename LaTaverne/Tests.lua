@@ -98,7 +98,8 @@ local function TestGuild()
     if not IsInGuild() then return end
     local guildName, rankName, rankIndex = GetGuildInfo("player")
     L("guild", q(guildName), "rank", q(rankName), rankIndex)
-    local text = (GetGuildInfoText and GetGuildInfoText()) or ""
+    if ns.Guild:Restricted() then L("guild info: blocked by the game right now (combat or boss)") end
+    local text = not ns.Guild:Restricted() and GetGuildInfoText and GetGuildInfoText() or ""
     L("guild info length", #text, "has [Taverne tag", text:find("[Taverne", 1, true) and "yes" or "no")
     local guLines = 0
     for _ in text:gmatch("GU:g:") do guLines = guLines + 1 end

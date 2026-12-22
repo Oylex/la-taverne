@@ -86,6 +86,7 @@ local function EveryPage(label, off, more)
             end
             me:Login()
             net:Run(60)
+            if more and more.fight then me:Combat(true) net:Run(5) end
             local clicks = UseEverything(me)
             Check(f, clicks > 20, "only " .. clicks .. " buttons clicked: the pages didn't open")
             for _, c in ipairs(COMMANDS) do me:Slash(c) net:Run(1) end
@@ -98,6 +99,7 @@ end
 EveryPage("all modules on", {})
 for _, key in ipairs(FEATURES) do EveryPage(key .. " off", { key }) end
 EveryPage("all modules off", FEATURES)
+EveryPage("in a fight", {}, { fight = true })
 EveryPage("in French", {}, { locale = "frFR", check = function(f, _, missing)
     local list = {}
     for k in pairs(missing) do if type(k) == "string" and k:find("%a%a") then list[#list + 1] = k end end
@@ -184,7 +186,7 @@ S[#S + 1] = { name = "addon: the map button's menu offers the Group finder only 
         for _, on in ipairs({ true, false }) do
             local net = Game.Net(seed)
             local me = Player(net, opts, "Ann Tester", "Alpha", { modules = { groupfinder = on } })
-            local map = me:Create("Frame", "WorldMapFrame")
+            local map = me:Create("GameFrame", "WorldMapFrame")
             me:Login()
             net:Run(30)
             -- The menu's entries, by their text.
@@ -431,12 +433,13 @@ S[#S + 1] = { name = "addon: the game probe asks once per situation, and again w
         me.api.UnitExists = function(u) return u == "player" or u == "target" end
         net:Run(20)
         Check(f, p.checks.values.data.world["UnitLevel(target)"] ~= nil and calls == 1, "a later target isn't looked at")
-        combat = true
+        me.combat, combat = true, true
         me.api.issecretvalue = function(v) return v == 40 end -- (my level hidden in a fight)
         net:Run(20)
         local fight = p.checks.values.data["world+combat"]
         Check(f, fight and fight.done and fight["UnitLevel(player)"][1] == "secret", "a value hidden in a fight isn't noted")
-        combat = false
+        Check(f, tostring(fight and fight["GetGuildInfoText()"]):find("not asked"), "the Guild Info is asked for in a fight")
+        me.combat, combat = false, false
         for i = 1, 6 do me:Fire("CHAT_MSG_GUILD", "a private line " .. i, "Bob Tester") net:Run(1) end
         net:Run(10)
         for i = 1, 6 do me:Fire("CHAT_MSG_GUILD", "a private line " .. i, "Bob Tester") net:Run(1) end

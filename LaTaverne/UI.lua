@@ -896,8 +896,9 @@ local function BuildOfficerPanel()
         if ns.Guild:ShowsSandbox() then
             countText:SetText("")
         else
-            local total = #ns.Alliance.ReplaceLines(GetGuildInfoText and GetGuildInfoText() or "", lines)
-            countText:SetText(L["Guild Info: %d / %d letters"]:format(total, ns.Alliance.INFO_MAX))
+            -- (in a fight the game blocks reading the Guild Info: no count until the next refresh)
+            local info = ns.Guild:GetInfoText()
+            countText:SetText(info and L["Guild Info: %d / %d letters"]:format(#ns.Alliance.ReplaceLines(info, lines), ns.Alliance.INFO_MAX) or "")
         end
         saveButton:SetEnabled(dirty)
         cancelButton:SetEnabled(dirty)

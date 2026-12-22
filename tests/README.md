@@ -80,7 +80,9 @@ is added to `NewEnv` in `game.lua`. `--trace` adds where each error comes from.
 
 What the real game answers is written down by `/taverne gameprobe on` (`LaTaverne/GameProbe.lua`), in
 `LaTaverneDB.gameProbe`: which functions exist, what they give back in town, in a dungeon or in a
-boss fight, and what comes with each event. It's what `game.lua` should be corrected from.
+boss fight, and what comes with each event. `luajit tests/update_real.lua <LaTaverne.lua of the
+SavedVariables>` writes `sim/real.lua` from it: the functions, frame methods and template parts the
+real game has. A name missing there is missing in the fake game too, so a misspelled method fails.
 
 ## Files
 

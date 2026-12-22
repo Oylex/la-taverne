@@ -5,9 +5,12 @@
 -- player to the others in the same guild or channel.
 --   local net = Game.Net(seed)                 the clock, and the players who hear each other
 --   local g = Game.New(net, { name =, guild =, modules = { map = false }, db =, addonDir = })
+--   g:Combat(true)                         a fight starts
 --   g:Login()  net:Run(seconds)  g:Slash("call help")  g.ns  g.errors  g.printed
 -- An unknown name of the game's API answers nothing (nil) when .luacheckrc knows it, and is nil
--- otherwise, as in the game.
+-- otherwise, as in the game. What the real game was seen to have or not have is in real.lua
+-- (written from /taverne gameprobe): a method, a function or a name it lacks is missing here too.
+local Real = require("real")
 local Game = {}
 Game.__index = Game
 
@@ -31,6 +34,27 @@ end
 -- Anything the game has that no test looks at: a table of functions that answer nothing.
 local function Loose(own)
     return setmetatable(own or {}, { __index = function() return Nothing end, __call = Nothing })
+end
+
+local function Set(text)
+    local set = {}
+    for name in text:gmatch("%S+") do set[name] = true end
+    return set
+end
+local ABSENT = Set(Real.absent)
+local TABLES, METHODS, TEMPLATES = {}, {}, {}
+for k, text in pairs(Real.tables) do TABLES[k] = Set(text) end
+for k, text in pairs(Real.methods) do METHODS[k] = Set(text) end
+for k, text in pairs(Real.templates) do TEMPLATES[k] = Set(text) end
+-- (the methods written in the game's Lua, which the probe's first version didn't note)
+METHODS.ScrollingMessageFrame = nil
+
+-- One of the game's C_ tables: a function it doesn't have is nil.
+local function Namespace(name, own)
+    local has = TABLES[name]
+    if not has then return Loose(own) end
+    for k in pairs(own or {}) do assert(has[k], name .. "." .. k .. " isn't in the game: tests/sim/game.lua made it up") end
+    return setmetatable(own or {}, { __index = function(_, k) if has[k] then return Nothing end end })
 end
 
 -- Widgets --------------------------------------------------------------------------------------
@@ -75,10 +99,17 @@ end
 
 -- A missing name starting with a capital: a method of the widget, or a part its template makes
 -- (f.CloseButton): both work, it's a widget that can be called. Lower case: the addon's own, nil.
+-- With only (a kind and templates the real game's lists have): just what's in those lists.
 meta.__index = function(w, k)
+    local s = St(w)
+    local listed
+    if s.only then
+        listed = METHODS[s.only.kind][k]
+        for _, t in ipairs(s.only.templates) do listed = listed or TEMPLATES[t][k] end
+        if not listed then return nil end
+    end
     if W[k] then return W[k] end
-    if type(k) == "string" and k:match("^%u") then
-        local s = St(w)
+    if listed or type(k) == "string" and k:match("^%u") then
         s.parts = s.parts or {}
         if not s.parts[k] then s.parts[k] = NewWidget("part", w) end
         return s.parts[k]
@@ -300,10 +331,29 @@ function Game:Error(e)
     self.errors[#self.errors + 1] = tostring(e) .. (self.verbose and "\n" .. debug.traceback() or "")
 end
 
+-- A function the game doesn't let addons call now: an error for the player, and no answer.
+function Game:Blocked(name)
+    self:Error("blocked by the game in a fight: " .. name .. "()\n" .. debug.traceback("", 3):match("LaTaverne/[^\n]*"))
+    self:Fire("ADDON_ACTION_BLOCKED", "LaTaverne", "UNKNOWN()")
+end
+
+-- A fight starts or ends.
+function Game:Combat(on)
+    self.combat = on
+    self:Fire("ADDON_RESTRICTION_STATE_CHANGED", 0, on and 1 or 0)
+    self:Fire(on and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
+end
+
 function Game:Create(kind, name, parent, template)
     local w = NewWidget(kind, parent, self)
     St(w).name, St(w).template = name, template
     if name then self.env[name] = w end
+    local only = METHODS[kind] and { kind = kind, templates = {} }
+    for t in (template or ""):gmatch("[%w_]+") do
+        if not TEMPLATES[t] then only = nil end
+        if only then only.templates[#only.templates + 1] = t end
+    end
+    St(w).only = only or nil
     if not (kind == "FontString" or kind:match("Texture$") or kind == "Line" or kind:match("^Animation")) then
         self.frames[#self.frames + 1] = w
     end
@@ -445,11 +495,11 @@ local function NewEnv(self)
         GetGameTime = function() return 20, 15 end,
         GetFramerate = function() return 60 end,
         GetLocale = function() return self.locale end,
-        GetBuildInfo = function() return "1.60.1", "60000", "Jan 1 2026", 16001 end,
+        GetBuildInfo = function() return "1.60.1", "71542", "Dec 16 2026", 16001, "", " " end,
         GetRealmName = function() return "Realm" end, GetNormalizedRealmName = function() return "Realm" end,
         GetCVar = function() return "0" end, GetCVarBool = function() return false end,
-        C_AddOns = Loose({ GetAddOnMetadata = function(_, k) return k == "Version" and self.version or nil end,
-            IsAddOnLoaded = function(n) return n == "LaTaverne" end }),
+        C_AddOns = Namespace("C_AddOns", { GetAddOnMetadata = function(_, k) return k == "Version" and self.version or nil end,
+            IsAddOnLoaded = function(n) return n == "LaTaverne", n == "LaTaverne" end }),
         C_Timer = {
             After = function(delay, fn) net:After(delay, fn, self) end,
             NewTimer = function(delay, fn) return Timer(delay, fn, 1) end,
@@ -481,25 +531,33 @@ local function NewEnv(self)
         UnitExists = Me, UnitIsPlayer = Me, UnitIsUnit = function(a, b) return a == b end,
         UnitFactionGroup = function() return "Alliance", "Alliance" end,
         IsInGroup = function() return false end, IsInRaid = function() return false end, GetNumGroupMembers = function() return 0 end,
-        IsInInstance = function() return false, "none" end, InCombatLockdown = function() return false end,
+        IsInInstance = function() return false, "none" end, InCombatLockdown = function() return self.combat end,
+        UnitAffectingCombat = function(unit) return Me(unit) and self.combat end,
+        C_RestrictedActions = Namespace("C_RestrictedActions", {
+            IsAddOnRestrictionActive = function(t) return t == 0 and self.combat end, -- (0: combat)
+            GetAddOnRestrictionState = function(t) return t == 0 and self.combat and 1 or 0 end }),
         IsResting = function() return false end, Ambiguate = function(n) return n end,
         -- Guild
         IsInGuild = function() return self.guild ~= nil end,
-        GetGuildInfo = function() if self.guild then return self.guild, "Officer", 1 end end,
-        GetGuildInfoText = function() return self.guild and self.info or "" end,
-        GetNumGuildMembers = function() local n = #guildmates() return n, n, n end,
+        GetGuildInfo = function() if self.guild then return self.guild, "Officer", 1, nil end end,
+        GetGuildInfoText = function()
+            if self.combat then return self:Blocked("GetGuildInfoText") end
+            return self.guild and self.info or ""
+        end,
+        GetNumGuildMembers = function() local n = #guildmates() return n, n end,
         GetGuildRosterInfo = function(i)
             local o = guildmates()[i]
-            if o then return o.name, "Officer", 1, o.level, "Warrior", "Elwynn Forest", "", "", o.online, 0, "WARRIOR" end
+            if o then return o.name, "Officer", 1, o.level, "Warrior", "Elwynn Forest", "", "", o.online, 0, "WARRIOR",
+                0, 1, false, false, 3, "Player-1-" .. o.name:match("^%S+") end
         end,
         GetNumGuildEvents = function() return 0 end, GuildControlGetNumRanks = function() return 3 end,
         GuildControlGetRankName = function(i) return "Rank " .. i end,
         CanEditGuildInfo = function() return true end, CanGuildInvite = function() return true end,
-        CanViewOfficerNote = function() return true end,
-        C_GuildInfo = Loose({ GuildRoster = function() net:After(0.5, function() self:Fire("GUILD_ROSTER_UPDATE") end, self) end,
-            CanGuildInvite = function() return true end }),
+        C_GuildInfo = Namespace("C_GuildInfo", { CanViewOfficerNote = function() return true end,
+            GuildRoster = function() net:After(0.5, function() self:Fire("GUILD_ROSTER_UPDATE", false) end, self) end }),
         -- Chat and channels
-        C_ChatInfo = Loose({
+        C_ChatInfo = Namespace("C_ChatInfo", {
+            InChatMessagingLockdown = function() return false end,
             RegisterAddonMessagePrefix = function() return 0 end,
             IsAddonMessagePrefixRegistered = function() return true end,
             SendAddonMessage = function(...) return SendAddon(self, ...) end,
@@ -519,11 +577,11 @@ local function NewEnv(self)
         LeaveChannelByName = function(name) local id = self:ChannelId(name) if id > 0 then self.channels[id] = nil end end,
         GetChannelName = function(which)
             local id = type(which) == "number" and which or self:ChannelId(which)
-            if self.channels[id] then return id, self.channels[id], 0 end
-            return 0
+            if self.channels[id] then return id, self.channels[id], 0, false end
+            return 0, nil, 0, false
         end,
         GetNumDisplayChannels = function() return 0 end,
-        GetChatWindowInfo = function(i) if i == 1 then return "General", 14, 1, 1, 1, 1, true, false, 1 end end,
+        GetChatWindowInfo = function(i) return i == 1 and "General" or "", 0, 0, 0, 0, 0.16, i == 1, true, i == 1 and 1 or nil, false end,
         NUM_CHAT_WINDOWS = 10, MAX_WOW_CHAT_CHANNELS = 20,
         SendChatMessage = function(...) self.said[#self.said + 1] = { ... } end,
         CHAT_GUILD_GET = "|Hchannel:GUILD|h[Guild]|h %s: ", GUILD = "Guild", LEVEL = "Level", CANCEL = "Cancel", UNKNOWNOBJECT = "Unknown",
@@ -539,16 +597,24 @@ local function NewEnv(self)
         Minimap = NewWidget("Frame", nil, self), GetMinimapShape = function() return "ROUND" end, -- (LibDBIcon)
         -- The map: in Elwynn Forest
         GetZoneText = function() return "Elwynn Forest" end, GetSubZoneText = function() return "" end,
-        C_Map = Loose({ GetBestMapForUnit = function() return 1429 end,
+        C_Map = Namespace("C_Map", { GetBestMapForUnit = function() return 1429 end,
             GetPlayerMapPosition = function() return { x = 0.4, y = 0.6, GetXY = function() return 0.4, 0.6 end } end,
             GetMapInfo = function(id) return { mapID = id, name = "Map " .. tostring(id), mapType = 3, parentMapID = 1415 } end }),
-        Enum = { ClubType = { Guild = 2, Character = 1 }, ClubStreamType = { Guild = 1, Officer = 2, General = 0 },
-            UIMapType = { Continent = 2, Zone = 3 }, SendAddonMessageResult = { Success = 0, AddonMessageThrottle = 3, ChannelThrottle = 8 } },
+        Enum = { ClubType = { BattleNet = 0, Character = 1, Guild = 2, Other = 3 },
+            ClubStreamType = { General = 0, Guild = 1, Officer = 2, Discord = 3, Other = 4 },
+            UIMapType = { Cosmic = 0, World = 1, Continent = 2, Zone = 3, Dungeon = 4, Micro = 5, Orphan = 6 },
+            AddOnRestrictionType = { Combat = 0, Encounter = 1, ChallengeMode = 2, PvPMatch = 3, Map = 4, Chat = 5 },
+            SendAddonMessageResult = { Success = 0, InvalidPrefix = 1, InvalidMessage = 2, AddonMessageThrottle = 3, InvalidChatType = 4,
+                NotInGroup = 5, TargetRequired = 6, InvalidChannel = 7, ChannelThrottle = 8, GeneralError = 9, NotInGuild = 10,
+                AddOnMessageLockdown = 11, TargetOffline = 12 } },
         C_XMLUtil = Loose({ GetTemplateInfo = function() return { type = "Frame" } end }),
-        -- None of these in this client.
-        InputUtil = false, C_TradeSkillUI = false, C_RestrictedActions = false, BugGrabber = false, OpenMapAPI = false, OpenMapDB = false, MapWiseAPI = false,
-        InterfaceOptions_AddCategory = false, C_AddOnProfiler = false, ChatFrameMixin = false, TimeUtil = false, C_DateAndTime = false,
-        IsAddOnLoaded = false, LibStub = false, C_EventUtils = false, LaTaverne = false, AddonCompartmentFrame = false,
+        InputUtil = Loose({ IsGamepadUIEnabled = function() return false end }),
+        TimeUtil = { BetterDate = function(f, t) return os.date(f, t) end, GetRecentTimeDate = Nothing },
+        C_EventUtils = Namespace("C_EventUtils", { IsEventValid = function() return true end }),
+        -- None of these: other addons.
+        BugGrabber = false, OpenMapAPI = false, OpenMapDB = false, MapWiseAPI = false,
+        LibStub = false, LaTaverne = false,
+        ChatFrameMixin = {}, AddonCompartmentFrame = Loose({ registeredAddons = {} }),
         MapCanvasDataProviderMixin = {}, MapCanvasPinMixin = {}, BackdropTemplateMixin = {},
         SlashCmdList = {},
     }
@@ -559,9 +625,9 @@ local function NewEnv(self)
         if v ~= nil then return v end
         v = _G[k]
         if v ~= nil and k ~= "arg" and k ~= "require" then return v end
-        if not names[k] then return nil end
+        if not names[k] or ABSENT[k] then return nil end
         -- A namespace, a frame or a function nobody looks at.
-        v = k:match("^C_") and Loose() or k:match("Frame%d*$") and self:Create("Frame", nil, api.UIParent) or Nothing
+        v = k:match("^C_") and Namespace(k) or k:match("Frame%d*$") and self:Create("GameFrame", nil, api.UIParent) or Nothing
         if k == "GameTooltip" or k == "ChatFontNormal" or k == "GameFontHighlight" then v = self:Create("GameTooltip", nil, api.UIParent) end
         if k == "EventRegistry" or k == "ChatFrameUtil" then v = Loose() end
         if k == "ChatFrame1" then v = api.DEFAULT_CHAT_FRAME end
@@ -577,7 +643,7 @@ function Game.New(net, opts)
     local self = setmetatable({ net = net, name = opts.name or "Ann Tester", guild = opts.guild, info = opts.info or "",
         level = opts.level or 40, locale = opts.locale or "enUS", version = opts.version or "9.9.9", addonDir = opts.addonDir,
         errors = {}, printed = {}, sent = {}, said = {}, sounds = {}, events = {}, frames = {}, channels = {},
-        online = true, verbose = opts.verbose }, Game)
+        online = true, combat = false, verbose = opts.verbose }, Game)
     net.players[#net.players + 1] = self
     self.env = NewEnv(self)
     self.env.LaTaverneDB = opts.db or { modules = {} }

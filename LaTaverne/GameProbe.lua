@@ -17,7 +17,7 @@ ns.PerfMark("GameProbe")
 --
 -- Private: a text is written down as its length only ("string(12)"), never what it says, except
 -- where a call below asks for it (show). A value the game hides from addons is written "secret".
-local VERSIONS = { api = 1, widgets = 1, values = 1, events = 1 }
+local VERSIONS = { api = 1, widgets = 2, values = 1, events = 1 }
 
 local GameProbe = ns.NewModule("GameProbe")
 
@@ -83,7 +83,8 @@ local TEMPLATES = {
     { "Frame", "WowScrollBoxList" }, { "EventFrame", "MinimalScrollBar" },
 }
 
--- The functions read: { name, arguments... }; show: what its texts say may be written down.
+-- The functions read: { name, arguments... }; show: what its texts say may be written down; open: the
+-- game blocks it in a fight or on a boss (an error for the player), so it's only asked outside.
 local CALLS = {
     { "GetBuildInfo", show = true }, { "GetLocale", show = true }, { "GetTime" }, { "GetServerTime" }, { "GetGameTime" },
     { "UnitName", "player" }, { "UnitFullName", "player" }, { "GetUnitName", "player" }, { "UnitGUID", "player" },
@@ -96,7 +97,7 @@ local CALLS = {
     { "UnitLevel", "party1" }, { "UnitIsAFK", "party1" }, { "UnitGroupRolesAssigned", "party1", show = true },
     { "UnitIsGroupLeader", "party1" }, { "GetGuildInfo", "party1" },
     { "IsInGroup" }, { "IsInRaid" }, { "GetNumGroupMembers" }, { "IsInInstance", show = true }, { "GetInstanceInfo", show = true },
-    { "InCombatLockdown" }, { "IsResting" }, { "IsInGuild" }, { "GetGuildInfo", "player" }, { "GetGuildInfoText" },
+    { "InCombatLockdown" }, { "IsResting" }, { "IsInGuild" }, { "GetGuildInfo", "player" }, { "GetGuildInfoText", open = true },
     { "GetNumGuildMembers" }, { "GetGuildRosterInfo", 1 }, { "GetGuildRosterLastOnline", 1 }, { "GetNumGuildEvents" },
     { "GetGuildEventInfo", 1 }, { "GuildControlGetNumRanks" }, { "CanEditGuildInfo" }, { "CanGuildInvite" },
     { "C_GuildInfo.CanGuildInvite" }, { "C_Club.GetGuildClubId" },
@@ -233,11 +234,18 @@ local function Parts(w)
     return out
 end
 
+-- (methods the game wrote in Lua are on the frame itself: a ScrollingMessageFrame's AddMessage)
+local function AllMethods(w)
+    local own = {}
+    for k, v in pairs(w) do if type(v) == "function" then own[k] = v end end
+    return Methods(w) .. " " .. Names(own)
+end
+
 local function CheckWidgets(data)
     local frame
     for _, kind in ipairs(KINDS) do
         local ok, w = pcall(CreateFrame, kind)
-        data[kind] = ok and Methods(w) or "can't be made"
+        data[kind] = ok and AllMethods(w) or "can't be made"
         if ok then
             if w.SetAutoFocus then w:SetAutoFocus(false) end -- (a text box: never takes the keyboard)
             w:Hide()
@@ -247,6 +255,12 @@ local function CheckWidgets(data)
     local group = frame:CreateAnimationGroup()
     data.FontString, data.Texture = Methods(frame:CreateFontString()), Methods(frame:CreateTexture())
     data.AnimationGroup, data.Animation = Methods(group), Methods(group:CreateAnimation("Alpha"))
+    data.MaskTexture = Methods(frame:CreateMaskTexture())
+    for _, name in ipairs({ "MapCanvasPinMixin", "MapCanvasDataProviderMixin", "BackdropTemplateMixin", "ChatFrameMixin",
+        "WorldMapFrame", "AddonCompartmentFrame", "GameTooltip", "ChatFrame1", "CommunitiesFrame" }) do
+        local t = _G[name]
+        data["own " .. name] = type(t) == "table" and Names(t) or type(t)
+    end
     for _, t in ipairs(TEMPLATES) do
         local ok, w = pcall(CreateFrame, t[1], nil, UIParent, t[2])
         if ok and w.SetAutoFocus then w:SetAutoFocus(false) end
@@ -287,6 +301,7 @@ end
 -- The calls not made yet in this situation, one every STEP; stops when the situation changes (the
 -- rest the next time).
 local reading = false
+local asking -- the call being made: the one the game blocks, if it does
 local function ReadValues(situation)
     local c = Check("values")
     local data = c.data[situation] or {}
@@ -320,10 +335,15 @@ local function ReadValues(situation)
             data.waits[nobody] = true
         elseif data[key] == nil then
             local fn = Find(call[1])
-            if type(fn) ~= "function" then
+            local blocked = Store().blocked and Store().blocked[key]
+            if (call.open or blocked) and ns.Guild:Restricted() then
+                data[key] = "not asked: blocked by the game now"
+            elseif type(fn) ~= "function" then
                 data[key] = "no such function"
             else
+                asking = key
                 data[key] = Answer(call, pcall(fn, select(2, unpack(call))))
+                asking = nil
             end
         end
         C_Timer.After(STEP, Next)
@@ -360,6 +380,13 @@ local function ListenHere()
             end
         end
     end
+end
+
+-- A call of mine the game blocked: its name kept, and never made again in a fight.
+local function OnBlocked(addon)
+    if addon ~= ADDON or not asking then return end
+    Store().blocked = Store().blocked or {}
+    Store().blocked[asking] = here
 end
 
 local function OnEvent(_, event, ...)
@@ -440,6 +467,8 @@ end
 
 function GameProbe:OnLogin()
     started = GetTime()
+    ns.On("ADDON_ACTION_BLOCKED", OnBlocked)
+    ns.On("ADDON_ACTION_FORBIDDEN", OnBlocked)
     ns.On("ENCOUNTER_START", function() encounter = true if Store() and Store().on then Look() end end)
     ns.On("ENCOUNTER_END", function() encounter = false end)
     ns.On("PLAYER_ENTERING_WORLD", function() encounter = false end)

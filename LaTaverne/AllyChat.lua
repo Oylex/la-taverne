@@ -310,7 +310,7 @@ end
 local function TimeStamp(t)
     local fmt = (GetChatTimestampFormat and GetChatTimestampFormat()) or CHAT_TIMESTAMP_FORMAT
     if not fmt or not t then return "" end
-    local ok, text = pcall(BetterDate or date, fmt, t)
+    local ok, text = pcall(TimeUtil and TimeUtil.BetterDate or BetterDate or date, fmt, t)
     return ok and type(text) == "string" and text or ""
 end
 
