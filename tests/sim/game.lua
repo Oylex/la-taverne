@@ -6,6 +6,7 @@
 --   local net = Game.Net(seed)                 the clock, and the players who hear each other
 --   local g = Game.New(net, { name =, guild =, modules = { map = false }, db =, addonDir = })
 --   g:Combat(true)                         a fight starts
+--   g:Dungeon(true)  g:Boss(true)          I'm in a dungeon, on a boss (then false: it's over)
 --   g:Login()  net:Run(seconds)  g:Slash("call help")  g.ns  g.errors  g.printed
 -- An unknown name of the game's API answers nothing (nil) when .luacheckrc knows it, and is nil
 -- otherwise, as in the game. What the real game was seen to have or not have is in real.lua
@@ -18,6 +19,20 @@ local SERVER_BASE = 1770000000
 
 local function Strtrim(s) return (tostring(s):gsub("^%s+", ""):gsub("%s+$", "")) end
 local function Nothing() end
+
+-- A value the game hides from addons (a target's name in a dungeon's fight): using it, comparing it
+-- to its kind or making a text of it is an error, as in the game. Testing it (if v then) is one
+-- too in the game, which can't be done here.
+local hidden = setmetatable({}, { __mode = "k" })
+local secretMeta = {}
+for _, op in ipairs({ "index", "newindex", "concat", "add", "sub", "mul", "div", "mod", "unm", "len", "eq", "lt", "le", "call", "tostring" }) do
+    secretMeta["__" .. op] = function() error("a secret value was used", 2) end
+end
+local function Secret(v)
+    local s = setmetatable({}, secretMeta)
+    hidden[s] = type(v)
+    return s
+end
 
 -- The names .luacheckrc lets the addon read.
 local known
@@ -335,6 +350,37 @@ function Game:Blocked(name)
     self:Fire("ADDON_ACTION_BLOCKED", "LaTaverne", "UNKNOWN()")
 end
 
+-- In a dungeon or out of it: the map restriction is on all along.
+function Game:Dungeon(on)
+    self.dungeon = on
+    self:Fire("ADDON_RESTRICTION_STATE_CHANGED", 4, on and 1 or 0)
+    self:Fire("PLAYER_ENTERING_WORLD", false, false)
+    self:Fire("ZONE_CHANGED_NEW_AREA")
+end
+
+-- A boss, with its fight: in the order the real game was seen to say it.
+function Game:Boss(on)
+    if on then
+        self:Combat(true)
+        self.boss = true
+        self:Fire("ADDON_RESTRICTION_STATE_CHANGED", 1, 1)
+        self:Fire("ADDON_RESTRICTION_STATE_CHANGED", 5, 1)
+        self:Fire("ENCOUNTER_START", 2757, "A Boss", 1, 5)
+    else
+        self.boss = false
+        self:Fire("ENCOUNTER_END", 2757, "A Boss", 1, 5, 0, {})
+        self:Fire("ADDON_RESTRICTION_STATE_CHANGED", 1, 0)
+        self:Fire("ADDON_RESTRICTION_STATE_CHANGED", 5, 0)
+        self:Combat(false)
+    end
+end
+
+-- Targets a monster (nil: nobody).
+function Game:Target(name)
+    self.target = name
+    self:Fire("PLAYER_TARGET_CHANGED")
+end
+
 -- A fight starts or ends.
 function Game:Combat(on)
     self.combat = on
@@ -384,6 +430,7 @@ end
 
 -- An addon message, heard by its guild, its channel or its target (and by its sender).
 local function SendAddon(self, prefix, text, dist, target)
+    if self.boss then return 11 end -- (AddOnMessageLockdown: by its name, not seen yet)
     self.sent[#self.sent + 1] = { prefix = prefix, text = text, dist = dist, target = target, at = self.net.now }
     local channel = dist == "CHANNEL" and self.channels[tonumber(target)]
     for _, o in ipairs(self.net.players) do
@@ -393,6 +440,7 @@ local function SendAddon(self, prefix, text, dist, target)
         elseif dist == "WHISPER" then hears = o.name:lower() == tostring(target):lower() end
         if hears and o.online then
             self.net:After(0.1, function()
+                if o.boss then return end -- (none came during a boss, in the real game)
                 if channel then
                     local id = o:ChannelId(channel)
                     if id > 0 then o:Fire("CHAT_MSG_ADDON", prefix, text, dist, self.name, "", 0, id, channel, 0) end
@@ -421,6 +469,11 @@ local function NewEnv(self)
         return list
     end
     local function Me(unit) return unit == "player" end
+    -- v about my target: hidden in a dungeon's fight.
+    local function Seen(v) if self.dungeon and self.combat then return Secret(v) end return v end
+    local function Target(unit) return unit == "target" and self.target end
+    local RESTRICTED = { [0] = "combat", [1] = "boss", [4] = "dungeon", [5] = "boss" }
+    local function Restricted(t) return RESTRICTED[t] and self[RESTRICTED[t]] or false end
     local function Timer(delay, fn, count)
         local t = { left = count }
         local function Step()
@@ -476,7 +529,12 @@ local function NewEnv(self)
         securecall = function(fn, ...) if type(fn) == "string" then fn = env[fn] end return fn(...) end,
         securecallfunction = function(fn, ...) return fn(...) end,
         issecurevariable = function() return true end, -- (AceComm's queue)
-        issecretvalue = function() return false end, issecrettable = function() return false end,
+        issecretvalue = function(v) return type(v) == "table" and hidden[v] ~= nil end,
+        type = function(...)
+            if select("#", ...) == 0 then return type() end
+            local v = (...)
+            return type(v) == "table" and hidden[v] or type(v)
+        end, issecrettable = function() return false end,
         geterrorhandler = function() return function(e) self:Error(e) end end,
         seterrorhandler = Nothing,
         debugstack = function() return "" end, debugprofilestop = function() return os.clock() * 1000 end,
@@ -520,26 +578,32 @@ local function NewEnv(self)
         SOUNDKIT = setmetatable({}, { __index = function(_, k) return k end }),
         Settings = Loose({ RegisterCanvasLayoutCategory = function() return Loose({ GetID = function() return 1 end }) end }),
         -- Me
-        UnitName = function(unit) if Me(unit) then return first, last end end,
+        UnitName = function(unit)
+            if Me(unit) then return first, last end
+            if Target(unit) then return Seen(self.target), nil end
+        end,
+        UnitIsAFK = function(unit) if self.boss then return Secret(false) end return Me(unit) and self.afk or false end,
         UnitFullName = function(unit) if Me(unit) then return first, last end end,
         GetUnitName = function(unit) if Me(unit) then return self.name end end,
-        UnitGUID = function(unit) if Me(unit) then return "Player-1-" .. first end end,
-        UnitClass = function(unit) if Me(unit) then return "Warrior", "WARRIOR", 1 end end,
+        UnitGUID = function(unit) if Me(unit) then return "Player-1-" .. first end
+            if Target(unit) then return Seen("Creature-0-1-1-1-1") end end,
+        UnitClass = function(unit) if Me(unit) then return "Warrior", "WARRIOR", 1 end
+            if Target(unit) then return Seen("Warrior"), Seen("WARRIOR"), Seen(1) end end,
         UnitLevel = function(unit) return Me(unit) and self.level or 0 end,
-        UnitExists = Me, UnitIsPlayer = Me, UnitIsUnit = function(a, b) return a == b end,
+        UnitExists = function(unit) return Me(unit) or Target(unit) ~= nil and Target(unit) ~= false end, UnitIsPlayer = Me, UnitIsUnit = function(a, b) return a == b end,
         UnitFactionGroup = function() return "Alliance", "Alliance" end,
         IsInGroup = function() return false end, IsInRaid = function() return false end, GetNumGroupMembers = function() return 0 end,
-        IsInInstance = function() return false, "none" end, InCombatLockdown = function() return self.combat end,
+        IsInInstance = function() return self.dungeon, self.dungeon and "party" or "none" end, InCombatLockdown = function() return self.combat end,
         UnitAffectingCombat = function(unit) return Me(unit) and self.combat end,
         C_RestrictedActions = Namespace("C_RestrictedActions", {
-            IsAddOnRestrictionActive = function(t) return t == 0 and self.combat end, -- (0: combat)
-            GetAddOnRestrictionState = function(t) return t == 0 and self.combat and 1 or 0 end }),
+            IsAddOnRestrictionActive = Restricted,
+            GetAddOnRestrictionState = function(t) return Restricted(t) and 1 or 0 end }),
         IsResting = function() return false end, Ambiguate = function(n) return n end,
         -- Guild
         IsInGuild = function() return self.guild ~= nil end,
         GetGuildInfo = function() if self.guild then return self.guild, "Officer", 1, nil end end,
         GetGuildInfoText = function()
-            if self.combat then return self:Blocked("GetGuildInfoText") end
+            if self.combat or self.boss then return self:Blocked("GetGuildInfoText") end
             return self.guild and self.info or ""
         end,
         GetNumGuildMembers = function() local n = #guildmates() return n, n end,
@@ -555,7 +619,7 @@ local function NewEnv(self)
             GuildRoster = function() net:After(0.5, function() self:Fire("GUILD_ROSTER_UPDATE", false) end, self) end }),
         -- Chat and channels
         C_ChatInfo = Namespace("C_ChatInfo", {
-            InChatMessagingLockdown = function() return false end,
+            InChatMessagingLockdown = function() return self.boss end,
             RegisterAddonMessagePrefix = function() return 0 end,
             IsAddonMessagePrefixRegistered = function() return true end,
             SendAddonMessage = function(...) return SendAddon(self, ...) end,
@@ -595,7 +659,7 @@ local function NewEnv(self)
         Minimap = NewWidget("Frame", nil, self), GetMinimapShape = function() return "ROUND" end, -- (LibDBIcon)
         -- The map: in Elwynn Forest
         GetZoneText = function() return "Elwynn Forest" end, GetSubZoneText = function() return "" end,
-        C_Map = Namespace("C_Map", { GetBestMapForUnit = function() return 1429 end,
+        C_Map = Namespace("C_Map", { GetBestMapForUnit = function() if not self.dungeon then return 1429 end end,
             GetPlayerMapPosition = function() return { x = 0.4, y = 0.6, GetXY = function() return 0.4, 0.6 end } end,
             GetMapInfo = function(id) return { mapID = id, name = "Map " .. tostring(id), mapType = 3, parentMapID = 1415 } end }),
         Enum = { ClubType = { BattleNet = 0, Character = 1, Guild = 2, Other = 3 },
@@ -641,7 +705,7 @@ function Game.New(net, opts)
     local self = setmetatable({ net = net, name = opts.name or "Ann Tester", guild = opts.guild, info = opts.info or "",
         level = opts.level or 40, locale = opts.locale or "enUS", version = opts.version or "9.9.9", addonDir = opts.addonDir,
         errors = {}, printed = {}, sent = {}, said = {}, sounds = {}, events = {}, frames = {}, channels = {},
-        online = true, combat = false, verbose = opts.verbose }, Game)
+        online = true, combat = false, dungeon = false, boss = false, verbose = opts.verbose }, Game)
     net.players[#net.players + 1] = self
     self.env = NewEnv(self)
     self.env.LaTaverneDB = opts.db or { modules = {} }

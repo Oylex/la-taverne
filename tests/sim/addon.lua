@@ -87,11 +87,27 @@ local function EveryPage(label, off, more)
             me:Login()
             net:Run(60)
             if more and more.fight then me:Combat(true) net:Run(5) end
+            if more and more.boss then
+                me:Dungeon(true)
+                net:Run(5)
+                me:Boss(true)
+                me:Target("A Boss")
+                net:Run(5)
+            end
             local clicks = UseEverything(me)
             Check(f, clicks > 20, "only " .. clicks .. " buttons clicked: the pages didn't open")
             for _, c in ipairs(COMMANDS) do me:Slash(c) net:Run(1) end
             net:Run(30)
-            if more and more.check then more.check(f, me, missing) end
+            if more and more.boss then
+                -- Over: messages go through again, both ways.
+                me:Boss(false)
+                net:Run(60)
+                local from = #me.sent
+                me:Call(function() me.ns.Comm:Send("HERE", {}) end)
+                net:Run(20)
+                Check(f, #me.sent > from, "nothing is sent any more after the boss")
+            end
+            if more and more.check then more.check(f, me, missing, mate) end
             return Errors(f, me, mate, ally)
         end }
 end
@@ -100,6 +116,7 @@ EveryPage("all modules on", {})
 for _, key in ipairs(FEATURES) do EveryPage(key .. " off", { key }) end
 EveryPage("all modules off", FEATURES)
 EveryPage("in a fight", {}, { fight = true })
+EveryPage("on a dungeon's boss", {}, { boss = true })
 EveryPage("in French", {}, { locale = "frFR", check = function(f, _, missing)
     local list = {}
     for k in pairs(missing) do if type(k) == "string" and k:find("%a%a") then list[#list + 1] = k end end
@@ -488,6 +505,35 @@ S[#S + 1] = { name = "addon: the game probe asks once per situation, and again w
         local n = #p.checks.values.data
         g.net:Run(30)
         Check(f, not p.on and n == #p.checks.values.data, "off, it still runs")
+        return Errors(f, me)
+    end }
+
+-- What the probe wrote down on a real boss, alone (December 2026): the fake one must answer the same.
+S[#S + 1] = { name = "addon: a boss hides from the game probe what a real one does", once = true,
+    run = function(seed, opts)
+        local f, net = {}, Game.Net(seed)
+        local me = Player(net, opts, "Ann Tester", "Alpha")
+        me:Login()
+        me:Slash("gameprobe on")
+        me:Dungeon(true)
+        net:Run(15)
+        me:Boss(true)
+        me:Target("A Boss")
+        net:Run(15)
+        local all = me.ns.db.gameProbe.checks.values.data
+        local boss, calm = all["dungeon+boss"] or {}, all.dungeon or {}
+        Check(f, boss.done and calm.done, "the dungeon or its boss isn't read")
+        for _, key in ipairs({ "UnitName(target)", "UnitClass(target)", "UnitGUID(target)", "UnitIsAFK(player)" }) do
+            Check(f, boss[key] and boss[key][1] == "secret", key .. " isn't hidden on a boss")
+        end
+        Check(f, calm["UnitIsAFK(player)"] and calm["UnitIsAFK(player)"][1] == false, "UnitIsAFK is hidden out of a fight")
+        for _, d in ipairs({ boss, calm }) do
+            Check(f, d["C_Map.GetBestMapForUnit(player)"] and d["C_Map.GetBestMapForUnit(player)"][1] ~= 1429, "a map in a dungeon")
+        end
+        Check(f, boss["C_ChatInfo.InChatMessagingLockdown()"] and boss["C_ChatInfo.InChatMessagingLockdown()"][1] == true, "no chat lockdown")
+        Check(f, me:Said("dungeon+boss with a group"), "it doesn't ask for a boss with a group")
+        me:Boss(false)
+        net:Run(5)
         return Errors(f, me)
     end }
 

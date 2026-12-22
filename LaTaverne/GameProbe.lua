@@ -285,7 +285,14 @@ end
 
 local function Missing(list)
     local out, values = {}, Check("values").data
-    for _, s in ipairs(list) do if not (values[s] and values[s].done) then out[#out + 1] = s end end
+    for _, s in ipairs(list) do
+        local data = values[s]
+        if not (data and data.done) then
+            out[#out + 1] = s
+        elseif s:match("^dungeon") and data.waits and data.waits.party1 then
+            out[#out + 1] = s .. " with a group" -- (seen alone: what the game says of the others isn't known)
+        end
+    end
     return out
 end
 
@@ -328,6 +335,7 @@ local function ReadValues(situation)
         if not someone then return end
     end
     c.data[situation] = data
+    local hadNoGroup = data.done and situation:match("^dungeon") and data.waits and data.waits.party1
     data.waits = nil
     reading = true
     local i = 0
@@ -336,10 +344,10 @@ local function ReadValues(situation)
         i = i + 1
         local call = CALLS[i]
         if not call then
-            -- (done before: only the calls that waited for a target or a party were made now)
+            -- (done before: only the calls that waited for a target or a party were made now; said for the party)
             local first = not data.done
             data.done, reading = true, false
-            if first then SayDone(situation) end
+            if first or hadNoGroup and not (data.waits and data.waits.party1) then SayDone(situation) end
             return
         end
         local args = {}
