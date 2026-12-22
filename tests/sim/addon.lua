@@ -406,4 +406,82 @@ S[#S + 1] = { name = "addon: another addon's module, its messages and its limits
         return Errors(f, a, b, off)
     end }
 
+-- The game probe (GameProbe.lua) -----------------------------------------------------------------------
+
+S[#S + 1] = { name = "addon: the game probe asks once per situation, and again when it must", once = true,
+    run = function(seed, opts)
+        local f, net = {}, Game.Net(seed)
+        local me = Player(net, opts, "Ann Tester", "Alpha")
+        local combat, calls, build = false, 0, "60000"
+        me.api.InCombatLockdown = function() return combat end
+        me.api.GetGuildEventInfo = function() calls = calls + 1 return "invite", "Secretname Player" end
+        me.api.GetBuildInfo = function() return "1.60.1", build, "Jan 1 2026", 16001 end
+        me:Login()
+        net:Run(30)
+        Check(f, me.ns.db.gameProbe == nil and calls == 0, "it runs without being turned on")
+        me:Slash("gameprobe on")
+        net:Run(60)
+        local p = me.ns.db.gameProbe
+        Check(f, p.checks.api.done and not p.checks.api.err, "api: " .. tostring(p.checks.api.err or "not done"))
+        Check(f, p.checks.widgets.done and not p.checks.widgets.err, "widgets: " .. tostring(p.checks.widgets.err or "not done"))
+        Check(f, p.checks.values.data.world and p.checks.values.data.world.done, "world: not read")
+        Check(f, calls == 1, "asked " .. calls .. " times in one situation, not once")
+        -- A target shows up later: its calls then, the others not again.
+        Check(f, p.checks.values.data.world["UnitLevel(target)"] == nil, "no target, and its level is noted")
+        me.api.UnitExists = function(u) return u == "player" or u == "target" end
+        net:Run(20)
+        Check(f, p.checks.values.data.world["UnitLevel(target)"] ~= nil and calls == 1, "a later target isn't looked at")
+        combat = true
+        me.api.issecretvalue = function(v) return v == 40 end -- (my level hidden in a fight)
+        net:Run(20)
+        local fight = p.checks.values.data["world+combat"]
+        Check(f, fight and fight.done and fight["UnitLevel(player)"][1] == "secret", "a value hidden in a fight isn't noted")
+        combat = false
+        for i = 1, 6 do me:Fire("CHAT_MSG_GUILD", "a private line " .. i, "Bob Tester") net:Run(1) end
+        net:Run(10)
+        for i = 1, 6 do me:Fire("CHAT_MSG_GUILD", "a private line " .. i, "Bob Tester") net:Run(1) end
+        local heard = p.checks.events.data.CHAT_MSG_GUILD
+        Check(f, heard and heard.world and #heard.world == 2, "an event isn't kept twice, then left alone")
+        Check(f, calls == 2, "asked " .. calls .. " times in two situations")
+        -- Nobody's name nor words in it.
+        local function Search(t, path)
+            for k, v in pairs(t) do
+                for _, x in ipairs({ k, v }) do
+                    if type(x) == "string" and (x:find("Secretname") or x:find("Tester") or x:find("private")) then
+                        f[#f + 1] = "written down: " .. path .. " " .. x
+                    end
+                end
+                if type(v) == "table" then Search(v, path .. "." .. tostring(k)) end
+            end
+        end
+        Search(p, "gameProbe")
+        -- The next login: still on, nothing asked again; a new build: everything, the old answers kept.
+        local function Again()
+            me.online = false
+            local net2 = Game.Net(seed)
+            local g = Player(net2, opts, "Ann Tester", "Alpha", { db = me.env.LaTaverneDB })
+            g.api.GetGuildEventInfo, g.api.GetBuildInfo = me.api.GetGuildEventInfo, me.api.GetBuildInfo
+            g:Login()
+            net2:Run(60)
+            Errors(f, g)
+            return g
+        end
+        local g = Again()
+        Check(f, calls == 2, "asked again after a reload")
+        Check(f, g:Said("game probe: on"), "no reminder at login")
+        build = "60001"
+        Again()
+        p = me.env.LaTaverneDB.gameProbe
+        Check(f, calls == 3 and p.prev and p.prev.checks.values.data["world+combat"], "a new game build doesn't start over")
+        p.checks.values.v = 0
+        Again()
+        Check(f, calls == 4 and p.checks.api.done, "a check whose number changed isn't redone")
+        g = Again()
+        g:Slash("gameprobe off")
+        local n = #p.checks.values.data
+        g.net:Run(30)
+        Check(f, not p.on and n == #p.checks.values.data, "off, it still runs")
+        return Errors(f, me)
+    end }
+
 return S

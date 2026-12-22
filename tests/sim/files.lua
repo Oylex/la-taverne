@@ -65,6 +65,17 @@ S[#S + 1] = { name = "files: every text has its French, with the same %s and %d"
         return f
     end }
 
+S[#S + 1] = { name = "files: the game probe knows every game name of .luacheckrc", once = true,
+    run = function(_, opts)
+        local f, conf, have = {}, {}, {}
+        setfenv(assert(loadfile(opts.addonDir .. "/../.luacheckrc")), conf)()
+        for name in Read(opts.addonDir .. "/GameProbe.lua"):match("NAMES = %[%[(.-)%]%]"):gmatch("%S+") do have[name] = true end
+        for _, name in ipairs(conf.read_globals) do
+            if not have[name] then f[#f + 1] = "GameProbe.lua: " .. name .. " isn't in NAMES (then raise VERSIONS.api)" end
+        end
+        return f
+    end }
+
 -- A key written twice: the second silently wins.
 S[#S + 1] = { name = "files: no text translated twice differently", once = true,
     run = function(_, opts)

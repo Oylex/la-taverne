@@ -66,4 +66,5 @@ Tests.lua
 DebugUI.lua
 TestWindow.lua
 API.lua
+GameProbe.lua
 Perf.lua

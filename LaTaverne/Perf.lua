@@ -17,7 +17,7 @@ local MODULE_OF = {
     Core = "core", Locale = "core", Menu = "core", Errors = "core", Guild = "core", Comm = "core",
     Zones = "core", Clock = "core", Alliance = "core", Vouch = "core", Presence = "core", Relay = "core (relay)",
     RelayPage = "core (relay)", Lynx = "core", Gamepad = "core", Minimap = "core", WhatsNew = "core",
-    Tutorial = "core", GuildExport = "core", PlayerTip = "core", API = "core", Demo = "core (dev)", Dev = "core (dev)", Tests = "core (dev)",
+    Tutorial = "core", GuildExport = "core", PlayerTip = "core", API = "core", Demo = "core (dev)", Dev = "core (dev)", Tests = "core (dev)", GameProbe = "core (dev)",
     DebugUI = "core (dev)", TestWindow = "core (dev)", Perf = "core (dev)", ["(end of files)"] = "saved variables",
     UI = "UI.lua (core + group finder)",
     AllyChat = "shared chat", RelayChat = "shared chat",

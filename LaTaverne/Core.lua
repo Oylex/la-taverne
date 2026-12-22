@@ -213,6 +213,13 @@ function ns.On(event, fn)
     ns.perf.owners[fn] = ns.perf.owners[fn] or ns.CallerFile()
 end
 
+-- The events listened to (GameProbe.lua).
+function ns.EventNames()
+    local names = {}
+    for event in pairs(eventHandlers) do names[#names + 1] = event end
+    return names
+end
+
 eventFrame:SetScript("OnEvent", function(_, event, ...)
     for _, fn in ipairs(eventHandlers[event]) do
         if ns.perf.live then ns.perf.Timed(fn, "event " .. event, ...) else fn(...) end
@@ -1075,6 +1082,7 @@ SlashCmdList.LATAVERNE = function(msg)
             ns.Print("/taverne recruit [on | off] - recruiting: my flags, and the recruiters and candidates heard")
             ns.Print("/taverne who <name> - look a name up in the guild roster")
             ns.Print("/taverne probe - measurements for the plans (list)")
+            ns.Print("/taverne gameprobe [on | off | clear] - writes down how the game answers, for the tests; stays on until off")
             ns.Print("/taverne modules [<feature> on | off] - La Taverne's features, on or off (then /reload)")
         end
     end

@@ -78,6 +78,10 @@ their rows, and a game function nobody looks at answers nothing. So it shows a L
 message, not how a page looks, nor what the real game refuses. A game function whose answer matters
 is added to `NewEnv` in `game.lua`. `--trace` adds where each error comes from.
 
+What the real game answers is written down by `/taverne gameprobe on` (`LaTaverne/GameProbe.lua`), in
+`LaTaverneDB.gameProbe`: which functions exist, what they give back in town, in a dungeon or in a
+boss fight, and what comes with each event. It's what `game.lua` should be corrected from.
+
 ## Files
 
 `sim/files.lua` (`--only files:`): every `L["..."]` has its French in `Locale.lua` with the same `%s`

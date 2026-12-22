@@ -35,6 +35,9 @@ Neither replaces trying the change in game (`/console scriptErrors 1`, then `/ta
 
 ## Code
 
+- `GameProbe.lua` (`/taverne gameprobe`) writes down how the real game answers, for the fake game of the
+  tests. New game names, functions read, events or templates: add them to its lists, and raise that
+  check's number in its `VERSIONS`, only that one, so it's asked again.
 - Every file starts with `local ADDON, ns = ...`; modules are `ns.NewModule("Name")`.
 - Player-facing text goes through `L["..."]`, with its French in `Locale.lua`.
 - Text stays guild-neutral: other guilds use the addon too.
