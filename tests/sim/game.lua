@@ -46,8 +46,6 @@ local TABLES, METHODS, TEMPLATES = {}, {}, {}
 for k, text in pairs(Real.tables) do TABLES[k] = Set(text) end
 for k, text in pairs(Real.methods) do METHODS[k] = Set(text) end
 for k, text in pairs(Real.templates) do TEMPLATES[k] = Set(text) end
--- (the methods written in the game's Lua, which the probe's first version didn't note)
-METHODS.ScrollingMessageFrame = nil
 
 -- One of the game's C_ tables: a function it doesn't have is nil.
 local function Namespace(name, own)

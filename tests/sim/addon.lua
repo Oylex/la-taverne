@@ -428,11 +428,14 @@ S[#S + 1] = { name = "addon: the game probe asks once per situation, and again w
         Check(f, p.checks.widgets.done and not p.checks.widgets.err, "widgets: " .. tostring(p.checks.widgets.err or "not done"))
         Check(f, p.checks.values.data.world and p.checks.values.data.world.done, "world: not read")
         Check(f, calls == 1, "asked " .. calls .. " times in one situation, not once")
+        Check(f, me:Said('"world" is complete'), "a finished situation isn't said")
+        local from = #me.printed + 1
         -- A target shows up later: its calls then, the others not again.
         Check(f, p.checks.values.data.world["UnitLevel(target)"] == nil, "no target, and its level is noted")
         me.api.UnitExists = function(u) return u == "player" or u == "target" end
         net:Run(20)
         Check(f, p.checks.values.data.world["UnitLevel(target)"] ~= nil and calls == 1, "a later target isn't looked at")
+        Check(f, not me:Said("is complete", from), "a finished situation is said again")
         me.combat, combat = true, true
         me.api.issecretvalue = function(v) return v == 40 end -- (my level hidden in a fight)
         net:Run(20)
@@ -471,6 +474,7 @@ S[#S + 1] = { name = "addon: the game probe asks once per situation, and again w
         end
         local g = Again()
         Check(f, calls == 2, "asked again after a reload")
+        Check(f, not g:Said("is complete"), "a finished situation is said again after a reload")
         Check(f, g:Said("game probe: on"), "no reminder at login")
         build = "60001"
         Again()

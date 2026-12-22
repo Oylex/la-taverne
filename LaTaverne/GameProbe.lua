@@ -283,6 +283,19 @@ local function RunOnce()
     end
 end
 
+local function Missing(list)
+    local out, values = {}, Check("values").data
+    for _, s in ipairs(list) do if not (values[s] and values[s].done) then out[#out + 1] = s end end
+    return out
+end
+
+-- A situation's values are all there: said once.
+local function SayDone(situation)
+    local missing = Missing(WANTED)
+    ns.Print(format("game probe: \"%s\" is complete. /reload or log out to save it, then it's ready to be looked at. %s", situation,
+        #missing > 0 and "Still to see: " .. table.concat(missing, ", ") .. "." or "Everything needed is seen."))
+end
+
 -- Nobody there (no target, no party): its calls wait for someone, the rest is done meanwhile.
 local function NobodyAt(call)
     for i = 2, #call do
@@ -323,7 +336,10 @@ local function ReadValues(situation)
         i = i + 1
         local call = CALLS[i]
         if not call then
+            -- (done before: only the calls that waited for a target or a party were made now)
+            local first = not data.done
             data.done, reading = true, false
+            if first then SayDone(situation) end
             return
         end
         local args = {}
@@ -429,12 +445,6 @@ end
 local function End()
     if ticker then ticker:Cancel() ticker = nil end
     if eventFrame then eventFrame:UnregisterAllEvents() end
-end
-
-local function Missing(list)
-    local out, values = {}, Check("values").data
-    for _, s in ipairs(list) do if not (values[s] and values[s].done) then out[#out + 1] = s end end
-    return out
 end
 
 local function Status()

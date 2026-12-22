@@ -589,6 +589,37 @@ return {
             SetToDefaults SetToplevel SetUserPlaced SetUsingParentLevel SetWidth SetWindow
             ShouldButtonPassThrough Show StartMoving StartSizing StopAnimating StopMovingOrSizing
             UnlockHighlight UnregisterAllEvents UnregisterEvent ]],
+        MaskTexture = [[
+            AddAccessRestrictions AddForbiddenAspects AddSecretAspect AdjustPointsOffset CanBeAccessedInContext
+            CanChangeProtectedState CanPropagateMouseClicks CanPropagateMouseMotion ClearAllPoints
+            ClearParentKey ClearPoint ClearPointsOffset ClearRadialProgressBar ClearSVG ClearScripts
+            ClearTextureSlice ClearVertexOffsets CollapsesLayout CreateAnimationGroup EnableMouse
+            EnableMouseMotion EnableMouseWheel FocusEnter FocusExit GetAccessRestrictions GetAlpha
+            GetAnimationGroups GetAtlas GetBlendMode GetBottom GetCenter GetDebugName GetDesaturation
+            GetDrawLayer GetEffectiveScale GetForbiddenAspects GetHeight GetHorizTile
+            GetInheritableForbiddenAspects GetLeft GetName GetNumPoints GetObjectTable GetObjectType GetParent
+            GetParentKey GetPoint GetPointByName GetRadialProgressBarEndOffset GetRadialProgressBarFeather
+            GetRadialProgressBarPercent GetRadialProgressBarReverse GetRadialProgressBarStartOffset GetRect
+            GetRight GetRotation GetRoundLayoutToNearestPixel GetScale GetScaledRect GetScript GetSize
+            GetSourceLocation GetTexCoord GetTexelSnappingBias GetTexture GetTextureFileID GetTextureFilePath
+            GetTextureSliceMargins GetTextureSliceMode GetTop GetVertTile GetVertexColor GetVertexOffset
+            GetWidth HasAccessConstraints HasAnyAccessRestrictions HasAnyForbiddenAspects HasAnySecretAspect
+            HasScript HasSecretAspect HasSecretValues Hide HookScript Intersects IsAnchoringRestricted
+            IsAnchoringSecret IsBlockingLoadRequested IsCollapsed IsDesaturated IsDragging IsForbidden
+            IsIgnoringParentAlpha IsIgnoringParentScale IsMouseClickEnabled IsMouseEnabled IsMouseMotionEnabled
+            IsMouseMotionFocus IsMouseOver IsMouseWheelEnabled IsObjectLoaded IsObjectType
+            IsPreventingSecretValues IsProtected IsRectValid IsShown IsSnappingToPixelGrid IsVisible MouseDown
+            MouseUp ResetTexCoord SetAllPoints SetAlpha SetAlphaFromBoolean SetAtlas SetBlendMode
+            SetBlockingLoadsRequested SetCollapsesLayout SetColorTexture SetDesaturated SetDesaturation
+            SetDrawLayer SetForbidden SetGradient SetHeight SetHorizTile SetIgnoreParentAlpha
+            SetIgnoreParentScale SetMask SetMouseClickEnabled SetMouseMotionEnabled SetParent SetParentKey
+            SetPassThroughButtons SetPoint SetPointsOffset SetPropagateMouseClicks SetPropagateMouseMotion
+            SetRadialProgressBarEndOffset SetRadialProgressBarFeather SetRadialProgressBarPercent
+            SetRadialProgressBarReverse SetRadialProgressBarStartOffset SetRotation
+            SetRoundLayoutToNearestPixel SetSVG SetScale SetScript SetShown SetSize SetSnapToPixelGrid
+            SetSpriteSheetCell SetTexCoord SetTexelSnappingBias SetTexture SetTextureSliceMargins
+            SetTextureSliceMode SetToDefaults SetVertTile SetVertexColor SetVertexColorFromBoolean
+            SetVertexOffset SetWidth ShouldButtonPassThrough Show StopAnimating ]],
         ScrollFrame = [[
             AbortDrag AddAccessRestrictions AddForbiddenAspects AddRoleset AddSecretAspect AdjustPointsOffset
             CanBeAccessedInContext CanChangeAttribute CanChangeProtectedState CanPropagateMouseClicks
@@ -670,7 +701,26 @@ return {
             SetPropagateMouseClicks SetPropagateMouseMotion SetResizable SetResizeBounds SetRolesets
             SetRoundLayoutToNearestPixel SetScale SetScript SetShown SetSize SetToDefaults SetToplevel
             SetUserPlaced SetUsingParentLevel SetWidth SetWindow ShouldButtonPassThrough Show StartMoving
-            StartSizing StopAnimating StopMovingOrSizing UnlockHighlight UnregisterAllEvents UnregisterEvent ]],
+            StartSizing StopAnimating StopMovingOrSizing UnlockHighlight UnregisterAllEvents UnregisterEvent
+            AcquireFontString AcquireHighlightTexture AddMessage AddOnDisplayRefreshedCallback
+            AdjustMessageColors AtBottom AtTop BackFillMessage CalculateLineAlphaValueFromTimestamp
+            CalculateLineSpacing CalculateNumVisibleLines CalculateSelectingCharacterIndicesForVisibleLine
+            CallOnDisplayRefreshed CanEffectivelyFade Clear FindCharacterAndLineIndexAtCoordinate
+            ForEachMessage ForEachMessageInfoText ForEachVisibleLineText GatherSelectedText GetFadeDuration
+            GetFading GetFont GetFontObject GetIndentedWordWrap GetInsertMode GetJustifyH GetJustifyV
+            GetMaxLines GetMaxScrollRange GetMessageInfo GetNumMessages GetNumVisibleLines
+            GetOnLineRightClickedCallback GetOnScrollChangedCallback GetOnTextCopiedCallback
+            GetPagingScrollAmount GetScaledCursorPosition GetScrollOffset GetShadowColor GetShadowOffset
+            GetSpacing GetTextColor GetTimeVisible HasFontObject InitializeFontString InitializeFontableFrame
+            IsScrollAllowed IsSelectingText IsTextCopyable MakeFontObjectCustom MarkDisplayDirty
+            MarkLayoutDirty OnColorsUpdated OnFontObjectUpdated OnPostEvent OnPostHide OnPostMouseDown
+            OnPostMouseUp OnPostShow OnPostUpdate OnPreLoad OnPreSizeChanged PackageEntry PageDown PageUp
+            RefreshDisplay RefreshIfNecessary RefreshLayout RemoveMessagesByPredicate ResetAllFadeTimes
+            ResetSelectingText ScrollByAmount ScrollDown ScrollToBottom ScrollToTop ScrollUp SetFadeDuration
+            SetFading SetFont SetFontObject SetIndentedWordWrap SetInsertMode SetJustifyH SetJustifyV
+            SetMaxLines SetOnLineRightClickedCallback SetOnScrollChangedCallback SetOnTextCopiedCallback
+            SetScrollAllowed SetScrollOffset SetShadowColor SetShadowOffset SetSpacing SetTextColor
+            SetTextCopyable SetTimeVisible TransformMessages UnpackageEntry UpdateFading UpdateSelectingText ]],
         Slider = [[
             AbortDrag AddAccessRestrictions AddForbiddenAspects AddRoleset AddSecretAspect AdjustPointsOffset
             CanBeAccessedInContext CanChangeAttribute CanChangeProtectedState CanPropagateMouseClicks
