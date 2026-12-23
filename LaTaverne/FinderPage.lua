@@ -481,7 +481,6 @@ local function BuildFinderPanel()
         end
     end
 
-    -- My things on now, each a green button to its page.
     -- The list, built from the groups, the planned groups, the available players and the calls.
     function p:Build()
         local P, C = ns.Players, ns.Calls

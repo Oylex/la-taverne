@@ -20,6 +20,7 @@ local L = ns.L
 local LOG_MAX = 200
 local LOG_AGE = 48 * 3600
 local LATE = 20 -- seconds: a line arriving this long after it was typed says when it was typed
+local INVITE_LATE = 60 -- seconds: a keyword typed longer ago than this isn't read by auto-invite
 local TAG_COLOR = "|cff8fb8e8"
 
 local function IsSecret(value)
@@ -531,7 +532,11 @@ local function Receive(author, payload, tag, relayed)
     relayed = (tag and relayed) and true or nil
     ShowLine(author, class, guid, shown, tag, relayed)
     if relayed then TellMark() end
-    if ns.Invites then ns.Invites:OnChat(author, text, tag and "ally" or "guild", tag) end
+    -- (a "+1" typed over a minute ago, held during a fight: its player was in a group, and it
+    -- answered something long past)
+    if ns.Invites and not (typed and now - typed > INVITE_LATE) then
+        ns.Invites:OnChat(author, text, tag and "ally" or "guild", tag)
+    end
     if tag then
         local entry = { t = GetServerTime(), a = author, c = class, g = payload.g, tag = tag, m = shown, r = relayed }
         local log = ns.db.allyLog

@@ -191,10 +191,17 @@ local function CanInvite()
     return false
 end
 
+-- Why an invite can't go out. Told only when it changes: "Right away" mode tries again every 0.3 s,
+-- and each time the page was drawn again, losing clicks.
+local function Block(why)
+    if Invites.blocked == why then return end
+    Invites.blocked = why
+    Changed()
+end
+
 function Invites:InviteNow(entry)
     if not CanInvite() then
-        self.blocked = L["Only the group leader (or a raid assistant) can invite."]
-        Changed()
+        Block(L["Only the group leader (or a raid assistant) can invite."])
         return false
     end
     local capacity = IsInRaid() and 40 or 5
@@ -202,11 +209,10 @@ function Invites:InviteNow(entry)
     if used >= capacity then
         if not IsInRaid() and IsInGroup() and UnitIsGroupLeader("player") and C_PartyInfo.ConvertToRaid then
             C_PartyInfo.ConvertToRaid()
-            self.blocked = L["Turning the party into a raid..."]
+            Block(L["Turning the party into a raid..."])
         else
-            self.blocked = IsInRaid() and L["The raid is full."] or L["The party is full: waiting for someone to join before making it a raid."]
+            Block(IsInRaid() and L["The raid is full."] or L["The party is full: waiting for someone to join before making it a raid."])
         end
-        Changed()
         return false
     end
     self.blocked = nil
@@ -290,6 +296,7 @@ when.Event("CHAT_MSG_SYSTEM", function(text)
 end)
 
 when.Event("GROUP_ROSTER_UPDATE", function()
+    Block(nil) -- (the party changed: known again at the next invite)
     if #queue == 0 then return end
     local inGroup = GroupKeys()
     for i = #queue, 1, -1 do
@@ -1282,13 +1289,12 @@ function ns.NewAutoInviteRule(parent, onChange)
     return box
 end
 
--- Its side tab (UI.lua's window). Hidden in Options: still opened from its chat link, until
--- another page is shown. A horn, calling people in.
+-- Its side tab (UI.lua's window). A horn, calling people in.
 ns.RegisterTab({ key = "autoinvite", label = "Auto-invite", feature = "autoinvite", order = 60,
     icon = { "Interface\\Icons\\INV_Misc_Horn_01", "Interface\\Icons\\Ability_Warrior_BattleShout" },
     pages = { "autoinvite", "autoinviteSettings" },
     build = { autoinvite = ns.BuildInvitesPanel, autoinviteSettings = ns.BuildInvitesSettingsPanel },
-    allowed = function() return Invites:IsShown() or (ns.UI.autoInviteAsked and Invites:IsAllowed()) end,
+    allowed = function() return Invites:IsShown() end,
     badge = function(page) return page == "autoinvite" and #Invites:GetQueue() or 0 end,
     active = function() return Invites:IsActive() end,
     status = function()
@@ -1298,7 +1304,7 @@ ns.RegisterTab({ key = "autoinvite", label = "Auto-invite", feature = "autoinvit
 })
 
 -- Its part of the minimap button. Menu: start it, or (running) its page, where the Stop button
--- is. Not at all when the officers turned it off for my rank, or its tab is off in Options.
+-- is. Not at all when the officers turned it off for my rank.
 -- Its first-time tutorial step (Tutorial.lua): only once the module is on (off by default), and
 -- only for players allowed to use it (its tab is there).
 ns.RegisterTutorialStep({ feature = "autoinvite", order = 60, id = "autoinvite", section = "autoinvite",

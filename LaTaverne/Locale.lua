@@ -1899,6 +1899,12 @@ if GetLocale() == "frFR" then
     L["Requests to join my group"] = "Demandes pour mon groupe"
     L["Invitations to a group"] = "Invitations à un groupe"
     L["always"] = "toujours"
+    L["Every boss is dead: %s."] = "Tous les boss sont morts : %s."
+    L["Remove your group from the group finder?"] = "Retirer votre groupe de la recherche de groupe ?"
+    L["Only in a guild."] = "Seulement dans une guilde."
+    L["Turned off by your officers for your rank."] = "Désactivée par vos officiers pour votre rang."
+    L["Quick calls"] = "Appels rapides"
+    L["Help, under attack, campfire: the round buttons at the top of the Group finder, or the minimap button's menu. They replace the map's zone call button and its key binding."] = "Aide, attaque, feu de camp : les boutons ronds en haut de la recherche de groupe, ou le menu du bouton de la minicarte. Ils remplacent le bouton d'appel de zone de la carte et son raccourci."
     L["Reload now"] = "Recharger maintenant"
     L["%s is turned off. To turn it on: Options, Modules, then Reload now."] = "Module désactivé : %s. Pour l'activer : Options, Modules, puis Recharger maintenant."
     L["The allied guilds' guild chat in yours, and yours in theirs."] = "Le chat de guilde des guildes alliées dans le vôtre, et le vôtre dans le leur."
@@ -1926,7 +1932,7 @@ if GetLocale() == "frFR" then
     -- What's new 2.0.0 (draft, plan 22)
     L["Favorites"] = "Favoris"
     L["Right-click a player to add them to your favorites: a star after their name, first in the Alliance tab, and in the Group finder while they're online."] = "Clic droit sur un joueur pour l'ajouter à vos favoris : une étoile après son nom, en premier dans l'onglet Alliance, et dans la Recherche de groupe quand il est en ligne."
-    L["Options, Modules: turn each part of La Taverne on or off. Auto-invite is off unless you showed its tab."] = "Options, Modules : activez ou désactivez chaque partie de La Taverne. L'invitation automatique est désactivée sauf si vous affichiez son onglet."
+    L["Options: turn each part of La Taverne on or off, and set it up on its own page. Auto-invite is off unless you showed its tab."] = "Options : activez ou désactivez chaque partie de La Taverne, et réglez-la sur sa page. L'invitation automatique est désactivée, sauf si vous aviez affiché son onglet."
 
     -- Alliance tab: every player in one list (2.0.0)
     L["Search a player..."] = "Chercher un joueur..."

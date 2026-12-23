@@ -2087,7 +2087,6 @@ function UI:ShowPage(page)
     end
     -- /taverne relay without Advanced mode: its page until another one is shown.
     if page ~= "relay" then self.relayAsked = nil end
-    if page ~= "autoinvite" and page ~= "autoinviteSettings" then self.autoInviteAsked = nil end
     if not PageAllowed(page) then page = Fallback(page) end
     if page ~= "browse" then self.focusGroup = nil end
     if page ~= "mygroup" then self.editPlanned = nil end
@@ -2285,7 +2284,6 @@ end
 function UI:ShowAutoInvite()
     if not frame then CreateMainFrame() end
     frame:Show()
-    self.autoInviteAsked = true -- (after Show: showing the window may show its last page first)
     self:ShowPage("autoinvite")
 end
 

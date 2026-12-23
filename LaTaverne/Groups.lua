@@ -1307,6 +1307,8 @@ end
 -- Someone left my group in progress: look for more players, or remove it? Asked once (l.leftAsked)
 -- until it's complete again: after the run everyone leaves, one after the other. A few seconds
 -- later, for those leaving together (and a name the game loses for a moment), and after the fight.
+-- Every boss dead: the run is over, so the question is only whether to remove it. Not when I left
+-- the party myself (everyone "left" at once): the chat says so and it goes on its own (ALONE_MAX).
 local LEFT_WAIT = 5
 local left -- { id, names = { [key] = name }, waiting }: who left, for the question (waiting: not asked yet)
 
@@ -1316,6 +1318,11 @@ local function LeftToAsk()
         and Groups:IsLeading() and l or nil
 end
 
+local function RunOver(l)
+    local killed, total = Groups:Bosses(l)
+    return killed ~= nil and killed >= total
+end
+
 local function LeftText()
     local l = LeftToAsk()
     if not l then return nil end
@@ -1323,8 +1330,12 @@ local function LeftText()
     for key, name in pairs(left.names) do
         if not l.members[key] then names[#names + 1] = name end
     end
-    if #names == 0 then return nil end
+    if #names == 0 or (#names > 1 and not IsInGroup()) then return nil end
     table.sort(names)
+    if RunOver(l) then
+        return format(L["Every boss is dead: %s."], Groups:Title(l)) .. "\n\n"
+            .. L["Remove your group from the group finder?"]
+    end
     return format(#names == 1 and L["%s left your group: %s."] or L["%s have left your group: %s."],
         table.concat(names, ", "), Groups:Title(l)) .. "\n\n"
         .. L["Look for more players? Your group goes back in the group finder, open to requests."]
@@ -1335,13 +1346,16 @@ local function AskLeft()
     if InCombatLockdown() then C_Timer.After(2, AskLeft) return end
     local id = left.id
     left.waiting = nil
-    LeftToAsk().leftAsked = true
-    local function Mine() local l = Groups:GetMine() return l and l.id == id end
-    ns.ConfirmDialog({ kind = "playerLeft", text = LeftText, buttons = {
+    local l = LeftToAsk()
+    l.leftAsked = true
+    local function Mine() local mine = Groups:GetMine() return mine and mine.id == id end
+    local buttons = {
         { text = L["Look for more"], onClick = function() if Mine() then Groups:Reopen() end end },
         { text = L["Remove group"], onClick = function() if Mine() then Groups:Delist() end end },
         { text = L["Later"] },
-    } })
+    }
+    if RunOver(l) then table.remove(buttons, 1) end
+    ns.ConfirmDialog({ kind = "playerLeft", text = LeftText, buttons = buttons })
     ns.Sound("notice")
 end
 

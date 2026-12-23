@@ -451,7 +451,7 @@ end
 
 -- A module with no section of its own: where its settings are, with a button there; nothing when
 -- it has no tab either.
-local function OwnPage(S, key)
+local function OwnPage(S, key, page)
     local tab
     for _, spec in ipairs(ns.ActiveParts(ns.tabs)) do
         if spec.feature == key and not spec.tool and not tab then tab = spec end
@@ -462,8 +462,17 @@ local function OwnPage(S, key)
     open:SetWidth(math.max(140, (open:GetFontString():GetStringWidth() or 0) + 40))
     open:SetPoint("TOPLEFT", 16, S.Row() + 2)
     open:SetScript("OnClick", function() UI:ShowSection(tab.key) end)
-    -- (greyed while its tab doesn't show: Recruiting without an alliance)
-    S.OnRefresh(function() open:SetEnabled(UI:CanOpen(tab.key)) end)
+    -- (greyed while its tab doesn't show, with why beside it)
+    local why = S.Label("", "GameFontDisableSmall")
+    why:SetPoint("LEFT", open, "RIGHT", 10, 0)
+    S.OnRefresh(function()
+        local can = UI:CanOpen(tab.key)
+        open:SetEnabled(can)
+        why:SetText(can and "" or not ns.Guild:InGuild() and L["Only in a guild."]
+            or key == "recruiting" and L["Only with a Guild Alliance."]
+            or key == "autoinvite" and L["Turned off by your officers for your rank."] or "")
+    end)
+    page.why = why
     return open
 end
 
@@ -504,7 +513,7 @@ local function BuildPage(scroll, item)
                 Section(spec.build)
             end
         end
-        if not any then Section(function(S) page.open = OwnPage(S, item.key) end) end
+        if not any then Section(function(S) page.open = OwnPage(S, item.key, page) end) end
     end
     page.body:SetHeight(math.max(1, page.height))
     function page:Refresh()

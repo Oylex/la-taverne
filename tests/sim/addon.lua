@@ -49,6 +49,24 @@ local function OptionRow(panel, key)
     return found
 end
 
+S[#S + 1] = { name = "addon: Options: a greyed Open button says why", once = true,
+    run = function(seed, opts)
+        local f, net = {}, Game.Net(seed)
+        local g = Player(net, opts, "Ann Tester", "Alpha")
+        g:Login()
+        net:Run(60)
+        g:Call(g.ns.UI.Toggle, g.ns.UI)
+        local p = OptionsPanel(g)
+        for _, can in ipairs({ true, false }) do
+            g.ns.UI.CanOpen = function() return can end
+            g:Call(p.OpenPage, p, "recruiting")
+            local page = p.pages.recruiting
+            g:Call(page.Refresh, page)
+            Check(f, page.why and (page.why:GetText() == "") == can, "can open: " .. tostring(can) .. ", says: " .. tostring(page.why and page.why:GetText()))
+        end
+        return Errors(f, g)
+    end }
+
 local function UseEverything(g)
     local ns, net = g.ns, g.net
     ns.db.advanced = true -- (the relay's page)
@@ -779,7 +797,63 @@ S[#S + 1] = { name = "addon: someone leaves a group in progress: look for more, 
         Party(4)
         net:Run(10)
         Check(f, not Dialog(), "asked, and they never left")
+        -- I leave the party: nobody "left my group".
+        a:Party({})
+        net:Run(10)
+        Check(f, not Dialog(), "asked, and it's me who left")
+        -- Every boss dead: the run is over, nobody to look for.
+        Full()
+        a:Call(function()
+            local kills = {}
+            for id in pairs((a.ns.DungeonBosses(G:GetMine().dungeon))) do kills[id] = 1 end
+            G:GetMine().kills = kills
+        end)
+        Party(3)
+        net:Run(10)
+        if Dialog() then
+            local said = Dialog().text:GetText()
+            Check(f, said:find("Every boss is dead", 1, true), "every boss dead, the question says: " .. said)
+            Click(1)
+            Check(f, G:GetMine() == nil, "every boss dead: the first button doesn't remove the group")
+        else
+            f[#f + 1] = "every boss dead: not asked"
+        end
         return Errors(f, a, c)
+    end }
+
+S[#S + 1] = { name = "addon: auto-invite: a full party, and an old +1", once = true,
+    run = function(seed, opts)
+        local f, net = {}, Game.Net(seed)
+        local on = { modules = { autoinvite = true } }
+        local me, mate = Player(net, opts, "Ann Tester", "Alpha", on), Player(net, opts, "Cam Tester", "Alpha")
+        local ally = Player(net, opts, "Bob Tester", "Beta")
+        me:Login() mate:Login() ally:Login()
+        net:Run(60)
+        local I, s = me.ns.Invites, me.ns.db.invites
+        s.auto, s.allied = true, true
+        me:Call(I.Start, I)
+        local function Plus(ago)
+            ally:Call(function() ally.ns.Comm:SendAlly("CHAT", { m = "+1", t = ally.env.GetServerTime() - ago, c = "WARRIOR" }) end)
+            net:Run(5)
+        end
+        -- Not the leader: said once, not at every try.
+        me:Party({ "Una Stranger" }, "Una Stranger")
+        Plus(300)
+        Check(f, #I:GetQueue() == 0, "a +1 typed 5 minutes ago is invited")
+        Plus(0)
+        Check(f, #I:GetQueue() == 1, "a +1 typed now isn't in the queue")
+        me:Fire("CHAT_MSG_GUILD", "+1", "Cam Tester") -- (a guildmate: invited without a click)
+        net:Run(5)
+        Check(f, #I:GetQueue() == 2 and I.blocked, "a guildmate's +1 isn't waiting for the lead")
+        local changes = 0
+        I:OnChange(function() changes = changes + 1 end)
+        net:Run(10)
+        Check(f, changes <= 1, "blocked, and the page is drawn again " .. changes .. " times in 10 s")
+        -- The lead is mine: the reason goes, the invite too.
+        me:Party({})
+        net:Run(5)
+        Check(f, not I.blocked, "alone, and still blocked: " .. tostring(I.blocked))
+        return Errors(f, me, ally)
     end }
 
 S[#S + 1] = { name = "addon: a group's bosses are counted, for everyone", once = true,
