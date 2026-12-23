@@ -465,7 +465,8 @@ S[#S + 1] = { name = "addon: someone leaves a group in progress: look for more, 
         Click(1)
         local seen = c.ns.Groups:GetListings()[1]
         Check(f, seen and c.ns.Groups:GetState(seen) == "midrun", "the group doesn't look for players again")
-        Check(f, seen and c.ns.Groups:ListedAt(seen) > posted + 500, "the group still shows as old")
+        Check(f, seen and c.ns.Groups:ListedAt(seen) > posted + 500, "the group isn't sorted as a fresh one")
+        Check(f, seen and seen.created == posted, "when the group was posted is lost")
         Check(f, not Dialog(), "the question stays once answered")
         -- Complete again, then one leaves: asked again. They come back: the question goes.
         Party(4)
@@ -499,6 +500,58 @@ S[#S + 1] = { name = "addon: someone leaves a group in progress: look for more, 
         net:Run(10)
         Check(f, not Dialog(), "asked, and they never left")
         return Errors(f, a, c)
+    end }
+
+S[#S + 1] = { name = "addon: a group's bosses are counted, for everyone", once = true,
+    run = function(seed, opts)
+        local f, net = {}, Game.Net(seed)
+        local a, c, d = Player(net, opts, "Ann Tester", "Alpha"), Player(net, opts, "Cam Tester", "Alpha"), Player(net, opts, "Dan Tester", "Alpha")
+        for _, g in ipairs({ a, c, d }) do g:Login() end
+        net:Run(60)
+        a:Call(function() a.ns.Groups:Create("STOCKS", {}, nil, "", nil, {}) end)
+        a:Party({ "Cam Tester" })
+        c:Party({ "Ann Tester" }, "Ann Tester")
+        net:Run(5)
+        local function Boss(g, id, won)
+            g:Dungeon(true)
+            g:Boss(true, id)
+            net:Run(30)
+            g:Boss(false, id, won)
+            net:Run(20)
+        end
+        local function Expect(what, when)
+            local l = d.ns.Groups:GetListings()[1]
+            local killed, total = nil, nil
+            if l then killed, total = d.ns.Groups:Bosses(l) end
+            local got = killed and (killed .. "/" .. total) or "nothing"
+            Check(f, got == what, when .. ": " .. got .. ", not " .. what)
+        end
+        Expect("nothing", "just posted")
+        Boss(a, 2756, true)
+        Expect("1/5", "one killed")
+        Boss(a, 2757, false)
+        Expect("1/5", "a wipe")
+        Boss(a, 1084, true)
+        Expect("1/5", "another dungeon's boss")
+        Boss(a, 2757, true)
+        Expect("2/5", "two killed")
+        -- The lead passed: the count goes with the group.
+        c:Party({ "Ann Tester" })
+        a:Party({ "Cam Tester" }, "Cam Tester")
+        net:Run(15)
+        Expect("2/5", "the lead passed")
+        Boss(c, 2758, true)
+        Expect("3/5", "the new leader's kill")
+        net:Run(300)
+        Boss(c, 2756, true)
+        Expect("1/5", "the first boss again: a new run")
+        -- In the list and in its tooltip.
+        local lines, tip = {}, d.env.GameTooltip
+        tip.AddLine = function(_, text) lines[#lines + 1] = tostring(text) end
+        UseEverything(d)
+        tip.AddLine = nil
+        Check(f, table.concat(lines, "\n"):find("Bosses killed: 1/5", 1, true), "not in the group's tooltip")
+        return Errors(f, a, c, d)
     end }
 
 -- Allied chat --------------------------------------------------------------------------------------

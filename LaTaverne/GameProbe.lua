@@ -17,7 +17,7 @@ ns.PerfMark("GameProbe")
 --
 -- Private: a text is written down as its length only ("string(12)"), never what it says, except
 -- where a call below asks for it (show). A value the game hides from addons is written "secret".
-local VERSIONS = { api = 1, widgets = 2, values = 1, events = 1 }
+local VERSIONS = { api = 1, widgets = 2, values = 1, events = 2 }
 
 local GameProbe = ns.NewModule("GameProbe")
 

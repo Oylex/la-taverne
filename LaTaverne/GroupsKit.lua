@@ -16,12 +16,15 @@ local SECTION_FONT, ScrollToStart, SetListData, SetPlaceholder, ShowTooltip, Whi
 
 -- Where the group is at, as a short colored tag ("" while it's simply looking for players).
 -- In progress: grey when complete, orange while it looks for a replacement (still joinable).
-local function StateTag(l)
+-- bosses: with how many it killed, "In progress  3/8 bosses" (the tooltip has its own line).
+local function StateTag(l, bosses)
     local state = ns.Groups:GetState(l)
-    if state == "running" then return "|cff808080" .. L["In progress"] .. "|r" end
-    if state == "full" then return "|cff808080" .. L["Full"] .. "|r" end
-    if state == "midrun" then return "|cffff9900" .. L["In progress"] .. "|r" end
-    return ""
+    local killed, total = ns.Groups:Bosses(l)
+    local after = bosses and killed and ("  " .. format(L["%d/%d bosses"], killed, total)) or ""
+    if state == "running" then return "|cff808080" .. L["In progress"] .. after .. "|r" end
+    if state == "full" then return "|cff808080" .. L["Full"] .. after .. "|r" end
+    if state == "midrun" then return "|cffff9900" .. L["In progress"] .. after .. "|r" end
+    return after ~= "" and ("|cff808080" .. after:sub(3) .. "|r") or ""
 end
 
 -- The group's flags, as icons, and the lines for their tooltip.
@@ -106,16 +109,16 @@ local function DungeonTitle(l, noWhen, bare, name)
         return (name or ns.Groups:Title(l)) .. sizeText .. (range ~= "" and (" " .. range) or "")
             .. (noWhen and "" or ("  " .. Planned.PlannedWhen(l)))
     end
-    local state = StateTag(l)
+    local state = StateTag(l, true)
     if ns.Groups:IsActivity(l) then
         -- An activity: its type's icon in front, its zone in place of a level range.
         local zone = ns.Groups:ZoneName(l)
         return ns.ActivityIcon(l.dungeon) .. " " .. ns.Groups:Title(l) .. sizeText
             .. (zone and ("  |cffbfbfbf" .. zone .. "|r") or "")
-            .. (bare and "" or ("  |cff808080" .. Ago(ns.Groups:ListedAt(l)) .. "|r" .. (state ~= "" and ("  " .. state) or "")))
+            .. (bare and "" or ("  |cff808080" .. Ago(l.created) .. "|r" .. (state ~= "" and ("  " .. state) or "")))
     end
     return (name or ns.Groups:Title(l)) .. sizeText .. (range ~= "" and (" " .. range) or "")
-        .. (bare and "" or ("  |cff808080" .. Ago(ns.Groups:ListedAt(l)) .. "|r" .. (state ~= "" and ("  " .. state) or "")))
+        .. (bare and "" or ("  |cff808080" .. Ago(l.created) .. "|r" .. (state ~= "" and ("  " .. state) or "")))
 end
 
 -- A group's title for its tooltips, then the same with the dungeon's name in each other language
@@ -135,7 +138,18 @@ local function WhenLine(l)
             .. ns.Clock.Until(l.start) .. ")|r"
     end
     local state = StateTag(l)
-    return "|cff808080" .. Ago(ns.Groups:ListedAt(l)) .. "|r" .. (state ~= "" and ("  " .. state) or "")
+    return "|cff808080" .. Ago(l.created) .. "|r" .. (state ~= "" and ("  " .. state) or "")
+end
+
+-- Under it in the tooltips: since when it looks for players again, the bosses killed.
+local function RunLines(l)
+    local out = {}
+    if not l.scheduled and l.started and type(l.reopened) == "number" then
+        out[1] = "|cffff9900" .. format(L["Looking for players again: %s"], Ago(ns.Groups:ListedAt(l))) .. "|r"
+    end
+    local killed, total = ns.Groups:Bosses(l)
+    if killed then out[#out + 1] = format(L["Bosses killed: %d/%d"], killed, total) end
+    return out
 end
 
 local function MissingLine(l)
@@ -680,6 +694,10 @@ end
 -- A group's tooltip: its title, its other names, its time, its own lines; an empty line between.
 local function GroupTip(owner, l)
     local extra = { WhenLine(l), nowrap = { true } }
+    for _, line in ipairs(RunLines(l)) do
+        extra[#extra + 1] = line
+        extra.nowrap[#extra] = true
+    end
     local own = GroupLines(l)
     if #own > 0 then
         extra[#extra + 1] = ""
@@ -706,6 +724,7 @@ local function GroupBlock(l)
         Add(format(L["%d against %d. The game queues a group of 5 at most."], d.players, d.players))
     end
     Add(WhenLine(l), true)
+    for _, line in ipairs(RunLines(l)) do Add(line, true) end
     Add("")
     local leaderKey = ns.NameKey(l.leader)
     for _, slot in ipairs(BuildSlots(l)) do

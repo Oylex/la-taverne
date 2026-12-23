@@ -703,6 +703,7 @@ local function Public(l)
         title = l.title, zone = l.zone,
         newbies = l.newbies, discord = l.discord, discordChannel = l.discordChannel,
         started = l.started, reopened = l.reopened, plan = l.plan,
+        killed = ns.DungeonBosses(l.dungeon) and Count(l.kills) or nil, -- (from 2.0.0)
         members = members, pending = pending,
         vis = Groups:IsShared(l) and "ally" or nil,
     }
@@ -777,6 +778,7 @@ local function Sanitize(p, sender, scope)
         discordChannel = type(p.discordChannel) == "string" and p.discordChannel:sub(1, CHANNEL_MAX) or nil,
         started = p.started and true or nil,
         reopened = tonumber(p.reopened) or (p.reopened and true) or nil,
+        killed = tonumber(p.killed) and math.max(0, math.floor(tonumber(p.killed))) or nil,
         plan = type(p.plan) == "string" and #p.plan <= 80 and p.plan or nil,
         members = members,
         pending = pending,
@@ -786,6 +788,30 @@ local function Sanitize(p, sender, scope)
 end
 
 -- Listings -----------------------------------------------------------------------------
+
+-- Bosses killed by a group and how many its dungeon has. Nil when there's nothing to say: not a
+-- dungeon, a leader whose version doesn't count them, or not started and none killed.
+function Groups:Bosses(l)
+    local _, total = ns.DungeonBosses(l.dungeon)
+    local killed = l.kills and Count(l.kills) or l.killed
+    if total == 0 or not killed or (killed == 0 and not l.started) then return nil end
+    return math.min(killed, total), total
+end
+
+-- A boss died while I lead a group (l.kills, mine only: the others get how many). One already
+-- counted: the dungeon was reset, a new run.
+local function BossKilled(id)
+    local l = Groups:GetMine()
+    if not l or type(id) ~= "number" or not (ns.DungeonBosses(l.dungeon) or {})[id] then return end
+    local now = GetServerTime()
+    l.kills = l.kills or {}
+    -- (ENCOUNTER_END and BOSS_KILL both say it: the second one, a moment later, is the same kill)
+    if l.kills[id] and now - l.kills[id] < 60 then return end
+    if l.kills[id] then l.kills = {} end
+    l.kills[id] = now
+    Groups:Broadcast()
+    Changed()
+end
 
 -- When a group was listed: posted, or since it looks for players again (then it's as good as new).
 function Groups:ListedAt(l)
@@ -1429,6 +1455,14 @@ function Groups:Create(dungeon, roles, invites, note, composition, options)
         members = {},
         pending = {},
     }
+    -- (handed to me: the bosses it already killed)
+    for _, id in ipairs(type(options.kills) == "table" and options.kills or {}) do
+        id = tonumber(id)
+        if id and (ns.DungeonBosses(dungeon) or {})[id] then
+            listing.kills = listing.kills or {}
+            listing.kills[id] = now
+        end
+    end
     local myKey = MyKey()
     for key, info in pairs(CurrentParty()) do
         local member = NewMember(info.name, info.class, info.level, roles[key] or info.assignedRole, nil, nil,
@@ -1494,12 +1528,15 @@ function Groups:LeaderChanged()
             invites[#invites + 1] = { name = p.name, class = p.class, level = p.level, role = p.role }
         end
     end
+    local kills = {}
+    for boss in pairs(l.kills or {}) do kills[#kills + 1] = boss end
     handover = { id = l.id, to = ns.NameKey(leader) }
     SendTo(ScopeOf(leader), "HANDOVER", {
         id = l.id, to = leader, dungeon = l.dungeon, note = l.note, composition = l.composition,
         title = l.title, zone = l.zone, size = l.size,
         newbies = l.newbies, discord = l.discord, discordChannel = l.discordChannel,
         roles = roles, invites = invites, plan = l.plan, -- (started from a planned group: it stays so)
+        kills = kills, -- (the bosses' encounter IDs)
     })
     local id = l.id
     C_Timer.After(5, function()
@@ -1533,7 +1570,7 @@ OnBoth("HANDOVER", function(sender, p, isSelf, scope)
             newbies = p.newbies, discord = p.discord, handover = true,
             discordChannel = type(p.discordChannel) == "string" and p.discordChannel or nil,
             title = p.title, zone = p.zone, size = p.size,
-            plan = type(p.plan) == "string" and #p.plan <= 80 and p.plan or nil,
+            plan = type(p.plan) == "string" and #p.plan <= 80 and p.plan or nil, kills = p.kills,
         })
     SendTo(scope, "HANDOVER_OK", { id = p.id, to = sender })
     ns.Print(format(L["%s gave you the party lead: the group is yours in La Taverne now."], sender))
@@ -2052,6 +2089,8 @@ end
 function Groups:OnLogin()
     ns.On("GROUP_ROSTER_UPDATE", function() Groups:SyncParty() end)
     ns.On("PARTY_LEADER_CHANGED", function() Groups:LeaderChanged() end)
+    ns.On("ENCOUNTER_END", function(id, _, _, _, success) if success == 1 then BossKilled(id) end end)
+    ns.On("BOSS_KILL", function(id) BossKilled(id) end)
     -- A new zone: the Group finder again ("In my zone", Right now, here).
     ns.On("ZONE_CHANGED_NEW_AREA", function() Changed() end)
     ns.Comm.onReady = function(role)

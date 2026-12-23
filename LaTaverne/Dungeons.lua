@@ -119,6 +119,43 @@ function ns.DungeonOtherNames(d)
     return out
 end
 
+-- The bosses of each dungeon and raid: their encounter IDs, as ENCOUNTER_END and BOSS_KILL give
+-- them. From the game's own table (DungeonEncounter, build 1.60.1.71619, wago.tools), the normal
+-- difficulty; the wings of one instance split by hand. Left out, so that a whole run can reach the
+-- total: rare spawns and bosses only summoned with an item.
+local BOSSES = {
+    HOT = "3493 3495 3494 3496", RFC = "2732 2733 2734 2735", ROL = "3353 3357 3355 3408 3411 3412 3354",
+    WC = "585 586 587 588 589 590 591 592", DM = "2741 2742 2743 2744 2745 2746 2747",
+    SFK = "2748 2749 2750 2751 2752 2753 2754 2755", BFD = "2916 2915 2914 2913 2912 2911 2910",
+    STOCKS = "2756 2757 2758 2759 2760", EXCAV = "3480 3481 3482",
+    DALARAN = "3298 3299 3300 3301 3302 3310 3311 3312 3303", GNOMER = "2768 2769 2770 2771 2772",
+    RFK = "2773 2774 2775 2776 2777 2778", SMGY = "444 2779", SMLIB = "446 447", SMARM = "448", SMCATH = "449 450",
+    DROWNED = "3474 3475 3476 3478 3511 3479", RFD = "2780 2781 2782 2784 2785", KROLDOK = "3450 3452 3453 3449 3451",
+    ULDA = "547 548 549 1887 551 552 553 554", ZF = "593 594 595 596 597 598 599 600",
+    MARA = "422 423 427 424 425 426 428 429", ALCAZ = "3403 3410 3418 3415 3409",
+    ST = "3582 3583 3584 3585 3586 3587 3588 3589",
+    BRD = "227 228 229 230 232 234 235 236 237 238 239 240 241 2791 242 243 244 2789 2790",
+    DMEAST = "343 344 345 2792 346", DMNORTH = "362 363 364 365 366 367 368", DMWEST = "350 347 348 349 361",
+    BLACKMAW = "3315 3316 3327 3322 3334 3323 3336", LBRS = "267 268 269 270 272 274 273 275", UBRS = "3062 3063 3068 3069",
+    SCHOLO = "2805 2804 2811 2809 2813 2810 2803 2802 2808 2812 2807 2806 2801",
+    SHAPER = "3498 3499 3500 3501 3507 3503 3504 3597 3505 3600 3502",
+    STRATLIVE = "473 474 476 475 477 478 472 2797", STRATUD = "479 480 481 482 483 484",
+    BARROW = "3491 3483 3484 3489 3486 3485 3487 3490 3488",
+    HYJAL = "3337 3338 3339 3340 3341 3342 3343 3344 3345 3346 3347 3348 3349", ONYXIA = "1084",
+}
+
+-- A dungeon's bosses, { [encounter ID] = true }, and how many. Nil when it has none (an activity).
+local bossSets = {}
+function ns.DungeonBosses(key)
+    if not BOSSES[key] then return nil, 0 end
+    if not bossSets[key] then
+        local set, n = {}, 0
+        for id in BOSSES[key]:gmatch("%d+") do set[tonumber(id)], n = true, n + 1 end
+        bossSets[key] = { set = set, n = n }
+    end
+    return bossSets[key].set, bossSets[key].n
+end
+
 -- The dungeon entry for a key (nil when unknown).
 function ns.DungeonByKey(key)
     return byKey[key]

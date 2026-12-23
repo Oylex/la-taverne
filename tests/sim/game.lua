@@ -360,16 +360,19 @@ function Game:Dungeon(on)
 end
 
 -- A boss, with its fight: in the order the real game was seen to say it.
-function Game:Boss(on)
+-- id: its encounter ID; won: it died (BOSS_KILL then: from the game's documentation, not seen yet).
+function Game:Boss(on, id, won)
+    id = id or 2757
     if on then
         self:Combat(true)
         self.boss = true
         self:Fire("ADDON_RESTRICTION_STATE_CHANGED", 1, 1)
         self:Fire("ADDON_RESTRICTION_STATE_CHANGED", 5, 1)
-        self:Fire("ENCOUNTER_START", 2757, "A Boss", 1, 5)
+        self:Fire("ENCOUNTER_START", id, "A Boss", 1, 5)
     else
         self.boss = false
-        self:Fire("ENCOUNTER_END", 2757, "A Boss", 1, 5, 0, {})
+        self:Fire("ENCOUNTER_END", id, "A Boss", 1, 5, won and 1 or 0, {})
+        if won then self:Fire("BOSS_KILL", id, "A Boss") end
         self:Fire("ADDON_RESTRICTION_STATE_CHANGED", 1, 0)
         self:Fire("ADDON_RESTRICTION_STATE_CHANGED", 5, 0)
         self:Combat(false)
