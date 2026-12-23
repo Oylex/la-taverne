@@ -223,8 +223,8 @@ Tout marche tout de suite dans votre guilde. Le lien avec les guildes alliées s
 - Un groupe en cours est retiré de lui-même quand tout le monde est parti (après 5 minutes seul) ou après 3 heures, avec un avertissement avant. À la prochaine ouverture de La Taverne, le formulaire est déjà rempli pour le republier en un clic.
 - Dans la liste des groupes, les groupes en cours ou complets sont repliés sous leur propre titre.
 - **Alertes** dans la fenêtre de chat de votre choix, avec un son si vous voulez : un nouveau groupe qui vous convient, ou un groupe en cours qui cherche un remplaçant. **[Voir]** ouvre la liste sur ce groupe et le fait briller un instant.
-- **Invité dans un groupe :** une petite carte à l'écran avec la même ligne et un bouton **Voir** qui fait comme le **[Voir]** du chat, et un son à elle, entendu même avec les effets sonores baissés (et une autre fois après 2 minutes sans réponse). La carte se déplace, et attend la fin d'un combat. Sans souris, le raccourci **Afficher ce qui vous attend** fait Voir. Les deux se désactivent (**Options > Alertes**).
-- **Quelqu'un demande à rejoindre votre groupe :** le même genre de carte, avec qui demande (classe, niveau, rôles, nouveau joueur) et sa note, et **Accepter**, **Refuser** et **Voir** dessus. Elle se désactive (**Options > Alertes**).
+- **Invité dans un groupe :** une petite fenêtre à l'écran avec la même ligne et un bouton **Voir** qui fait comme le **[Voir]** du chat, et un son à elle, entendu même avec les effets sonores baissés (et une autre fois après 2 minutes sans réponse). La fenêtre se déplace, et attend la fin d'un combat. Sans souris, le raccourci **Afficher ce qui vous attend** fait Voir. Les deux se désactivent (**Options > Alertes**).
+- **Quelqu'un demande à rejoindre votre groupe :** le même genre de petite fenêtre, avec qui demande (classe, niveau, rôles, nouveau joueur) et sa note, et **Accepter**, **Refuser** et **Voir** dessus. Elle se désactive (**Options > Alertes**).
 - **Annoncer dans le chat** envoie un message de La Taverne sur votre groupe (« ... cherche 1 Tank : ... ») aux joueurs qui utilisent La Taverne, avec un lien vers le groupe. Rien ne va dans le chat de guilde. Pas dans les 5 premières minutes du groupe, puis une fois toutes les 5 minutes ; chaque joueur peut désactiver ces messages (**Options > Alertes**).
 - En passant le chef du groupe, votre groupe passe au nouveau chef s'il utilise La Taverne.
 
@@ -254,7 +254,7 @@ Tout marche tout de suite dans votre guilde. Le lien avec les guildes alliées s
 
 ### Alliance
 
-L'onglet **Alliance** a une carte par guilde : qui est en ligne avec La Taverne (avec sa version, et une marque pour une ancienne), les joueurs vus ces deux dernières semaines, et combien de groupes ouverts et de joueurs disponibles chaque guilde a en ce moment. Triez les joueurs par nom, dernier signe ou version (pour voir qui doit mettre à jour), et affichez ou non ceux qui sont hors ligne. Les noms sont dans la couleur de leur classe, avec le niveau de chaque joueur dans son infobulle. Chaque carte indique aussi le relais de la guilde, et liste (repliés) ses membres sans La Taverne transmis par lui.
+L'onglet **Alliance** a une section par guilde : qui est en ligne avec La Taverne (avec sa version, et une marque pour une ancienne), les joueurs vus ces deux dernières semaines, et combien de groupes ouverts et de joueurs disponibles chaque guilde a en ce moment. Triez les joueurs par nom, dernier signe ou version (pour voir qui doit mettre à jour), et affichez ou non ceux qui sont hors ligne. Les noms sont dans la couleur de leur classe, avec le niveau de chaque joueur dans son infobulle. Chaque section indique aussi le relais de la guilde, et liste (repliés) ses membres sans La Taverne transmis par lui.
 
 Les guildes communiquent par un canal caché.
 
@@ -341,7 +341,7 @@ Ouvrez une issue sur GitHub, ou laissez un commentaire sur CurseForge. Si La Tav
 
 ### Remerciements
 
-- Points sur la carte du monde et anneau de votre groupe, compatibilité OpenMap, relais de guilde, carte d'invitation, onglet Recrutement et `/taverne roster` : FlisherOfatale. Compatibilité avec l'interface manette : NuCl34R.
+- Points sur la carte du monde et anneau de votre groupe, compatibilité OpenMap, relais de guilde, fenêtre d'invitation, onglet Recrutement et `/taverne roster` : FlisherOfatale. Compatibilité avec l'interface manette : NuCl34R.
 - Le chat allié dans la fenêtre de guilde reprend l'approche de GuildUnion (MIT, par Sadance).
 - Le tutoriel vidéo : Jimmy Gilbert (Coach Techno).
 - Utilise Ace3 (AceComm, AceSerializer, CallbackHandler), ChatThrottleLib, LibStub, LibDataBroker et LibDBIcon.

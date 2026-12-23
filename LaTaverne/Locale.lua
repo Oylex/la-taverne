@@ -385,7 +385,7 @@ if GetLocale() == "frFR" then
     L["Glow and count on the button when something waits for you"] = "Halo et compteur sur le bouton quand quelque chose vous attend"
     L["Someone asks to join your group, or a group invites you. Opening the page that shows it stops the glow."] = "Quelqu'un demande à rejoindre votre groupe, ou un groupe vous invite. Ouvrir la page concernée arrête le halo."
     L["Also when a player accepts your invitation. The chat line is always there."] = "Aussi quand un joueur accepte votre invitation. La ligne dans le chat est toujours là."
-    L["With the chat line's text and a View button that opens the group, like the line's [View]. Drag it where you like. It waits for the end of a fight, and for the end of a dungeon or raid when Quiet is on."] = "Avec le texte de la ligne du chat et un bouton Voir qui ouvre le groupe, comme le [Voir] de la ligne. Déplacez-la où vous voulez. Elle attend la fin d'un combat, et la fin d'un donjon ou d'un raid quand Silencieux est coché."
+    L["With the chat line's text and a View button that opens the group, like the line's [View]. Drag it where you like. It waits for the end of a fight, and for the end of a dungeon or raid when Quiet is on."] = "Une petite fenêtre avec le texte de la ligne du chat et un bouton Voir qui ouvre le groupe, comme le [Voir] de la ligne. Déplacez-la où vous voulez. Elle attend la fin d'un combat, et la fin d'un donjon ou d'un raid quand Silencieux est coché."
     L["Without a mouse: the key binding Show what's waiting does View (Key Bindings, AddOns)."] = "Sans souris : le raccourci Afficher ce qui vous attend fait Voir (Raccourcis, Add-ons)."
     L["Heard even with sound effects turned down, and once more after 2 minutes if you haven't answered. With the game in the background, only if the game's Sound in Background is on."] = "Entendu même avec les effets sonores baissés, et une autre fois après 2 minutes si vous n'avez pas répondu. Le jeu en arrière-plan : seulement si le son en arrière-plan est activé dans le jeu."
     -- Invitation card (InviteCard.lua)
@@ -667,7 +667,7 @@ if GetLocale() == "frFR" then
     L["Your group hadn't gone out to the others for a few minutes: La Taverne sent it again."] = "Votre groupe n'était pas parti vers les autres depuis quelques minutes : La Taverne l'a renvoyé."
     L["The fake invitation only works in test mode."] = "La fausse invitation ne fonctionne qu'en mode test."
     L["Remove the fake invitation"] = "Retirer la fausse invitation"
-    L["A made-up leader's group invites you: the chat line, the sound and the invitation card, as for a real one. No party invite comes. Accepting still does what it does for a real one: your own group is removed if you're alone in it, and your availability ends."] = "Le groupe d'un chef inventé vous invite : la ligne dans le chat, le son et la carte d'invitation, comme pour une vraie. Aucune invitation de groupe n'arrive. Accepter fait quand même comme pour une vraie : votre propre groupe est retiré si vous y êtes seul, et votre disponibilité prend fin."
+    L["A made-up leader's group invites you: the chat line, the sound and the invitation card, as for a real one. No party invite comes. Accepting still does what it does for a real one: your own group is removed if you're alone in it, and your availability ends."] = "Le groupe d'un chef inventé vous invite : la ligne dans le chat, le son et la petite fenêtre d'invitation, comme pour une vraie. Aucune invitation de groupe n'arrive. Accepter fait quand même comme pour une vraie : votre propre groupe est retiré si vous y êtes seul, et votre disponibilité prend fin."
     L["Fake others inviting"] = "Simuler d'autres inviteurs"
     L["Show the lynx at the top of the window"] = "Afficher le lynx en haut de la fenêtre"
     L["Lynx: short pauses (to see all its moves quickly)"] = "Lynx : pauses courtes (pour voir tous ses gestes rapidement)"
@@ -1778,7 +1778,7 @@ if GetLocale() == "frFR" then
     L["Calls in my zone"] = "Appels dans ma zone"
 
     -- 1.9: join requests on screen, Join without a role, a note with a request, planned soon
-    L["Who asks, their class, level and roles, and their note if they wrote one, with Accept, Decline and View (My group). Drag it where you like. It waits for the end of a fight, and for the end of a dungeon or raid when Quiet is on."] = "Qui demande, sa classe, son niveau et ses rôles, et sa note s'il en a écrit une, avec Accepter, Refuser et Voir (Mon groupe). Déplacez-la où vous voulez. Elle attend la fin d'un combat, et la fin d'un donjon ou d'un raid quand Silencieux est coché."
+    L["Who asks, their class, level and roles, and their note if they wrote one, with Accept, Decline and View (My group). Drag it where you like. It waits for the end of a fight, and for the end of a dungeon or raid when Quiet is on."] = "Une petite fenêtre avec qui demande, sa classe, son niveau et ses rôles, et sa note s'il en a écrit une, avec Accepter, Refuser et Voir (Mon groupe). Déplacez-la où vous voulez. Elle attend la fin d'un combat, et la fin d'un donjon ou d'un raid quand Silencieux est coché."
     L["Join request"] = "Demande pour rejoindre"
     L["The request stays in My group, and the minimap button keeps glowing."] = "La demande reste dans Mon groupe, et le bouton de la minicarte continue de briller."
     L["Opens My group, with every request."] = "Ouvre Mon groupe, avec toutes les demandes."
@@ -1890,7 +1890,7 @@ if GetLocale() == "frFR" then
     L["Typed during a boss fight, sent once it's over."] = "Écrits pendant un combat de boss, envoyés à la fin du combat."
     L["Alerts"] = "Alertes"
     L["Chat line"] = "Dans le chat"
-    L["Card on screen"] = "À l'écran"
+    L["Popup"] = "Popup"
     L["Sound"] = "Son"
     L["New groups"] = "Nouveaux groupes"
     L["For my character"] = "Pour mon perso"

@@ -874,7 +874,7 @@ ns.RegisterOptions({ feature = "groupfinder", order = 10, build = function(S)
         widget:SetPoint("CENTER", S.c, "TOPLEFT", x, rowY - 12)
     end
     local rowY = S.Row()
-    for text, x in pairs({ [L["Chat line"]] = LINE_X, [L["Card on screen"]] = CARD_X, [L["Sound"]] = SOUND_X }) do
+    for text, x in pairs({ [L["Chat line"]] = LINE_X, [L["Popup"]] = CARD_X, [L["Sound"]] = SOUND_X }) do
         Put(S.Label(text, "GameFontNormalSmall"), x, rowY)
     end
     -- One event a row. Its boxes have no label of their own: their tooltip says the row and column.
@@ -921,7 +921,7 @@ ns.RegisterOptions({ feature = "groupfinder", order = 10, build = function(S)
     -- The cards on screen (InviteCard.lua).
     Row(L["Requests to join my group"])
     Text(LINE_X, L["always"])
-    Box(CARD_X, Tip(L["Card on screen"],
+    Box(CARD_X, Tip(L["Popup"],
         L["Who asks, their class, level and roles, and their note if they wrote one, with Accept, Decline and View (My group). Drag it where you like. It waits for the end of a fight, and for the end of a dungeon or raid when Quiet is on."]),
         function() return ns.db.requestCard ~= false end, function(on)
             ns.db.requestCard = on
@@ -931,7 +931,7 @@ ns.RegisterOptions({ feature = "groupfinder", order = 10, build = function(S)
         function() return ns.db.requestSound ~= false end, function(on) ns.db.requestSound = on end)
     Row(L["Invitations to a group"])
     Text(LINE_X, L["always"])
-    Box(CARD_X, Tip(L["Card on screen"],
+    Box(CARD_X, Tip(L["Popup"],
         L["With the chat line's text and a View button that opens the group, like the line's [View]. Drag it where you like. It waits for the end of a fight, and for the end of a dungeon or raid when Quiet is on."],
         L["Without a mouse: the key binding Show what's waiting does View (Key Bindings, AddOns)."]),
         function() return ns.db.inviteCard ~= false end, function(on)
