@@ -149,6 +149,34 @@ function PlayerTip.Row(frame)
     end)
 end
 
+-- A player's name in a list, as everywhere: class icon and colour, an allied guild's tag, my star
+-- and note. Nothing known of them: the plain name. tag: when the place knows it.
+function PlayerTip.Text(name, tag)
+    local member = ns.Guild:GetMember(name)
+    local heard, looks = ns.Presence:Get(name), not member and ns.Vouch:Looks(name) or nil
+    local class = (member and member.class) or (heard and heard.class) or (looks and looks.class) or nil
+    local guild = not member and ((looks and looks.guild) or ns.Vouch:GetGuild(name)) or nil
+    tag = not member and (tag or (guild and ns.Alliance:GetTag(guild))) or nil
+    return strtrim(ns.UIKit.NameText(name, class, tag)) .. (ns.IsMe(name) and "" or PlayerTip.Marks(name))
+end
+
+-- Whose row it is now (a frame made with PlayerTip.Row): the usual tooltip and right-click menu.
+-- about(): the row's own line in the tooltip, or a list of them, each kept on one line.
+function PlayerTip.SetRow(frame, name, tag, about, offline)
+    local info = { tag = tag, offline = offline or nil }
+    frame.tipName, frame.tipInfo = name, info
+    frame.tipLines = function()
+        local entry = about()
+        if type(entry) ~= "table" then entry = { entry } end
+        entry.nowrap = {}
+        for i = 1, #entry do entry.nowrap[i] = true end
+        info.entry = entry
+        local tip = PlayerTip.Lines(name, info)
+        if not ns.IsMe(name) then PlayerTip.Hint(tip, L["Right-click: favorite, note, whisper."]) end
+        return tip
+    end
+end
+
 -- The right-click menu, on the press (the lists are redrawn every few seconds: a redraw between
 -- the press and the release lost the release, and the menu didn't open), a frame later (the
 -- menu closes on any press elsewhere: not on this one).

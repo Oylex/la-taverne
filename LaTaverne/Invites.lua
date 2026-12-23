@@ -625,29 +625,6 @@ C_Timer.NewTicker(15, function()
     for _, p in ipairs(tickers) do if p:IsShown() then p:Refresh() end end
 end)
 
--- A player's name as everywhere else: class icon and colour, an allied guild's tag, my star and
--- note. Nothing known of them: the plain name.
-local function PlayerText(name, tag)
-    local member = ns.Guild:GetMember(name)
-    local heard, looks = ns.Presence:Get(name), not member and ns.Vouch:Looks(name) or nil
-    local class = (member and member.class) or (heard and heard.class) or (looks and looks.class) or nil
-    local guild = not member and ((looks and looks.guild) or ns.Vouch:GetGuild(name)) or nil
-    tag = not member and (tag or (guild and ns.Alliance:GetTag(guild))) or nil
-    return strtrim(ns.UIKit.NameText(name, class, tag)) .. (ns.IsMe(name) and "" or ns.PlayerTip.Marks(name))
-end
-
--- The usual player tooltip and right-click menu on a whole row. about(): the row's own line in it.
-local function PlayerRow(row, name, tag, about)
-    local info = { tag = tag }
-    row.tipName, row.tipInfo = name, info
-    row.tipLines = function()
-        info.entry = { about(), nowrap = { true } } -- (on one line, however long)
-        local tip = ns.PlayerTip.Lines(name, info)
-        if not ns.IsMe(name) then ns.PlayerTip.Hint(tip, L["Right-click: favorite, note, whisper."]) end
-        return tip
-    end
-end
-
 -- A dark box with a border around a list and its scroll bar.
 local function Framed(parent, list)
     local box = CreateFrame("Frame", nil, parent, "BackdropTemplate")
@@ -717,7 +694,7 @@ function ns.BuildInvitesPanel()
                 words[i] = (mine[word] and "|cffff9900" or "|cff808080") .. word .. "|r"
             end
             overlap = overlap or #r.shared > 0
-            lines[#lines + 1] = PlayerText(r.name, r.tag)
+            lines[#lines + 1] = ns.PlayerTip.Text(r.name, r.tag)
                 .. "   " .. (#words > 0 and table.concat(words, ", ") or "?")
         end
         if overlap then
@@ -840,7 +817,7 @@ function ns.BuildInvitesPanel()
             row.invite:SetScript("OnClick", function() Invites:InviteNow(row.entry) end)
         end
         row.entry = entry
-        row.name:SetText(PlayerText(entry.name, entry.tag))
+        row.name:SetText(ns.PlayerTip.Text(entry.name, entry.tag))
         local status = entry.status == "invited" and ("|cffffd100" .. L["invited"] .. "|r") or L["waiting"]
         -- "Right away" mode: an allied player not confirmed yet waits for the Invite button.
         if entry.status == "queued" and Settings().auto and WaitsForClick(entry) then
@@ -850,7 +827,7 @@ function ns.BuildInvitesPanel()
         if entry.source == "ally" and ns.Vouch then source = source .. ns.Vouch:Mark(entry.name) end
         local function About() return status .. "  \194\183  " .. source .. "  \194\183  " .. K.Ago(entry.time) end
         row.info:SetText(About())
-        PlayerRow(row, entry.name, entry.tag, About)
+        ns.PlayerTip.SetRow(row, entry.name, entry.tag, About)
         row.invite:SetShown(entry.status == "queued")
     end)
     box:SetPoint("TOPLEFT", 4, -26)
@@ -881,11 +858,11 @@ function ns.BuildInvitesPanel()
             row.result = K.NewLabel(row, "", "GameFontHighlightSmall")
             row.result:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -2)
         end
-        row.name:SetText(PlayerText(r.name, r.tag))
+        row.name:SetText(ns.PlayerTip.Text(r.name, r.tag))
         local text = "|cff808080" .. date("%H:%M", r.time) .. "|r  |cff" .. (RESULT_COLOR[r.result] or "ffffff")
             .. L[RESULT_TEXT[r.result] or r.result] .. "|r"
         row.result:SetText(text)
-        PlayerRow(row, r.name, r.tag, function() return text end)
+        ns.PlayerTip.SetRow(row, r.name, r.tag, function() return text end)
     end)
     p.queueList, p.resultList = box, recentBox
     recentBox:SetPoint("TOPLEFT", 4, -26)
@@ -1199,7 +1176,7 @@ function ns.BuildInvitesSettingsPanel()
         local names, only = {}, nil
         for _, r in ipairs(Invites:GetRunners(set)) do
             if #r.shared > 0 then
-                names[#names + 1] = "|r" .. PlayerText(r.name, r.tag) .. ORANGE
+                names[#names + 1] = "|r" .. ns.PlayerTip.Text(r.name, r.tag) .. ORANGE
                 only = r
             end
             for _, theirs in ipairs(r.shared) do

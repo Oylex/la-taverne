@@ -993,6 +993,169 @@ S[#S + 1] = { name = "addon: auto-invite: players' names, tags and tooltips", on
         return Errors(f, me, mate, ally)
     end }
 
+-- Professions -------------------------------------------------------------------------------------
+
+-- Players with a small recipe list (Alchemy, IDs 1001 to 1010) already saved; knows: those a
+-- player knows, with a skill of 225/300.
+local function Crafter(net, opts, name, guild, knows)
+    local ids = "rt,ru,rv,rw,rx,ry,rz,s0,s1,s2" -- (1001 to 1010 in base 36)
+    local g = Player(net, opts, name, guild, { db = { modules = {}, recipes = { told = true,
+        catalog = { format = 1, build = "1.60.1.71619", profs = { ["171"] = ids }, count = 10 } } } })
+    g.env.C_Spell.GetSpellName = function(id) return id > 1000 and id <= 1010 and "Elixir " .. id or nil end
+    g.env.C_TradeSkillUI.GetProfessionInfoByRecipeID = function()
+        return { parentProfessionID = 171, parentProfessionName = "Alchemy" }
+    end
+    g.env.IsPlayerSpell = function(id) return knows and knows[id] or false end
+    g.env.C_SkillInfo = { GetNumSkillLines = function() return knows and 1 or 0 end,
+        GetSkillLineInfo = function() return { skillID = 171, rank = 225, maxRank = 300 } end }
+    return g
+end
+
+-- The answers on screen: { { title, { [name] = row } }, ... }, and how often the list was set.
+local function Parts(p)
+    local parts, sets = {}, p.sets or 0
+    p.answers:ForEachFrame(function(row, e)
+        if e.part then parts[#parts + 1] = { title = row.title:GetText(), rows = {}, n = 0 }
+        else
+            local part = parts[#parts]
+            part.rows[e.from], part.n = row.body, part.n + 1
+        end
+    end)
+    return parts, sets
+end
+
+S[#S + 1] = { name = "addon: professions: answers in three parts, by who can help now", once = true,
+    run = function(seed, opts)
+        local f, net = {}, Game.Net(seed)
+        local me = Crafter(net, opts, "Ann Tester", "Alpha", { [1002] = true })
+        local mate, ally = Crafter(net, opts, "Cam Tester", "Alpha", { [1001] = true }), Crafter(net, opts, "Bob Tester", "Beta", { [1001] = true })
+        me:Login() mate:Login() ally:Login()
+        net:Run(60)
+        local ns, R = me.ns, me.ns.Recipes
+        Check(f, R:IsReady(), "no recipe list")
+        me:Call(ns.UI.Toggle, ns.UI)
+        me:Call(ns.UI.ShowPage, ns.UI, "professions")
+        local p = ns.UI:Panel("professions")
+        local set = p.answers.SetDataProvider
+        p.answers.SetDataProvider = function(...) p.sets = (p.sets or 0) + 1 return set(...) end
+        local skill
+        p.suggestions:ForEachFrame(function(row, e) if e.prof == 171 then skill = row.prof:GetText() end end)
+        Check(f, skill == "225/300", "my skill beside the profession: " .. tostring(skill))
+        Check(f, p.home:IsVisible() and not p.home.header:IsShown() and p.pick:IsVisible(), "the page opens on something else")
+
+        -- Who has it: me first ("(you)", not counted), then the others with their skill.
+        me:Call(p.OpenProfession, p, 171)
+        net:Run(20)
+        local parts = Parts(p)
+        Check(f, #parts == 1 and parts[1].title == ns.L["Answered"] .. " (2)" and parts[1].n == 3, "a profession's answers: " .. tostring(parts[1] and parts[1].title))
+        local rows = parts[1] and parts[1].rows or {}
+        local own, cam, bob = rows["Ann Tester"], rows["Cam Tester"], rows["Bob Tester"]
+        if not (own and cam and bob) then f[#f + 1] = "a player is missing" return Errors(f, me, mate, ally) end
+        Check(f, own.name:GetText():find(ns.L["(you)"], 1, true) and not own.whisper:IsShown(), "my own row: " .. own.name:GetText())
+        Check(f, cam.info:GetText() == "225/300" and cam.name:GetText():find("Map 1429", 1, true), "a guildmate's row: " .. cam.name:GetText())
+        Check(f, bob.name:GetText():find("[BE]", 1, true), "an ally without their tag: " .. bob.name:GetText())
+
+        -- A recipe's search, then the same recipe with no search on.
+        me:Call(p.OpenRecipe, p, 1001)
+        me:Call(p.ask.Click, p.ask)
+        net:Run(20)
+        parts = Parts(p)
+        Check(f, #parts == 1 and parts[1].n == 2, "a recipe's answers")
+        me:Call(ns.UI.Toggle, ns.UI)
+        me:Call(ns.UI.Toggle, ns.UI)
+        me:Call(ns.UI.ShowPage, ns.UI, "professions")
+        Check(f, p.home:IsVisible() and not p.answers:IsVisible(), "back on the page, the recipe is still open")
+        me:Call(p.OpenRecipe, p, 1001)
+        local function Where(name)
+            local list = Parts(p)
+            for _, part in ipairs(list) do if part.rows[name] then return part.title, part.rows[name] end end
+        end
+        local ONLINE, EARLIER = ns.L["Online, answered before"], ns.L["Earlier answers"]
+        Check(f, Where("Cam Tester") == ONLINE .. " (2)" and Where("Bob Tester") == ONLINE .. " (2)", "kept answers of players online: " .. tostring(Where("Cam Tester")))
+        Check(f, p.status:GetText():find("^Last search"), "beside Search: " .. p.status:GetText())
+        local _, row = Where("Bob Tester")
+        Check(f, row and row.whisper:IsEnabled(), "an ally online can't be whispered")
+        local tip = row and table.concat(row.tipLines(), "\n") or ""
+        Check(f, tip:find("Elixir 1001", 1, true) and tip:find("Answered 1 min ago", 1, true), "the tooltip: " .. tip)
+
+        -- A plain refresh doesn't set the list again; a player moving does, once.
+        p.sets = 0
+        net:Run(10)
+        Check(f, p.sets == 0, "the list was set again " .. p.sets .. " times with nothing new")
+        local function Roster(on)
+            mate.online = on
+            me:Fire("GUILD_ROSTER_UPDATE", false)
+            p.sets = 0
+            net:Run(5)
+        end
+        Roster(false)
+        local title
+        title, row = Where("Cam Tester")
+        Check(f, title == EARLIER .. " (1)" and not row.whisper:IsEnabled() and p.sets == 1, "gone offline: " .. tostring(title) .. ", set " .. p.sets .. " times")
+        Check(f, Where("Bob Tester") == ONLINE .. " (1)", "the count after one left")
+        Roster(true)
+        Check(f, Where("Cam Tester") == ONLINE .. " (2)" and p.sets == 1, "back online: " .. tostring(Where("Cam Tester")))
+        ally.online = false
+        net:Run(700)
+        Check(f, Where("Bob Tester") == EARLIER .. " (1)", "an ally not heard from for 10 minutes: " .. tostring(Where("Bob Tester")))
+
+        -- Demo mode: the three parts.
+        me:Call(ns.Demo.Start, ns.Demo)
+        me:Call(ns.UI.ShowPage, ns.UI, "professions")
+        for _, open in ipairs({ function() p:OpenProfession(171) end, function() p:OpenRecipe(1001) p.ask:Click() end }) do
+            me:Call(open)
+            Check(f, #Parts(p) == 3, "demo mode: " .. #Parts(p) .. " parts")
+        end
+        return Errors(f, me, mate, ally)
+    end }
+
+S[#S + 1] = { name = "addon: professions: my last searches", once = true,
+    run = function(seed, opts)
+        local f, net = {}, Game.Net(seed)
+        local me, mate = Crafter(net, opts, "Ann Tester", "Alpha"), Crafter(net, opts, "Cam Tester", "Alpha", { [1009] = true })
+        me:Login() mate:Login()
+        net:Run(60)
+        local ns, R = me.ns, me.ns.Recipes
+        local asked, send, ally = 0, ns.Comm.Send, ns.Comm.SendAlly
+        local function Count(kind) if kind == "RQ" or kind == "PQ" then asked = asked + 1 end end
+        ns.Comm.Send = function(self, kind, ...) Count(kind) return send(self, kind, ...) end
+        ns.Comm.SendAlly = function(self, kind, ...) Count(kind) return ally(self, kind, ...) end
+        me:Call(ns.UI.Toggle, ns.UI)
+        me:Call(ns.UI.ShowPage, ns.UI, "professions")
+        local p = ns.UI:Panel("professions")
+        -- Someone else's search isn't mine; one that didn't go out isn't kept.
+        mate:Call(mate.ns.Recipes.Ask, mate.ns.Recipes, 1003)
+        net:Run(10)
+        local ready, allied = ns.Comm.IsReady, ns.Comm.IsAllyReady
+        ns.Comm.IsReady, ns.Comm.IsAllyReady = function() return false end, function() return false end
+        me:Call(R.Ask, R, 1004)
+        ns.Comm.IsReady, ns.Comm.IsAllyReady = ready, allied
+        net:Run(10)
+        Check(f, #R:Recent() == 0, "a search that didn't go out, or someone else's, is kept")
+        -- Nine recipes, the last one twice: eight kept, newest first.
+        for i = 1, 10 do
+            me:Call(R.Ask, R, 1000 + math.min(i, 9))
+            net:Run(10)
+        end
+        Check(f, #R:Recent() == 8 and R:Recent()[1].id == 1009 and R:Recent()[8].id == 1002, "the searches kept: " .. #R:Recent())
+        ns.db.recipes.recent[2].id = 999999 -- (a recipe the game no longer has)
+        me:Call(p.Refresh, p)
+        local shown = {}
+        for _, row in ipairs(p.home.rows) do if row:IsVisible() then shown[#shown + 1] = row end end
+        Check(f, #shown == 7 and p.home.header:IsShown() and p.pick:IsVisible(), "shown: " .. #shown)
+        Check(f, shown[1].name:GetText() == "Elixir 1009" and shown[1].info:GetText():find(ns.L["1 answer"], 1, true), "the first: " .. tostring(shown[1].info:GetText()))
+        Check(f, shown[2].info:GetText():find(ns.L["no answer"], 1, true), "with no answer: " .. shown[2].info:GetText())
+        -- A click opens it in its profession, and sends nothing.
+        net:Run(10)
+        asked = 0
+        me:Call(shown[1].Click, shown[1])
+        net:Run(10)
+        Check(f, asked == 0, "opening a last search sent " .. asked .. " questions")
+        Check(f, p.chosenName:GetText() == "Elixir 1009" and p.where:GetText():find("Alchemy", 1, true) and p.back:IsShown(), "opened: " .. p.chosenName:GetText())
+        Check(f, Parts(p)[1] and Parts(p)[1].rows["Cam Tester"], "its kept answers aren't there")
+        return Errors(f, me, mate)
+    end }
+
 -- What the probe wrote down on a real boss, alone (December 2026): the fake one must answer the same.
 S[#S + 1] = { name = "addon: a boss hides from the game probe what a real one does", once = true,
     run = function(seed, opts)

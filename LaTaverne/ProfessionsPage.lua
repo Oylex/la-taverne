@@ -4,13 +4,15 @@
 --   Recipes.lua: nothing is asked while typing); a profession picked lists its recipes (the box
 --   filters them), "Who has it?" first: the right side then shows who has the profession, and
 --   their skill (asked in the background as for a recipe). "< Professions" goes back.
--- - Right: the recipe picked and its reagents (read from this client: how many my bags hold of
---   each), Search, then the answers as they come: who answered and their
---   zone when they share it on the map (or the guild roster shows it), which of their characters know it (an alt is named), available to help,
---   cooldown, and Whisper (the chat box opened on them, a short text with the item's link,
---   not sent). My own characters are listed at once.
+-- - Right: my last searches when the page opens (a click opens the recipe, nothing is sent). Then
+--   the recipe picked and its reagents (read from this client: how many my bags hold of each),
+--   Search, and the answers in three parts, by who can help now: this search's, the kept ones of
+--   players online now, the other kept ones (dimmed). A row: the player as everywhere, their zone
+--   when they share it on the map (or the guild roster shows it), skill or cooldown, another of
+--   their characters, available to help, and Whisper (the chat box opened on them, a short text
+--   with the item's link, not sent). My own characters are listed at once.
 -- - Bottom: share my recipes (answer the questions), available to help.
--- Nothing is kept: leaving the page forgets the question and its answers.
+-- Leaving the page forgets the question; the answers kept are Recipes.lua's.
 local ADDON, ns = ...
 ns.PerfMark("ProfessionsPage")
 local L = ns.L
@@ -21,7 +23,9 @@ local SUGGEST_H = 24     -- a suggestion row
 local FRESH_FOR = 600    -- a profession opened isn't asked again within this of its last answers (s)
 local PROF_H = 30        -- a profession's row, at least (taller: the professions fill the box)
 local TWO_LINES_H = 36   -- a recipe with its name in the other language on a second line
-local ANSWER_H = 40      -- an answer row
+local ANSWER_H = 26      -- an answer row
+local PART_H = 24        -- the title of a part of the answers
+local RECENT_H = 34      -- a line of my last searches
 local SEARCHING_FOR = 15 -- seconds "Searching..." is shown after asking (answers still come after)
 local SUGGEST_MAX = 50
 
@@ -322,14 +326,15 @@ local function InitSuggestion(row, entry)
     row.name:SetFontObject(prof and "GameFontHighlight" or "GameFontHighlightSmall")
     row.name:ClearAllPoints()
     row.name:SetPoint("LEFT", row.icon, "RIGHT", prof and 8 or 6, other and 7 or 0)
-    row.name:SetPoint("RIGHT", (entry.kind or browse) and -6 or -90, 0)
+    row.name:SetPoint("RIGHT", (entry.kind or browse) and not entry.skill and -6 or -90, 0)
     row.other:SetText(other or "")
     row.other:SetShown(other and true or false)
     if entry.kind then
         -- A profession, or its "Who has it?" line: its icon and name.
         row.icon:SetTexture(entry.icon)
         row.name:SetText(entry.kind == "who" and ("|cffffd100" .. entry.name .. "|r") or entry.name)
-        row.prof:SetText("")
+        row.prof:SetText(entry.skill or "") -- (my own skill, on this character)
+        row.prof:SetPoint("RIGHT", -6, 0)
         row.known:Hide()
         row.glow:SetShown(entry.kind == "who" and selected == nil)
         return
@@ -345,14 +350,13 @@ local function InitSuggestion(row, entry)
     row.glow:SetShown(entry.id == selected)
 end
 
--- Who knows a recipe, under the one who answered (the character to whisper). Nothing when the one who answered knows it: their name says it all. Else the other characters
--- of theirs that do ("alt" is vague: the one answering may be the alt, the recipe on the main).
--- (not named: what matters is that they'd have to log on another one)
-local function KnowsLine(answer)
+-- A recipe the one who answered (the character to whisper) doesn't know: only other characters of
+-- theirs do. The icon says so, its tooltip names them.
+local function OtherOnly(answer)
     for _, c in ipairs(answer.chars) do
-        if not c.alt then return nil end
+        if not c.alt then return false end
     end
-    return L["On another character"]
+    return true
 end
 
 -- The right side shows who has a profession (no recipe picked), not who can make a recipe.
@@ -369,10 +373,17 @@ local function ZoneOf(name)
     return member and member.zone
 end
 
--- A profession's answer, as a recipe's: the character they're on (the one to whisper) and its
--- skill under the name; their other characters with it behind the icon, with their skills (worth
--- knowing even when the one they're on has it: an alt may be far higher). The skill only when
--- known.
+-- Online now, for a kept answer: a guildmate by the roster, an allied player when their La Taverne
+-- was heard lately.
+local function OnlineNow(name)
+    local member = ns.Guild:GetMember(name)
+    if member then return member.online and true or false end
+    return ns.Vouch:HeardFrom(name)
+end
+
+-- A profession's answer: the skill of the character they're on in the row; their other characters
+-- with it behind the icon, with their skills (worth knowing even when the one they're on has it:
+-- an alt may be far higher). The skill only when known.
 local function SkillText(c)
     return c.rank and (c.max and c.max > 0 and (c.rank .. "/" .. c.max) or tostring(c.rank)) or nil
 end
@@ -384,143 +395,172 @@ local function SplitChars(answer)
     return own, others
 end
 
-local function InitAnswer(row, answer)
+-- The parts of the answers, by who can help now. Their titles are rows of the list: the same
+-- tables from one refresh to the next (SetAnswers), only their count changes.
+local ANSWERED = { part = L["Answered"], count = 0 }
+local ONLINE = { part = L["Online, answered before"], count = 0 }
+local EARLIER = { part = L["Earlier answers"], count = 0 }
+
+-- A row is one or the other: a part's title, or an answer (row.body).
+local function InitTitle(row, part)
+    if not row.title then
+        row.title = Kit().NewLabel(row, "", "GameFontNormalSmall")
+        row.title:SetPoint("LEFT", 4, -1)
+        row.line = row:CreateTexture(nil, "ARTWORK")
+        row.line:SetColorTexture(1, 0.82, 0, 0.25)
+        row.line:SetHeight(1)
+        row.line:SetPoint("LEFT", row.title, "RIGHT", 8, 0)
+        row.line:SetPoint("RIGHT", -4, 0)
+    end
+    row.title:SetText(part.part .. " (" .. part.count .. ")")
+end
+
+-- The answer's parts, once: at the right, each in its own place so they line up from row to row.
+local OTHER_X, INFO_X = -64, -86
+local function BuildAnswer(row)
     local K = Kit()
-    if not row.init then
-        row.init = true
-        K.RowBackground(row)
-        row.name = K.NewLabel(row, "")
-        row.name:SetPoint("TOPLEFT", 6, -4)
-        row.nameHit = ns.PlayerTip.Hit(row, row.name)
-        -- (left: cut short, it's given a width, where it was centered)
-        row.name:SetJustifyH("LEFT")
-        -- Available to help: a green flag, just left of Whisper (hover: what it means). The
-        -- flag drawn twice, the second added on: the game's flag alone is dark. Placed below,
-        -- once Whisper is.
-        row.badge = CreateFrame("Frame", nil, row)
-        row.badge:SetSize(20, 20)
-        row.badge.icon = row.badge:CreateTexture(nil, "ARTWORK")
-        row.badge.icon:SetAllPoints()
-        row.badge.icon:SetTexture("Interface\\WorldStateFrame\\AllianceFlag")
-        row.badge.icon:SetDesaturated(true)
-        row.badge.icon:SetVertexColor(0.3, 1, 0.3)
-        row.badge.glow = row.badge:CreateTexture(nil, "OVERLAY")
-        row.badge.glow:SetAllPoints()
-        row.badge.glow:SetTexture("Interface\\WorldStateFrame\\AllianceFlag")
-        row.badge.glow:SetDesaturated(true)
-        row.badge.glow:SetVertexColor(0.2, 0.8, 0.2)
-        row.badge.glow:SetBlendMode("ADD")
-        row.badge:EnableMouse(true)
-        row.badge:SetScript("OnEnter", function(self)
-            K.ShowTooltip(self, { L["Available to help"],
-                L["This player ticked \"Available to help\": ask away."] })
-        end)
-        row.badge:SetScript("OnLeave", GameTooltip_Hide)
-        -- Known on another of their characters only (a recipe): an icon after the name.
-        row.other = CreateFrame("Frame", nil, row)
-        row.other:SetSize(16, 16)
-        row.other:SetPoint("LEFT", row.name, "RIGHT", 6, 0)
-        row.other.icon = row.other:CreateTexture(nil, "ARTWORK")
-        row.other.icon:SetAllPoints()
-        row.other.icon:SetTexture("Interface\\Icons\\INV_Misc_GroupNeedMore")
-        row.other.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        row.other:EnableMouse(true)
-        row.other:SetScript("OnEnter", function(self)
-            local row2 = self:GetParent()
-            local a = row2.answer
-            if not a then return end
-            local own, others = SplitChars(a)
-            local lines
-            if not row2.isProf then
-                lines = { L["On another character"],
-                    L["This player knows it on another of their characters: they'd have to log on it to make it."] }
-            elseif own then
-                lines = { L["Also on other characters"],
-                    L["This player has it on other characters too: they'd have to log on one to use it."] }
-            else
-                lines = { L["On another character"],
-                    L["This player has it on another of their characters: they'd have to log on it to use it."] }
-            end
-            for _, c in ipairs(others) do
-                local skill = row2.isProf and SkillText(c)
-                lines[#lines + 1] = "|cffffffff" .. c.name .. "|r" .. (skill and ("  " .. skill) or "")
-            end
-            K.ShowTooltip(self, lines)
-        end)
-        row.other:SetScript("OnLeave", GameTooltip_Hide)
-        row.info = K.NewLabel(row, "", "GameFontHighlightSmall")
-        row.info:SetPoint("TOPLEFT", 6, -22)
-        row.info:SetPoint("RIGHT", -44, 0)
-        row.info:SetJustifyH("LEFT")
-        row.info:SetWordWrap(false)
-        row.whisper = K.NewIconButton(row, "whisper", L["Whisper"], 22)
-        row.whisper:SetPoint("RIGHT", -12, 0)
-        row.badge:SetPoint("RIGHT", row.whisper, "LEFT", -6, 0)
-        row.whisper:SetScript("OnClick", function(self)
-            local a = self:GetParent().answer
-            if a and (a.isProf or (a.cached and ProfView())) then WhisperPlain(a.from)
-            elseif a and selected then Whisper(a.from, selected) end
-        end)
+    row = CreateFrame("Frame", nil, row)
+    row:SetAllPoints()
+    K.RowBackground(row)
+    ns.PlayerTip.Row(row) -- (the whole row: the player's tooltip and right-click menu)
+    -- Under the mouse: lit, as the list on the left.
+    row.hover = row:CreateTexture(nil, "HIGHLIGHT")
+    row.hover:SetAllPoints()
+    row.hover:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+    row.hover:SetBlendMode("ADD")
+    row.hover:SetAlpha(0.6)
+    -- The player, then their zone: the end is what's cut ("...").
+    row.name = K.NewLabel(row, "")
+    row.name:SetPoint("LEFT", 6, 0)
+    row.name:SetJustifyH("LEFT")
+    row.name:SetWordWrap(false)
+    row.whisper = K.NewIconButton(row, "whisper", L["Whisper"], 22)
+    row.whisper:SetPoint("RIGHT", -10, 0)
+    row.whisper:SetScript("OnClick", function(self)
+        local a = self:GetParent().answer
+        if a and (a.isProf or (a.cached and ProfView())) then WhisperPlain(a.from)
+        elseif a and selected then Whisper(a.from, selected) end
+    end)
+    -- Available to help: a green flag (hover: what it means). Drawn twice, the second added on:
+    -- the game's flag alone is dark.
+    row.badge = CreateFrame("Frame", nil, row)
+    row.badge:SetSize(20, 20)
+    row.badge:SetPoint("RIGHT", -38, 0)
+    row.badge.icon = row.badge:CreateTexture(nil, "ARTWORK")
+    row.badge.icon:SetAllPoints()
+    row.badge.icon:SetTexture("Interface\\WorldStateFrame\\AllianceFlag")
+    row.badge.icon:SetDesaturated(true)
+    row.badge.icon:SetVertexColor(0.3, 1, 0.3)
+    row.badge.glow = row.badge:CreateTexture(nil, "OVERLAY")
+    row.badge.glow:SetAllPoints()
+    row.badge.glow:SetTexture("Interface\\WorldStateFrame\\AllianceFlag")
+    row.badge.glow:SetDesaturated(true)
+    row.badge.glow:SetVertexColor(0.2, 0.8, 0.2)
+    row.badge.glow:SetBlendMode("ADD")
+    row.badge:EnableMouse(true)
+    row.badge:SetScript("OnEnter", function(self)
+        K.ShowTooltip(self, { L["Available to help"],
+            L["This player ticked \"Available to help\": ask away."] })
+    end)
+    row.badge:SetScript("OnLeave", GameTooltip_Hide)
+    -- A recipe known only on another of their characters, a profession on others too.
+    row.other = CreateFrame("Frame", nil, row)
+    row.other:SetSize(16, 16)
+    row.other:SetPoint("RIGHT", OTHER_X, 0)
+    row.other.icon = row.other:CreateTexture(nil, "ARTWORK")
+    row.other.icon:SetAllPoints()
+    row.other.icon:SetTexture("Interface\\Icons\\INV_Misc_GroupNeedMore")
+    row.other.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    row.other:EnableMouse(true)
+    row.other:SetScript("OnEnter", function(self)
+        local row2 = self:GetParent()
+        local a = row2.answer
+        if not a then return end
+        local own, others = SplitChars(a)
+        local lines
+        if not row2.isProf then
+            lines = { L["On another character"],
+                L["This player knows it on another of their characters: they'd have to log on it to make it."] }
+        elseif own then
+            lines = { L["Also on other characters"],
+                L["This player has it on other characters too: they'd have to log on one to use it."] }
+        else
+            lines = { L["On another character"],
+                L["This player has it on another of their characters: they'd have to log on it to use it."] }
+        end
+        for _, c in ipairs(others) do
+            local skill = row2.isProf and SkillText(c)
+            lines[#lines + 1] = "|cffffffff" .. c.name .. "|r" .. (skill and ("  " .. skill) or "")
+        end
+        K.ShowTooltip(self, lines)
+    end)
+    row.other:SetScript("OnLeave", GameTooltip_Hide)
+    -- The skill (a profession) or the cooldown (a recipe).
+    row.info = K.NewLabel(row, "", "GameFontHighlightSmall")
+    row.info:SetPoint("RIGHT", INFO_X, 0)
+    row.info:SetJustifyH("RIGHT")
+    row.info:SetWordWrap(false)
+    return row
+end
+
+local function InitAnswer(row, answer)
+    if row.title then
+        row.title:SetShown(answer.part ~= nil)
+        row.line:SetShown(answer.part ~= nil)
     end
+    if row.body then row.body:SetShown(not answer.part) end
+    if answer.part then
+        InitTitle(row, answer)
+        return
+    end
+    if not row.body then row.body = BuildAnswer(row) end
+    row = row.body
     row.answer = answer
-    -- First line: the name (and the other-character icon); second: where they are, then their
-    -- skills (a profession) or the recipe's cooldown.
-    -- A past answer (the last search's, kept): dimmed, when it came instead of where they are,
-    -- Whisper grayed out (search again first: they may be offline, or no longer know it).
-    local cached = answer.cached
-    -- (a past answer from a guildmate online now: Whisper works, "online" said)
-    local member = cached and ns.Guild:GetMember(answer.from)
-    local online = member and member.online and true or false
-    -- (a past answer isn't marked: it's the saved one, the profession's when one is shown)
+    -- (a kept answer: dimmed and Whisper grayed out, unless they're online now)
+    local cached, name = answer.cached, answer.from
+    local away = cached and not OnlineNow(name) or false
     local isProf = answer.isProf or (cached and ProfView()) or false
-    local zone = not answer.mine and not cached and ZoneOf(answer.from)
     local own, others = SplitChars(answer)
-    -- (the icon: a recipe known only on another character; a profession on others at all)
-    local otherOnly = (isProf and #others > 0) or (not isProf and KnowsLine(answer) ~= nil)
     row.isProf = isProf
-    row.name:SetText((answer.mine and ("|cff808080" .. L["You"] .. ":|r ") or "")
-        .. (cached and "|cff9a8a50" or "|cffffd100") .. answer.from .. "|r"
-        .. (not answer.mine and ns.PlayerTip.Marks(answer.from) or ""))
-    row.info:SetAlpha(cached and 0.6 or 1)
-    row.badge:SetAlpha(cached and 0.6 or 1)
-    row.other:SetAlpha(cached and 0.6 or 1)
-    row.other:SetShown(otherOnly)
-    row.badge:SetShown(answer.help and true or false)
-    -- (both lines stop before the flag)
-    row.info:SetPoint("RIGHT", answer.help and -74 or -44, 0)
-    -- A long name: cut short ("...") before the flag and Whisper.
-    row.name:SetWidth(0)
-    local room = (row:GetWidth() or 0) - 6 - 44 - (answer.help and 30 or 0) - (otherOnly and 24 or 0)
-    if room > 60 and row.name:GetStringWidth() > room then
-        row.name:SetWidth(room)
-        row.name:SetWordWrap(false)
-    end
-    row.nameHit:Set(not answer.mine and answer.from or nil, { offline = cached and not online or nil })
-    local bits = {}
-    if zone then bits[1] = "|cff808080" .. zone:gsub("|", "||") .. "|r" end
-    if cached and tonumber(answer.t) then
-        bits[1] = "|cff808080" .. format(L["answered %s ago"], Ago(GetServerTime() - answer.t)) .. "|r"
-            .. (online and ("  |cff20ff20" .. L["online"] .. "|r") or "")
-    end
-    local skill = isProf and own and SkillText(own)
-    if skill then bits[#bits + 1] = "|cffffffff" .. format(L["Skill %s"], skill) .. "|r" end
+    local zone = not answer.mine and not cached and ZoneOf(name) or nil
+    zone = zone and zone:gsub("|", "||") or nil
+    local skill = isProf and own and SkillText(own) or nil
+    local ready
     for _, c in ipairs(answer.chars) do
         local left = c.readyAt and c.readyAt - GetTime()
         if left and left > 0 then
-            bits[#bits + 1] = "|cffff9900" .. format(L["ready in %s"], Duration(left)) .. "|r"
+            ready = "|cffff9900" .. format(L["ready in %s"], Duration(left)) .. "|r"
             break
         end
     end
-    row.info:SetText(table.concat(bits, "  ·  "))
-    -- (a past answer: there, but grayed out, search again to whisper; a guildmate online: not)
+    row.name:SetText(ns.PlayerTip.Text(name)
+        .. (answer.mine and ("  |cff40ff40" .. L["(you)"] .. "|r") or "")
+        .. (zone and ("  |cff808080\194\183  " .. zone .. "|r") or ""))
+    row.info:SetText(skill or ready or "")
+    row.name:SetPoint("RIGHT", INFO_X - ((skill or ready) and row.info:GetStringWidth() + 10 or 0), 0)
+    row.other:SetShown(isProf and #others > 0 or not isProf and OtherOnly(answer))
+    row.badge:SetShown(answer.help and true or false)
     row.whisper:SetShown(not answer.mine)
-    row.whisper:SetUsable(not cached or online)
+    row.whisper:SetUsable(not away)
+    for _, w in ipairs({ row.name, row.info, row.other, row.badge }) do w:SetAlpha(away and 0.6 or 1) end
+    -- The row's own lines in the tooltip: what it's about, then where they are and the cooldown,
+    -- or when they answered.
+    local recipe = selected and ns.Recipes:Get(selected)
+    local about = isProf and (ns.Recipes:ProfessionName(browse) or "") .. (skill and ("  " .. skill) or "")
+        or (recipe and recipe.name) or ""
+    ns.PlayerTip.SetRow(row, name, nil, function()
+        local lines = { "|cffffd100" .. about .. "|r" }
+        if cached then
+            if tonumber(answer.t) then
+                lines[2] = "|cff808080" .. format(L["Answered %s ago"], Ago(GetServerTime() - answer.t)) .. "|r"
+            end
+        elseif zone or ready then
+            lines[2] = (zone or "") .. (zone and ready and "  \194\183  " or "") .. (ready or "")
+        end
+        return lines
+    end, away)
 end
 
--- The answers shown: the live ones, then the past ones not among them (the last search's: all
--- of them when there's no search now). Set again only when they changed, else redrawn in
--- place: set every second, a Whisper click falling between press and release was lost.
--- (the past answers are the saved tables: nothing is added to them here)
 -- A profession's answer, for its order: the skill of the character they're on, else (lower) the
 -- best of their other characters'.
 local function SkillKey(a)
@@ -547,21 +587,10 @@ local function Before(a, b, bySkill)
     return (a.from or ""):lower() < (b.from or ""):lower()
 end
 
--- The past ones in the same order as the live ones, after them.
-local function WithPast(live, kind, key, bySkill)
-    local entry = ns.Recipes:Cached(kind, key)
-    if not entry then return live, nil end
-    local heard = {}
-    for _, a in ipairs(live) do heard[ns.NameKey(a.from)] = true end
-    local past = {}
-    for _, a in ipairs(entry.list) do
-        if not heard[ns.NameKey(a.from)] then past[#past + 1] = a end
-    end
-    table.sort(past, function(x, y) return Before(x, y, bySkill) end)
-    for _, a in ipairs(past) do live[#live + 1] = a end
-    return live, entry
-end
-
+-- The answers on screen. Set again only when they changed (another answer, a player in another
+-- part), else redrawn in place: set every second, a Whisper click falling between press and
+-- release was lost. The rows are compared by identity: an answer is the same table until its
+-- player answers again, a part's title always is.
 local function SetAnswers(list)
     local p = panel
     local same = p.shownAnswers and #p.shownAnswers == #list and p.answers.ForEachFrame
@@ -578,25 +607,124 @@ local function SetAnswers(list)
     end
 end
 
--- "Last search 2 h ago: Search to update." (no search now, past answers shown).
-local function PastStatus(entry, fallback)
-    if entry and #entry.list > 0 then
-        return format(L["Last search %s ago: Search to update."], Ago(GetServerTime() - entry.t))
-    end
-    return fallback
-end
-
--- The answers in order: mine, my favorites, the ones available to help, the others (Before).
--- A profession's, in each: those who have it on the character they're on first (they can use it
--- now), highest skill first; then those who'd have to log on another, by that one's skill.
-local function SortedAnswers(q, bySkill)
+-- A question's answers so far, in no order (ShowAnswers sorts them).
+local function LiveAnswers(q)
     local list = {}
     for _, key in ipairs(q.order) do
-        local a = q.answers[key]
-        if a then list[#list + 1] = a end
+        if q.answers[key] then list[#list + 1] = q.answers[key] end
     end
-    table.sort(list, function(a, b) return Before(a, b, bySkill) end)
     return list
+end
+
+-- Shows the answers in their parts (ANSWERED, ONLINE, EARLIER: those with someone in them), each
+-- in order (Before): live, then the kept ones of players not among them (saved tables: nothing is
+-- added to them here). Then the line beside Search. asked: my question about it, if any; what: the
+-- texts when nothing was searched, and when nobody has it.
+local function ShowAnswers(live, kind, key, asked, what)
+    local past = ns.Recipes:Cached(kind, key)
+    local heard, online, earlier = {}, {}, {}
+    for _, a in ipairs(live) do heard[ns.NameKey(a.from)] = true end
+    for _, a in ipairs(past and past.list or {}) do
+        if not heard[ns.NameKey(a.from)] then
+            local part = OnlineNow(a.from) and online or earlier
+            part[#part + 1] = a
+        end
+    end
+    local list = {}
+    local function Part(title, answers)
+        title.count = 0
+        if #answers == 0 then return end
+        table.sort(answers, function(a, b) return Before(a, b, kind == "p") end)
+        list[#list + 1] = title
+        for _, a in ipairs(answers) do
+            list[#list + 1] = a
+            if not a.mine then title.count = title.count + 1 end
+        end
+    end
+    Part(ANSWERED, live)
+    Part(ONLINE, online)
+    Part(EARLIER, earlier)
+    SetAnswers(list)
+    local ago = asked and GetTime() - asked.at
+    local text
+    if not asked then
+        text = past and #past.list > 0 and format(L["Last search %s ago"], Ago(GetServerTime() - past.t)) or what.search
+    elseif ago < SEARCHING_FOR then
+        text = format(L["Searching... (%d answers)"], ANSWERED.count)
+    elseif #live == 0 then
+        text = what.nobody
+    else
+        text = format(L["%d answers, asked %s ago"], ANSWERED.count,
+            ago < 60 and format(L["%d s"], math.floor(ago)) or Duration(ago))
+    end
+    panel.status:SetText(text)
+end
+
+local PROF_TEXTS = { search = L["Search for who has it: your guild and the allied guilds answer."],
+    nobody = L["Nobody online has it, or nobody who can answer."] }
+local RECIPE_TEXTS = { search = L["Search for who can make it: your guild and the allied guilds answer."],
+    nobody = L["Nobody online knows it, or nobody who can answer."] }
+
+-- My last searches ------------------------------------------------------------------------------
+-- What the right side shows when the page opens. A click opens the recipe with its kept answers:
+-- nothing is sent.
+
+local function RecentRow(home, i)
+    local row = home.rows[i]
+    if row then return row end
+    local K = Kit()
+    row = CreateFrame("Button", nil, home)
+    row:SetHeight(RECENT_H)
+    row:SetPoint("TOPLEFT", 0, -28 - (i - 1) * RECENT_H)
+    row:SetPoint("RIGHT", -8, 0)
+    K.RowBackground(row)
+    row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    row.icon = row:CreateTexture(nil, "ARTWORK")
+    row.icon:SetSize(24, 24)
+    row.icon:SetPoint("LEFT", 4, 0)
+    row.ago = K.NewLabel(row, "", "GameFontDisableSmall")
+    row.ago:SetPoint("RIGHT", -8, 0)
+    row.name = K.NewLabel(row, "", "GameFontHighlight")
+    row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 8, 1)
+    row.info = K.NewLabel(row, "", "GameFontDisableSmall")
+    row.info:SetPoint("BOTTOMLEFT", row.icon, "BOTTOMRIGHT", 8, -1)
+    for _, label in ipairs({ row.name, row.info }) do
+        label:SetPoint("RIGHT", row.ago, "LEFT", -8, 0)
+        label:SetJustifyH("LEFT")
+        label:SetWordWrap(false)
+    end
+    row:SetScript("OnClick", function(self) panel:OpenRecipe(self.id) end)
+    row:SetScript("OnEnter", function(self)
+        local entry = ns.Recipes:Get(self.id)
+        if entry then RecipeTooltip(self, entry, true) end
+    end)
+    row:SetScript("OnLeave", HideRecipeTooltip)
+    home.rows[i] = row
+    return row
+end
+
+local function ShowRecent()
+    local p, R = panel, ns.Recipes
+    local list = R:Recent()
+    -- (a small window: those that fit, the hint under them)
+    local height = p.home:GetHeight() or 0
+    local n = #list
+    if height > 100 then n = math.min(n, math.floor((height - 28 - 30) / RECENT_H)) end
+    for i = 1, n do
+        local r, row = list[i], RecentRow(p.home, i)
+        local entry, kept = R:Get(r.id), R:Cached("r", r.id)
+        local count = kept and #kept.list or 0
+        row.id = r.id
+        row.icon:SetTexture(RecipeIcon(r.id))
+        row.name:SetText(entry.name)
+        row.info:SetText((R:ProfessionName(entry.prof) or "") .. "  \194\183  "
+            .. (count == 0 and L["no answer"] or count == 1 and L["1 answer"] or format(L["%d answers"], count)))
+        row.ago:SetText(Kit().Ago(r.t))
+        row:Show()
+    end
+    for i = n + 1, #p.home.rows do p.home.rows[i]:Hide() end
+    Kit().ShowSection(p.home.header, n > 0)
+    p.pick:SetPoint("TOPLEFT", 4, n > 0 and -28 - n * RECENT_H - 10 or -12)
 end
 
 -- Reagents under the recipe picked -------------------------------------------------------------
@@ -764,8 +892,11 @@ Fill = function()
         for _, entry in ipairs(R:Search(text, 2000, browse)) do list[#list + 1] = entry end
     elseif empty then
         list = {}
+        local skills = R:IsReady() and R:MySkills() or {}
         for _, prof in ipairs(R:IsReady() and R:ProfessionList() or {}) do
-            list[#list + 1] = { kind = "prof", prof = prof.prof, name = prof.name, icon = prof.icon }
+            local mine = skills[prof.prof]
+            list[#list + 1] = { kind = "prof", prof = prof.prof, name = prof.name, icon = prof.icon,
+                skill = mine and SkillText({ rank = mine[1], max = mine[2] }) or nil }
         end
         p.profCount = #list
     else
@@ -779,6 +910,7 @@ Fill = function()
         for i, e in ipairs(list) do
             local o = p.shownList[i]
             if o ~= e and (o.kind ~= e.kind or o.prof ~= e.prof or o.id ~= e.id) then same = false break end
+            if e.kind == "prof" then o.skill = e.skill end -- (gone up since)
         end
     end
     if same then
@@ -831,7 +963,8 @@ FillLive = function()
     -- A profession picked and no recipe: who has it, and their skill.
     if browse and not entry then
         p.chosen:Show()
-        p.pick:Hide()
+        p.home:Hide()
+        p.answers:Show()
         p.chosenIcon:SetTexture(R.PROFESSION_ICONS[browse])
         p.chosenName:SetText(R:ProfessionName(browse) or "")
         p.chosenProf:SetText(L["Who has it in your guild and the allied guilds, and their skill"])
@@ -846,48 +979,25 @@ FillLive = function()
         p.ask:Show()
         Layout()
         local q = R:GetProfQuestion()
-        local asked = q and q.p == browse
+        local asked = q and q.p == browse and q or nil
         p.ask:SetEnabled(R:IsReady() and R:ProfAskWait() <= 0)
-        local answers = {}
+        local live = {}
         if asked then
-            for _, a in ipairs(SortedAnswers(q, true)) do
-                a.isProf = true
-                answers[#answers + 1] = a
-            end
+            live = LiveAnswers(asked)
+            for _, a in ipairs(live) do a.isProf = true end
         elseif p.ownAnswer and p.ownAnswer.prof == browse then
-            answers[1] = p.ownAnswer.answer
+            live[1] = p.ownAnswer.answer
         end
-        local past
-        answers, past = WithPast(answers, "p", browse, true)
-        SetAnswers(answers)
-        -- (the past answers left out: "nobody" when this search found nobody)
-        local others, heardNow = 0, 0
-        for _, a in ipairs(answers) do
-            if not a.cached then
-                heardNow = heardNow + 1
-                if not a.mine then others = others + 1 end
-            end
-        end
-        local ago = asked and GetTime() - q.at
-        if not asked then
-            p.status:SetText(PastStatus(past, L["Search for who has it: your guild and the allied guilds answer."]))
-        elseif ago < SEARCHING_FOR then
-            p.status:SetText(format(L["Searching... (%d answers)"], others))
-        elseif heardNow == 0 then
-            p.status:SetText(L["Nobody online has it, or nobody who can answer."])
-        else
-            p.status:SetText(format(L["%d answers, asked %s ago"], others,
-                ago < 60 and format(L["%d s"], math.floor(ago)) or Duration(ago)))
-        end
+        ShowAnswers(live, "p", browse, asked, PROF_TEXTS)
         p.share:SetChecked(R:IsSharing())
         p.help:SetChecked(R:IsHelping())
         p.help:SetEnabled(R:IsSharing())
         return
     end
     p.chosen:SetShown(entry ~= nil)
-    p.pick:SetShown(entry == nil)
+    p.home:SetShown(entry == nil)
+    p.answers:SetShown(entry ~= nil)
     p.ask:SetShown(entry ~= nil)
-    p.pick:SetText(browse and L["Pick a recipe on the left."] or L["Pick a profession, or type to search every recipe."])
     if entry then
         p.chosenIcon:SetTexture(RecipeIcon(entry.id))
         p.chosenName:SetText(entry.name)
@@ -906,36 +1016,15 @@ FillLive = function()
     if p.reagents.shownFor ~= selected then ShowReagents() end
 
     -- The question and its answers, when it's about the recipe picked.
-    local q = R:GetQuestion()
-    local mineAsked = q and entry and q.r == entry.id
-    local now = GetTime()
-    local wait = R:AskWait()
-    p.ask:SetEnabled(entry ~= nil and R:IsReady() and wait <= 0)
-    local answers, past = mineAsked and SortedAnswers(q) or {}, nil
-    if entry then answers, past = WithPast(answers, "r", entry.id) end
-    SetAnswers(answers)
-    if not entry then
-        p.status:SetText("")
-    elseif not mineAsked then
-        p.status:SetText(PastStatus(past, L["Search for who can make it: your guild and the allied guilds answer."]))
+    p.ask:SetEnabled(entry ~= nil and R:IsReady() and R:AskWait() <= 0)
+    if entry then
+        local q = R:GetQuestion()
+        local asked = q and q.r == entry.id and q or nil
+        ShowAnswers(asked and LiveAnswers(asked) or {}, "r", entry.id, asked, RECIPE_TEXTS)
     else
-        -- (the past answers left out: "nobody" when this search found nobody)
-        local others, heardNow = 0, 0
-        for _, a in ipairs(answers) do
-            if not a.cached then
-                heardNow = heardNow + 1
-                if not a.mine then others = others + 1 end
-            end
-        end
-        local ago = now - q.at
-        if ago < SEARCHING_FOR then
-            p.status:SetText(format(L["Searching... (%d answers)"], others))
-        elseif heardNow == 0 then
-            p.status:SetText(L["Nobody online knows it, or nobody who can answer."])
-        else
-            p.status:SetText(format(L["%d answers, asked %s ago"], others,
-                ago < 60 and format(L["%d s"], math.floor(ago)) or Duration(ago)))
-        end
+        SetAnswers({})
+        p.status:SetText("")
+        ShowRecent()
     end
 
     -- Options.
@@ -952,7 +1041,7 @@ function ns.BuildProfessionsPanel()
     panel = p
     K.NewPageTitle(p, L["Professions"], { L["Professions"],
         L["Find who can make a recipe in your guild and the allied guilds."],
-        L["Pick a recipe, then Search: every La Taverne whose character, or one of its alts, knows it answers by itself, in the background. Nothing is written in chat. The last answers for each recipe, to anyone's search, are kept a week, dimmed, until you search again."],
+        L["Pick a recipe, then Search: every La Taverne whose character, or one of its alts, knows it answers by itself, in the background. Nothing is written in chat. The last answers for each recipe, to anyone's search, are kept a week, until you search again."],
         L["Your recipes are shared the same way: untick Share my recipes to stop answering."] })
 
     -- Left: where I am ("< Professions" and the profession picked), the box, the list.
@@ -1015,26 +1104,42 @@ function ns.BuildProfessionsPanel()
         end
         R:AskProfession(prof)
     end
+    -- My own characters with a profession, shown while no question about it is on (fresh answers,
+    -- or the 5 s between two questions): built once, so the list isn't set again every second.
+    local function OwnAnswer(prof)
+        if not prof or not ns.Recipes:IsReady() then return nil end
+        local chars = {}
+        for _, w in ipairs(ns.Recipes:WhoHas(prof)) do
+            chars[#chars + 1] = { name = w.name, alt = w.alt or false, rank = w.rank, max = w.max }
+        end
+        if #chars == 0 then return nil end
+        return { prof = prof, answer = { from = ns.FullName("player"), chars = chars,
+            help = ns.Recipes:IsHelping(), after = 0, mine = true, isProf = true } }
+    end
     function p:OpenProfession(prof)
         browse = prof
         selected = nil
         self.linked = nil
         self.search:SetText("")
-        -- (my own characters, shown while no question about it is on: fresh answers, or the
-        -- 5 s between two questions; built once, so the list isn't set again every second)
-        self.ownAnswer = nil
-        if prof and ns.Recipes:IsReady() then
-            local chars = {}
-            for _, w in ipairs(ns.Recipes:WhoHas(prof)) do
-                chars[#chars + 1] = { name = w.name, alt = w.alt or false, rank = w.rank, max = w.max }
-            end
-            if #chars > 0 then
-                self.ownAnswer = { prof = prof, answer = { from = ns.FullName("player"), chars = chars,
-                    help = ns.Recipes:IsHelping(), after = 0, mine = true, isProf = true } }
-            end
-        end
+        self.ownAnswer = OwnAnswer(prof)
         AskOpened(prof)
         Fill()
+    end
+    -- One of my last searches: the recipe in its profession, with its kept answers. Nothing is
+    -- asked, not even who has the profession.
+    function p:OpenRecipe(id)
+        local entry = ns.Recipes:Get(id)
+        if not entry then return end
+        browse, selected = entry.prof, id
+        self.linked = nil
+        self.search:SetText("")
+        self.ownAnswer = OwnAnswer(entry.prof)
+        Fill()
+        local box = self.suggestions
+        if box.ScrollToElementDataByPredicate and ScrollBoxConstants then
+            box:ScrollToElementDataByPredicate(function(e) return e.id == id end,
+                ScrollBoxConstants.AlignCenter, nil, ScrollBoxConstants.NoScrollInterpolation)
+        end
     end
     p.search:SetScript("OnTextChanged", function(self, user)
         -- A link the game put in the box itself: kept as its plain name (a link can't be edited
@@ -1078,7 +1183,13 @@ function ns.BuildProfessionsPanel()
     right:SetPoint("TOPLEFT", 336, -40)
     right:SetPoint("BOTTOMRIGHT", -4, 40)
 
-    p.pick = K.NewLabel(right, L["Pick a recipe on the left."], "GameFontDisable")
+    -- Nothing picked: my last searches, then what to do (alone when there's none yet).
+    p.home = CreateFrame("Frame", nil, right)
+    p.home:SetAllPoints()
+    p.home.rows = {}
+    p.home.header = K.NewSectionHeader(p.home, L["Your last searches"])
+    p.home.header:SetPoint("TOPLEFT", 4, -2)
+    p.pick = K.NewLabel(p.home, L["Pick a profession, or type to search every recipe."], "GameFontDisable")
     p.pick:SetPoint("TOPLEFT", 4, -12)
     p.pick:SetPoint("RIGHT", -4, 0)
     p.pick:SetJustifyH("LEFT")
@@ -1191,7 +1302,7 @@ function ns.BuildProfessionsPanel()
     p.status:SetPoint("RIGHT", -4, 0)
     p.status:SetJustifyH("LEFT")
 
-    p.answers = K.NewScrollList(right, ANSWER_H, InitAnswer)
+    p.answers = K.NewScrollList(right, function(e) return e.part and PART_H or ANSWER_H end, InitAnswer)
     p.answers:SetPoint("BOTTOMRIGHT", -20, 0)
     p.right = right
 
@@ -1248,8 +1359,8 @@ function ns.BuildProfessionsPanel()
             end)
         end
     end)
-    -- Leaving the page forgets the question (its answers are for the page only) and the
-    -- profession picked: it opens on the list of professions again.
+    -- Leaving the page forgets the question, and what was open in a profession: it opens on the
+    -- professions and my last searches again. A search of every profession stays as it was.
     p:SetScript("OnHide", function()
         ns.Recipes:Forget()
         -- (a profession's filter text goes with it: kept, it came back as a search of every
@@ -1258,6 +1369,7 @@ function ns.BuildProfessionsPanel()
             p.search:SetText("")
             p.linked = nil
         end
+        if browse or (p.search:GetText() or "") == "" then selected = nil end
         browse = nil
         p.shownList = nil -- (set again on return: the row heights follow Options)
         p.shownAnswers = nil

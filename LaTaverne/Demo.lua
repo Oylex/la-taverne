@@ -592,27 +592,71 @@ local function PatchAll()
     for _, name in ipairs({ "SetRecruiting", "SetJoin", "StopJoin", "Broadcast" }) do Patch(Rc, name, Nothing) end
 
     -- Professions: a search gets made-up answers (guildmates and allies, one on an alt, one
-    -- available to help); sharing and helping on.
+    -- available to help), a recipe or a profession has kept ones (players online and not), and I
+    -- searched for a few recipes; sharing and helping on.
     local Rp = ns.Recipes
-    local question
+    local question, profQuestion
+    local lastGuild, lastAlly = #data.guildUsers, #data.allyUsers
+    local function Answer(u, i, prof)
+        local chars = { { name = u.name, alt = i == 3, rank = prof and 300 - (i - 1) * 18 or nil, max = prof and 300 or nil } }
+        if i == 3 then chars[1].name = NAMES[#NAMES][1] end
+        return { from = u.name, chars = chars, help = i == 2 or nil, after = i }
+    end
+    local function Question(prof)
+        local q = { q = 1, at = GetTime() - 40, answers = {}, order = {} }
+        for i, u in ipairs({ data.guildUsers[1], data.allyUsers[2], data.guildUsers[4], data.allyUsers[1] }) do
+            local key = ns.NameKey(u.name)
+            q.answers[key] = Answer(u, i, prof)
+            q.order[#q.order + 1] = key
+        end
+        return q
+    end
     Patch(Rp, "GetQuestion", function() return question end)
+    Patch(Rp, "GetProfQuestion", function() return profQuestion end)
     Patch(Rp, "AskWait", function() return 0 end)
+    Patch(Rp, "ProfAskWait", function() return 0 end)
     Patch(Rp, "Ask", function(_, id)
         if not Rp:Get(id) then return false, "unknown" end
-        question = { q = 1, r = id, at = GetTime() - 40, answers = {}, order = {} }
-        local who = { data.guildUsers[1], data.allyUsers[2], data.guildUsers[4], data.allyUsers[1] }
-        for i, u in ipairs(who) do
-            if u then
-                local key = ns.NameKey(u.name)
-                local chars = { { name = u.name, alt = false } }
-                if i == 3 then chars = { { name = NAMES[#NAMES][1], alt = true } } end
-                question.answers[key] = { from = u.name, chars = chars, help = i == 2 or nil, after = i }
-                question.order[#question.order + 1] = key
-            end
-        end
+        question = Question(false)
+        question.r = id
         return true, true
     end)
-    Patch(Rp, "Forget", function() question = nil end)
+    Patch(Rp, "AskProfession", function(_, prof)
+        profQuestion = Question(true)
+        profQuestion.p = prof
+        return true, true
+    end)
+    Patch(Rp, "Forget", function() question, profQuestion = nil, nil end)
+    -- (the same tables each time: the page compares them)
+    local kept = {}
+    Patch(Rp, "Cached", function(_, kind, key)
+        local id = kind .. key
+        if not kept[id] then
+            local now, list = GetServerTime(), {}
+            local people = { data.guildUsers[3], data.guildUsers[lastGuild], data.allyUsers[3], data.allyUsers[lastAlly],
+                data.guildUsers[lastGuild - 1] }
+            for i = 1, #people - key % 3 do
+                local a = Answer(people[i], i, kind == "p")
+                a.cached, a.t = true, now - ({ 2, 72, 26, 74, 120 })[i] * 3600
+                list[i] = a
+            end
+            kept[id] = { t = now - 7200, list = list }
+        end
+        return kept[id]
+    end)
+    local recent
+    Patch(Rp, "Recent", function()
+        if not recent then
+            local all, now = Rp:All(), GetServerTime()
+            if #all == 0 then return {} end
+            recent = {}
+            for i, minutes in ipairs({ 5, 70, 1500, 4400, 8700 }) do
+                local entry = all[math.floor(#all * i / 6) + 1]
+                if entry then recent[#recent + 1] = { id = entry.id, t = now - minutes * 60 } end
+            end
+        end
+        return recent
+    end)
     Patch(Rp, "IsSharing", function() return true end)
     Patch(Rp, "IsHelping", function() return true end)
     for _, name in ipairs({ "SetSharing", "SetHelping" }) do Patch(Rp, name, Nothing) end
@@ -672,7 +716,7 @@ local function PatchAll()
     local realMember, realLooks, realGuild = ns.Guild.GetMember, V.Looks, V.GetGuild
     Patch(ns.Guild, "GetMember", function(self, name)
         local d = byKey[ns.NameKey(name) or ""]
-        if d and not d.ally then return { name = d.u.name, class = d.u.class, level = d.u.level, online = true } end
+        if d and not d.ally then return { name = d.u.name, class = d.u.class, level = d.u.level, online = d.u.online ~= false } end
         return realMember(self, name)
     end)
     Patch(V, "Looks", function(self, name)
@@ -681,6 +725,12 @@ local function PatchAll()
             return { name = d.u.name, guild = d.u.guild, class = d.u.class, level = d.u.level, seen = d.u.seen }
         end
         return realLooks(self, name)
+    end)
+    local realHeard = V.HeardFrom
+    Patch(V, "HeardFrom", function(self, name)
+        local d = byKey[ns.NameKey(name) or ""]
+        if d and d.ally then return d.u.online ~= false end
+        return realHeard(self, name)
     end)
     Patch(V, "GetGuild", function(self, name)
         local d = byKey[ns.NameKey(name) or ""]

@@ -703,6 +703,28 @@ function Recipes:Cached(kind, key)
     return { t = t or entry.t, list = list }
 end
 
+-- My last recipe searches (saved: s.recent = { { id, t }, ... }, newest first, one per recipe):
+-- only those that went out. For the Professions page when it opens.
+local RECENT_MAX = 8
+
+local function NoteRecent(id)
+    local s = Store()
+    local list = { { id = id, t = Now() } }
+    for _, r in ipairs(type(s.recent) == "table" and s.recent or {}) do
+        if type(r) == "table" and r.id ~= id and #list < RECENT_MAX then list[#list + 1] = r end
+    end
+    s.recent = list
+end
+
+-- { { id, t }, ... }: those the game still has.
+function Recipes:Recent()
+    local list, saved = {}, Store().recent
+    for _, r in ipairs(type(saved) == "table" and saved or {}) do
+        if type(r) == "table" and byID[r.id or 0] and tonumber(r.t) then list[#list + 1] = r end
+    end
+    return list
+end
+
 local function PruneCache()
     local now = Now()
     for _, kind in ipairs({ "r", "p" }) do
@@ -761,7 +783,10 @@ function Recipes:Ask(id)
             ns.Comm.RECIPE_PREFIX) or sent
     end
     -- (the past answers start over only once the question went out: unsent, nobody can answer)
-    if sent then CacheStart("r", id) end
+    if sent then
+        CacheStart("r", id)
+        NoteRecent(id)
+    end
     Changed()
     return true, sent
 end
