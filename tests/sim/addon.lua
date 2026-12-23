@@ -979,6 +979,17 @@ S[#S + 1] = { name = "addon: auto-invite: players' names, tags and tooltips", on
             end
         end)
         Check(f, tags == 1 and classes == 2 and plain == 1, "demo queue: " .. tags .. " tags, " .. classes .. " classes, " .. plain .. " plain")
+        -- The recruiting page's names have the class icon too, before the name.
+        me:Call(ns.UI.ShowPage, ns.UI, "recruiting")
+        local r, seen = ns.UI:Panel("recruiting"), 0
+        local function Icon(text, name)
+            seen = seen + 1
+            local icon, at = text:find("UI-Classes-Circles", 1, true), text:find(name, 1, true)
+            Check(f, icon and at and icon < at, "recruiting, no class icon: " .. text)
+        end
+        r.candidates:ForEachFrame(function(row, e) Icon(row.name:GetText(), e.name) end)
+        r.lines:ForEachFrame(function(row, e) if e.kind ~= "guild" and e.class then Icon(row.label:GetText(), e.name) end end)
+        Check(f, seen >= 4, "recruiting: only " .. seen .. " players in demo mode")
         return Errors(f, me, mate, ally)
     end }
 

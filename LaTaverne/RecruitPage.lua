@@ -51,6 +51,12 @@ local function PlayerRowTip(row, e, entry)
     row.tipName, row.tipInfo = e.name, info
 end
 
+-- The class icon, then the name in its colour, as everywhere else (class unknown: the plain name).
+local function ClassName(e)
+    local icon = ns.ClassIcon(e.class)
+    return (icon ~= "" and (icon .. " ") or "") .. Kit().ClassColored(e.name, e.class)
+end
+
 -- Rows ----------------------------------------------------------------------------------------
 
 -- Someone looking for a recruiter of my guild: name (the tag of the guild they're in now), level,
@@ -76,7 +82,7 @@ local function InitCandidate(row, e)
         row.whisper:SetScript("OnClick", function(self) ns.Recruit.Whisper(self:GetParent().entry.name) end)
     end
     row.entry = e
-    row.name:SetText(K.ClassColored(e.name, e.class) .. ns.Recruit.Mark(e)
+    row.name:SetText(ClassName(e) .. ns.Recruit.Mark(e)
         .. (e.tag and ("  |cff8fb8e8[" .. e.tag .. "]|r") or "")
         .. (e.level and ("  |cff808080" .. format(L["Level %d"], e.level) .. "|r") or "") .. ns.PlayerTip.Marks(e.name))
     row.note:SetText(e.note or ("|cff808080" .. L["No note."] .. "|r"))
@@ -126,7 +132,7 @@ local function InitLine(row, e)
         row.label:SetPoint("LEFT", 44, 0)
         row.label:SetPoint("RIGHT", -44, 0)
         -- (my own line: marked, nobody to whisper; the guild is the line above)
-        row.label:SetText(K.ClassColored(e.name, e.class)
+        row.label:SetText(ClassName(e)
             .. (e.me and ("  |cff40ff40" .. L["(you)"] .. "|r") or (ns.Recruit.Mark(e) .. ns.PlayerTip.Marks(e.name)))
             .. (e.inst and ("  |cff808080(" .. L["in a dungeon"] .. ")|r") or ""))
         row.whisper:SetShown(not e.me)
