@@ -149,7 +149,11 @@ end
 function W:SetShown(on) if on then self:Show() else self:Hide() end end
 function W:IsShown() return St(self).shown end
 function W:IsVisible() return Visible(self) end
-function W:SetScript(k, fn) St(self).scripts[k] = fn; St(self).hooks[k] = nil end
+function W:SetScript(k, fn)
+    if k == "OnKeyDown" and fn then St(self).keyboard = true end
+    St(self).scripts[k] = fn
+    St(self).hooks[k] = nil
+end
 function W:GetScript(k) return St(self).scripts[k] end
 function W:HasScript() return true end
 function W:HookScript(k, fn)
@@ -186,6 +190,9 @@ end
 function W:GetFont() return "Fonts\\FRIZQT__.TTF", 12, "" end
 function W:SetChecked(on) St(self).checked = on and true or false end
 function W:GetChecked() return St(self).checked or false end
+-- (which widget takes the keys: a key script turns its keyboard on, as in the game)
+function W:EnableKeyboard(on) St(self).keyboard = on and true or false end
+function W:IsKeyboardEnabled() return St(self).keyboard or false end
 function W:SetEnabled(on) St(self).disabled = not on end
 function W:Enable() St(self).disabled = false end
 function W:Disable() St(self).disabled = true end
@@ -282,6 +289,17 @@ function Game.Pick(w, text)
     end }, { __index = function() return Nothing end }))
     if pick then pick() end
     return texts, ticked
+end
+-- Every text written in a widget and in what's inside it, shown ones only.
+function Game.Texts(w, out)
+    out = out or {}
+    for _, child in ipairs(St(w).children) do
+        if St(child).shown then
+            if St(child).kind == "FontString" then out[#out + 1] = St(child).text end
+            Game.Texts(child, out)
+        end
+    end
+    return out
 end
 -- Types a text in a box, as a player does, then Enter if asked.
 function Game.Type(box, text, enter)

@@ -1333,24 +1333,11 @@ ns.commands.map = function(arg)
     end
 end
 
--- Its section of Options (UI.lua's page): three columns, what I share, who shows on my map, and
--- whether OpenMap is there (its stitched map gets the dots too).
+-- Its page of Options: what I share, who shows on my map, and whether OpenMap is there (its
+-- stitched map gets the dots too).
 ns.RegisterOptions({ feature = "map", order = 20, build = function(S)
-    local COL2, COL3 = S.CONTROL_X, S.CONTROL_X + 240
     S.Section(L["Map"])
-    local rowY = S.Row()
-    S.Label(L["Share my location"], "GameFontNormal"):SetPoint("TOPLEFT", 16, rowY - 2)
-    S.Label(L["Show on my map"], "GameFontNormal"):SetPoint("TOPLEFT", COL2, rowY - 2)
-    S.Label("OpenMap", "GameFontNormal"):SetPoint("TOPLEFT", COL3, rowY - 2)
-    S.Shift(8) -- (column titles: a shorter row)
-    rowY = S.Row()
-    -- OpenMap: detected and on, detected but its map turned off, or not there.
-    local omState = S.Label("")
-    omState:SetPoint("TOPLEFT", COL3, rowY - 4)
-    local omNote = S.Label("", "GameFontDisableSmall")
-    omNote:SetPoint("TOPLEFT", omState, "BOTTOMLEFT", 0, -6)
-    omNote:SetWidth(200)
-    omNote:SetJustifyH("LEFT")
+    S.Title(L["Share my location"])
     S.Check(L["With my guild and allies"], { L["Share my position on the map"],
         L["Your guild and the allied guilds see you as a dot on their world map (players who run La Taverne). Sent every 10 seconds while you move (the dot glides in between), every minute while you stand still."],
         L["Never from a dungeon, raid or battleground."] },
@@ -1359,26 +1346,28 @@ ns.RegisterOptions({ feature = "map", order = 20, build = function(S)
             -- Turned on here: the player knows it's shared (no notice owed, and Tick may send).
             if on then ns.db.allyMap.told = true end
             AllyMap:SettingsChanged()
-        end, rowY)
+        end)
+    S.Note(L["Never from a dungeon, raid or battleground."])
+    S.Title(L["Show on my map"])
     S.Check(L["My guild's members"], { L["Show my guild's members on the map"],
         L["Those who run La Taverne and share their position. Those OpenMap already shows are left to it."] },
-        function() return ns.db.allyMap.showGuild end, function(on) AllyMap:SetShow("guild", on) end, rowY, COL2 - 4)
-    rowY = S.Row()
-    -- Under the share switch: where it never goes from (lined up with its label).
-    local never = S.Label(L["Never from a dungeon, raid or battleground."], "GameFontDisableSmall")
-    never:SetPoint("TOPLEFT", 42, rowY - 2)
-    never:SetWidth(COL2 - 60)
-    never:SetJustifyH("LEFT")
+        function() return ns.db.allyMap.showGuild end, function(on) AllyMap:SetShow("guild", on) end)
     S.Check(L["The allied guilds' members"], { L["Show the allied guilds' members on the map"],
         L["Those who run La Taverne and share their position, with their guild's tag."], L["Only with a Guild Alliance."] },
-        function() return ns.db.allyMap.showAllies end, function(on) AllyMap:SetShow("ally", on) end, rowY, COL2 - 4)
+        function() return ns.db.allyMap.showAllies end, function(on) AllyMap:SetShow("ally", on) end)
     S.Check(L["Button on the game's map"], { L["Button on the game's map"],
         L["A lynx button in the corner of the world map: click it to choose who shows."],
         L["Not with OpenMap: its menu has these switches, and a star puts them on its map."] },
         function() return ns.db.allyMap.button ~= false end, function(on)
             ns.db.allyMap.button = on
             AllyMap:UpdateMapButton()
-        end, S.Row(), COL2 - 4)
+        end)
+    -- OpenMap: detected and on, detected but its map turned off, or not there.
+    S.Title("OpenMap")
+    local omState = S.Label("")
+    omState:SetPoint("TOPLEFT", 16, S.Row() - 4)
+    S.Shift(8)
+    local omNote = S.Note("", 16)
     S.OnRefresh(function()
         local state = AllyMap:OpenMapState()
         if state == "on" then

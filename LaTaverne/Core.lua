@@ -349,11 +349,13 @@ end
 --   ns.RegisterTutorialStep(spec): a step of the first-time tutorial (Tutorial.lua). order, id
 --     (never changes once released: a step seen isn't shown again), section (its side tab, shown
 --     first), title, text, icon, target(UI) -> the frame to point at and the popup's side of it.
---   ns.RegisterOptions(spec): its section of the Options page, after General and Minimap. order,
---     build(kit): the section, made with the page's kit (UI.lua's BuildOptionsPanel): kit.Section
---     (title, info), kit.Row(label) -> rowY, kit.Check(text, tooltip, get, set, rowY, x),
---     kit.Choice(rowY, width, choices, get, set, tooltip), kit.BindBox(label, binding),
---     kit.Label(text, font), kit.Shift(dy), kit.OnRefresh(fn), kit.CONTROL_X, kit.c (its frame).
+--   ns.RegisterOptions(spec): its settings, on its module's page of Options. order (several of one
+--     module: one under the other), build(kit), with the page's kit (OptionsPage.lua): kit.Section
+--     (title, info) (the first is the page's name, not drawn twice), kit.Title(text) (a small
+--     subtitle), kit.Row(label) -> rowY, kit.Check(text, tooltip, get, set, rowY, x), kit.Note
+--     (text) (a grey line under the last box), kit.Choice(rowY, width, choices, get, set, tooltip),
+--     kit.BindBox(label, binding), kit.Label(text, font), kit.Shift(dy), kit.OnRefresh(fn),
+--     kit.CONTROL_X (where controls start), kit.c (its frame, about 500 wide).
 --   ns.RegisterPlayerLines(spec): lines of its own in every player's tooltip (PlayerTip.lua),
 --     after the core's (name, level and class, guild, La Taverne version, checked or not). order,
 --     lines(name, key, lines, info): appends its lines (strings, colour codes allowed) to lines.

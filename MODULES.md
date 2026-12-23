@@ -32,7 +32,7 @@ Register at load (in your files' main chunk), not later: La Taverne lists module
 
 ## On or off
 
-Every module has a line in La Taverne's **Options, Modules** section, like La Taverne's own. A change applies after a reload. While your module is off, its message handlers aren't registered and its tab, options section, minimap lines and tooltip lines don't show. `m:IsOn()` says which it is.
+Every module has a line in La Taverne's **Options**, under **Modules**, like La Taverne's own: its box turns it on or off, its name opens its page. A change applies after a reload. While your module is off, its message handlers aren't registered and its tab, options section, minimap lines and tooltip lines don't show. `m:IsOn()` says which it is.
 
 ## Messages
 
@@ -58,7 +58,7 @@ m:Send("SIGN", { raid = "ONYXIA" }, "ally")   -- "guild" or "ally"; returns true
 Each takes the same spec as La Taverne's own parts; they show only while your module is on.
 
 - `m:RegisterTab(spec)`: a side tab. `key`, `label`, `icon` (a file path), `order` (after La Taverne's: use 200 and up), `pages = { "mypage" }` (page keys are global: prefix them with your addon's name), `build = { mypage = function() return panel end }` (a panel from `Kit().NewPanel()`; its `Refresh` method is called when it shows), `badge(page)` (a number on the tab).
-- `m:RegisterOptions({ order, build = function(S) ... end })`: a section of Options. `S.Section(title, info)`, `S.Row(label)`, `S.Check(text, tooltip, get, set)`, `S.Choice(rowY, width, choices, get, set, tooltip)`, `S.Label(text)`, `S.OnRefresh(fn)`.
+- `m:RegisterOptions({ order, build = function(S) ... end })`: your settings, on your module's page of Options (its name and description are already at the top). `S.Section(title, info)` (the first one is the page's name: not drawn twice), `S.Title(text)` (a small subtitle), `S.Row(label)`, `S.Check(text, tooltip, get, set)`, `S.Note(text)` (a grey line under the last box), `S.Choice(rowY, width, choices, get, set, tooltip)`, `S.Label(text)`, `S.OnRefresh(fn)`. `S.c` is the frame it's all in, about 500 wide; controls start at `S.CONTROL_X`. Without it, your page has a button to your tab.
 - `m:RegisterMinimap({ order, menu = function(root, kit) ... end, tooltip = function(tooltip) ... end })`: lines in the minimap button's menu and tooltip.
 - `m:RegisterPlayerLines({ order, lines = function(name, key, lines) ... end })`: lines in every player tooltip La Taverne shows (its lists, the map's dots): append strings to `lines`.
 - `m:RegisterTutorialStep({ order, id, section, title, text, target })`: a step of La Taverne's first-time tutorial.

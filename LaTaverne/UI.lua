@@ -7,7 +7,7 @@
 -- - Alliance: the Guild Alliance as members see it; Setup (a button, only for players who can
 --             edit the Guild Info)
 -- - Auto-invite: the queue, and its keyword sets (the Edit button) (Invites.lua)
--- - Options: keyboard shortcut, minimap button, new group alerts, shared guild chat, errors
+-- - Options (OptionsPage.lua): General, Minimap, and each module's switch and settings
 -- - Test guild: a tool button in test mode, opening the test guild window (DebugUI.lua)
 -- Every page starts with the same header: title on the left (explanations in a ⓘ tooltip),
 -- main actions on the right.
@@ -2125,6 +2125,14 @@ end
 function UI:HasSection(key)
     for _, section in ipairs(Sections()) do
         if section.key == key then return true end
+    end
+    return false
+end
+
+-- One of its pages can open now (not Recruiting without an alliance).
+function UI:CanOpen(key)
+    for _, section in ipairs(Sections()) do
+        if section.key == key then return #VisiblePages(section) > 0 end
     end
     return false
 end

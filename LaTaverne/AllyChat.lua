@@ -809,30 +809,68 @@ function AllyChat:OnLogin()
     end)
 end
 
--- Its section of Options (UI.lua's page): the lynx and tag on allied lines, the mark on players
--- who can't see the answers, and (only while GuildUnion is loaded too) a switch to stop sharing,
--- so allied lines don't show twice.
+-- Its page of Options: a preview of allied lines, the lynx and tag on them, the mark on players who
+-- can't see the answers, and (only while GuildUnion is loaded too) a switch to stop sharing, so
+-- allied lines don't show twice.
 ns.RegisterOptions({ feature = "chat", order = 30, build = function(S)
     local header = S.Section(L["Shared guild chat"], { L["Shared guild chat"],
         L["Messages from the allied guilds show up in your guild chat, and yours in theirs."],
         L["Only with a Guild Alliance."] })
     local off = S.Label(L["Only with a Guild Alliance."], "GameFontDisableSmall")
     off:SetPoint("LEFT", header.info, "RIGHT", 10, 0)
+
+    -- The preview: a line of an allied player, one of a player without La Taverne (relayed), as
+    -- the chat shows them with the boxes below.
+    S.Title(L["Preview"])
+    local box = CreateFrame("Frame", nil, S.c, "BackdropTemplate")
+    local boxY = S.Row() + 2
+    box:SetPoint("TOPLEFT", 12, boxY)
+    box:SetPoint("TOPRIGHT", -8, boxY)
+    box:SetHeight(50)
+    ns.UIKit.BoxBackdrop(box, { 0, 0, 0, 0.6 }, { 0.4, 0.4, 0.4, 1 })
+    S.Shift(-28)
+    local lines = {}
+    for i = 1, 2 do
+        lines[i] = box:CreateFontString(nil, "OVERLAY", "ChatFontNormal")
+        lines[i]:SetPoint("TOPLEFT", 10, -8 - (i - 1) * 18)
+        lines[i]:SetPoint("TOPRIGHT", -8, -8 - (i - 1) * 18)
+        lines[i]:SetJustifyH("LEFT")
+        lines[i]:SetWordWrap(false)
+    end
+    local function Preview()
+        local tag
+        for _, g in ipairs(ns.Alliance:IsActive() and ns.Alliance:GetGuildsInOrder() or {}) do
+            if not tag and not ns.Guild:IsMyGuild(g.name) then tag = g.tag end
+        end
+        local color = ChatTypeInfo and ChatTypeInfo.GUILD or { r = 0.25, g = 1, b = 0.25 }
+        local function Line(i, relayed, name, class, text)
+            lines[i]:SetTextColor(color.r, color.g, color.b)
+            lines[i]:SetText("[" .. (GUILD or "Guild") .. "] " .. TagText(tag or "TA", relayed)
+                .. "[" .. ClassColored(name, class) .. "]: " .. text)
+        end
+        Line(1, false, "Doran Grisaile", "MAGE", L["anyone for Scholomance?"])
+        Line(2, true, "Bran Lefort", "WARRIOR", L["I can tank"])
+    end
+    S.OnRefresh(Preview)
+
+    S.Title(L["Allied messages"])
     local lynx = S.Check(L["Show the lynx on allied messages"], nil,
-        function() return ns.db.allyChat.showLynx ~= false end, function(on) ns.db.allyChat.showLynx = on end)
+        function() return ns.db.allyChat.showLynx ~= false end, function(on) ns.db.allyChat.showLynx = on Preview() end)
     local tag = S.Check(L["Show the guild tag on allied messages"], nil,
-        function() return ns.db.allyChat.showTag end, function(on) ns.db.allyChat.showTag = on end)
+        function() return ns.db.allyChat.showTag end, function(on) ns.db.allyChat.showTag = on Preview() end)
     -- Relayed lines' authors (no La Taverne) never see allied answers: a mark says so.
     local mark = S.Check(L["Mark players who can't see your answers"], { L["Mark players who can't see your answers"],
         L["Allied players without La Taverne: their guild's relay passes their lines on, but your answers never reach them."],
         L["A grey lynx in front of their lines (a grey dot when the lynx is turned off)."] },
-        function() return ns.db.allyChat.markRelayed ~= false end, function(on) ns.db.allyChat.markRelayed = on end)
+        function() return ns.db.allyChat.markRelayed ~= false end, function(on) ns.db.allyChat.markRelayed = on Preview() end)
+    S.Note(L["They don't have La Taverne: a grey lynx, or a grey dot without the lynx."])
     -- Lines held during their author's fight arrive late, with the time they were typed (their
     -- guild's relay often passed them on already): off, they're left out.
     S.Check(L["Show allied lines that arrive late"], { L["Show allied lines that arrive late"],
         L["A line typed during a boss fight can only leave once the fight is over: it shows then, with the time it was typed."],
         L["Off: those late lines are left out. Usually their guild's relay already passed them on in time; when it didn't, you miss them."] },
         function() return ns.db.allyChat.showLate ~= false end, function(on) ns.db.allyChat.showLate = on end)
+    S.Note(L["Typed during a boss fight, sent once it's over."])
     local share
     if AllyChat:CanTurnOff() then
         share = S.Check(L["Share guild chat with the allied guilds"], { L["Share guild chat with the allied guilds"],

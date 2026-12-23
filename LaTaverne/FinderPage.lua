@@ -862,50 +862,89 @@ FinderStep(14, "finder-roles", L["Roles you can play"],
     L["Tick every role you can play: leaders see them when you ask to join."],
     function(p) return p.roleButtons and p.roleButtons.HEALER end)
 
--- Its section of Options (UI.lua's page): the alerts (chat lines, cards, sounds) of the groups,
--- activities and calls.
+-- Its page of Options: a table of what La Taverne tells me about (a chat line, a card on screen, a
+-- sound for each), then Quiet.
 ns.RegisterOptions({ feature = "groupfinder", order = 10, build = function(S)
     S.Section(L["Group finder"])
+    S.Title(L["Tell me about"])
+    -- The columns' middles; the first one is wide (a list).
+    local LINE_X, LINE_W, CARD_X, SOUND_X = S.CONTROL_X + 90, 150, S.CONTROL_X + 202, S.CONTROL_X + 270
+    local function Put(widget, x, rowY)
+        widget:ClearAllPoints()
+        widget:SetPoint("CENTER", S.c, "TOPLEFT", x, rowY - 12)
+    end
+    local rowY = S.Row()
+    for text, x in pairs({ [L["Chat line"]] = LINE_X, [L["Card on screen"]] = CARD_X, [L["Sound"]] = SOUND_X }) do
+        Put(S.Label(text, "GameFontNormalSmall"), x, rowY)
+    end
+    -- One event a row. Its boxes have no label of their own: their tooltip says the row and column.
+    local name
+    local function Row(text)
+        name, rowY = text, S.Row()
+        S.Label(text):SetPoint("LEFT", S.c, "TOPLEFT", 16, rowY - 12)
+    end
+    local function Tip(column, ...) return { name .. "  \194\183  " .. column, ... } end
+    local function Box(x, tip, get, set)
+        local cb = S.Check("", tip, get, set, rowY)
+        cb:SetSize(26, 26)
+        Put(cb, x, rowY)
+        return cb
+    end
+    local function Text(x, text) Put(S.Label(text, "GameFontDisableSmall"), x, rowY) end
+
     -- New groups of every kind (dungeons, activities, leaders' announcements): a chat line for
     -- all of them, only those that fit me, or none; the sound goes with it.
-    local rowY = S.Row(L["Tell me about new groups"])
-    local alerts = S.Choice(rowY, 220, {
-            { text = L["All groups"], value = "all" },
-            { text = L["Only groups that fit me"], value = "fit" },
+    Row(L["New groups"])
+    local followed -- (the zone calls' sound)
+    Put(S.Choice(rowY, LINE_W, {
+            { text = L["All"], value = "all" },
+            { text = L["Those that fit me"], value = "fit" },
             { text = L["None"], value = "none" },
         }, function() return ns.Groups:AlertMode() end, function(mode) ns.db.alerts = mode end,
-        { L["Tell me about new groups"],
+        Tip(L["Chat line"],
             L["A chat line when someone posts a group: dungeons, raids and activities (quests, world bosses, farming, PvP...), and when a leader announces theirs."],
-            L["Fit me: a dungeon needs one of your roles and is at your level; an activity is in the zone you're in."],
-            L["With a sound: for all of them."] })
-    local sound = S.Check(L["With a sound"], nil, function() return ns.db.alertSound == true end,
-        function(on) ns.db.alertSound = on or nil end, rowY)
-    sound:ClearAllPoints()
-    sound:SetPoint("LEFT", alerts, "RIGHT", 12, 0)
-    S.Check(L["Zone calls in my zone"], { L["Zone calls in my zone"],
-        L["A chat line when a guild member or an ally calls for help in the zone you're in (hard quest, under attack, campfire), or is available for an activity there, with the new groups sound if it's on. They always show on the map."] },
+            L["Fit me: a dungeon needs one of your roles and is at your level; an activity is in the zone you're in."])), LINE_X, rowY)
+    Text(CARD_X, "-")
+    Box(SOUND_X, Tip(L["Sound"], L["With each of these chat lines."]), function() return ns.db.alertSound == true end, function(on)
+        ns.db.alertSound = on or nil
+        followed:SetChecked(on)
+    end)
+    Row(L["Zone calls in my zone"])
+    Box(LINE_X, Tip(L["Chat line"],
+        L["A chat line when a guild member or an ally calls for help in the zone you're in (hard quest, under attack, campfire), or is available for an activity there, with the new groups sound if it's on. They always show on the map."]),
         function() return ns.db.zoneCalls ~= false end, function(on) ns.db.zoneCalls = on end)
-    S.Check(L["A sound when someone asks to join my group"], { L["A sound when someone asks to join my group"],
-        L["Also when a player accepts your invitation. The chat line is always there."] },
-        function() return ns.db.requestSound ~= false end, function(on) ns.db.requestSound = on end)
-    -- The cards on screen (InviteCard.lua): a group invites me; someone asks to join mine.
-    S.Check(L["A card on screen when a group invites me"], { L["A card on screen when a group invites me"],
-        L["With the chat line's text and a View button that opens the group, like the line's [View]. Drag it where you like. It waits for the end of a fight, and for the end of a dungeon or raid when Quiet is on."],
-        L["Without a mouse: the key binding Show what's waiting does View (Key Bindings, AddOns)."] },
-        function() return ns.db.inviteCard ~= false end, function(on)
-            ns.db.inviteCard = on
-            if ns.InviteCard then ns.InviteCard:Update() end
-        end)
-    S.Check(L["A card on screen when someone asks to join my group"], { L["A card on screen when someone asks to join my group"],
-        L["Who asks, their class, level and roles, and their note if they wrote one, with Accept, Decline and View (My group). Drag it where you like. It waits for the end of a fight, and for the end of a dungeon or raid when Quiet is on."] },
+    Text(CARD_X, "-")
+    followed = Box(SOUND_X, Tip(L["Sound"], L["Follows the new groups' sound."]),
+        function() return ns.db.alertSound == true end, function() end)
+    followed:SetMotionScriptsWhileDisabled(true)
+    followed:SetEnabled(false)
+    -- The cards on screen (InviteCard.lua).
+    Row(L["Someone asks to join my group"])
+    Text(LINE_X, L["always"])
+    Box(CARD_X, Tip(L["Card on screen"],
+        L["Who asks, their class, level and roles, and their note if they wrote one, with Accept, Decline and View (My group). Drag it where you like. It waits for the end of a fight, and for the end of a dungeon or raid when Quiet is on."]),
         function() return ns.db.requestCard ~= false end, function(on)
             ns.db.requestCard = on
             if ns.InviteCard then ns.InviteCard:Update() end
         end)
-    S.Check(L["A sound when a group invites me"], { L["A sound when a group invites me"],
-        L["Heard even with sound effects turned down, and once more after 2 minutes if you haven't answered. With the game in the background, only if the game's Sound in Background is on."] },
+    Box(SOUND_X, Tip(L["Sound"], L["Also when a player accepts your invitation. The chat line is always there."]),
+        function() return ns.db.requestSound ~= false end, function(on) ns.db.requestSound = on end)
+    Row(L["A group invites me"])
+    Text(LINE_X, L["always"])
+    Box(CARD_X, Tip(L["Card on screen"],
+        L["With the chat line's text and a View button that opens the group, like the line's [View]. Drag it where you like. It waits for the end of a fight, and for the end of a dungeon or raid when Quiet is on."],
+        L["Without a mouse: the key binding Show what's waiting does View (Key Bindings, AddOns)."]),
+        function() return ns.db.inviteCard ~= false end, function(on)
+            ns.db.inviteCard = on
+            if ns.InviteCard then ns.InviteCard:Update() end
+        end)
+    Box(SOUND_X, Tip(L["Sound"],
+        L["Heard even with sound effects turned down, and once more after 2 minutes if you haven't answered. With the game in the background, only if the game's Sound in Background is on."]),
         function() return ns.db.inviteSound ~= false end, function(on) ns.db.inviteSound = on end)
+
+    S.Shift(-12)
     S.Check(L["Quiet in dungeons, raids and combat"], { L["Quiet in dungeons, raids and combat"],
         L["No new group alerts and no sounds there. Join requests and invitations still show in the chat."] },
         function() return ns.db.quiet == true end, function(on) ns.db.quiet = on or nil end)
+    S.Note(L["No new group alerts and no sounds there. Join requests and invitations still show in the chat."])
 end })

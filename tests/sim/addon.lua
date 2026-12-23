@@ -33,34 +33,57 @@ local function Check(f, ok, what) if not ok then f[#f + 1] = what end end
 -- Pages and buttons ------------------------------------------------------------------------------
 
 -- Every page of the window, then on each: every visible button hovered, clicked left and right.
+-- The Options panel (built once shown), the keys of its list, and a row of that list.
+local function OptionsPanel(g)
+    g:Call(g.ns.UI.ShowPage, g.ns.UI, "options")
+    return g.env.LaTaverneOptionsScroll:GetParent()
+end
+local function OptionKeys(g)
+    local keys = { "#general", "#minimap" }
+    for _, key in ipairs(g.ns.FEATURES) do keys[#keys + 1] = key end
+    return keys
+end
+local function OptionRow(panel, key)
+    local found
+    panel.list:ForEachFrame(function(row, item) if item.key == key then found = row.body end end)
+    return found
+end
+
 local function UseEverything(g)
     local ns, net = g.ns, g.net
     ns.db.advanced = true -- (the relay's page)
     g:Call(ns.UI.Toggle, ns.UI)
     local clicks = 0
-    for _, tab in ipairs(ns.tabs) do
-        for _, page in ipairs(tab.pages or {}) do
-            local function Open() ns.UI:ShowPage(page) ns.UI:Refresh() end
-            g:Call(Open)
-            net:Run(1)
-            local list = {}
-            for i, w in ipairs(g.frames) do list[i] = w end
-            for _, w in ipairs(list) do
-                if w:IsVisible() then
-                    for _, script in ipairs({ "OnEnter", "OnLeave" }) do
-                        local fn = w:GetScript(script)
-                        if fn then g:Call(fn, w) end
-                    end
-                    if w:GetScript("OnClick") then
-                        clicks = clicks + 1
-                        g:Call(w.Click, w)
-                        if w:IsVisible() then g:Call(w.Click, w, "RightButton") end
-                        g:Call(Open)
-                    end
+    local function Sweep(Open)
+        g:Call(Open)
+        net:Run(1)
+        local list = {}
+        for i, w in ipairs(g.frames) do list[i] = w end
+        for _, w in ipairs(list) do
+            if w:IsVisible() then
+                for _, script in ipairs({ "OnEnter", "OnLeave" }) do
+                    local fn = w:GetScript(script)
+                    if fn then g:Call(fn, w) end
+                end
+                if w:GetScript("OnClick") then
+                    clicks = clicks + 1
+                    g:Call(w.Click, w)
+                    if w:IsVisible() then g:Call(w.Click, w, "RightButton") end
+                    g:Call(Open)
                 end
             end
-            net:Run(1)
         end
+        net:Run(1)
+    end
+    for _, tab in ipairs(ns.tabs) do
+        for _, page in ipairs(tab.pages or {}) do
+            Sweep(function() ns.UI:ShowPage(page) ns.UI:Refresh() end)
+        end
+    end
+    -- Options: each page of its list.
+    local options = OptionsPanel(g)
+    for _, key in ipairs(OptionKeys(g)) do
+        Sweep(function() ns.UI:ShowPage("options") options:OpenPage(key) end)
     end
     return clicks
 end
@@ -127,6 +150,186 @@ EveryPage("in French", {}, { locale = "frFR", check = function(f, _, missing)
     table.sort(list)
     for i = 1, math.min(#list, 15) do f[#f + 1] = "no French for: " .. list[i] end
 end })
+
+-- Options -----------------------------------------------------------------------------------------
+
+-- A widget of the page shown, by its text.
+local function Shown(g, text, script)
+    for _, w in ipairs(g.frames) do
+        if w:IsVisible() and w:GetScript(script or "OnClick") and (w:GetText() == text or w.Text and w.Text:GetText() == text) then return w end
+    end
+end
+
+-- The example addon (examples/), loaded in this player's game.
+local function LoadExample(g, opts)
+    local chunk = assert(loadfile(opts.addonDir .. "/../examples/LaTaverne_Example/Example.lua"))
+    g:Call(setfenv(chunk, g.env), "LaTaverne_Example", {})
+end
+
+S[#S + 1] = { name = "addon: Options, each page opens alone, with its settings", once = true,
+    run = function(seed, opts)
+        local f, net = {}, Game.Net(seed)
+        local me = Player(net, opts, "Ann Tester", "Alpha", { modules = { autoinvite = true } })
+        me:Login()
+        net:Run(5)
+        me:Call(me.ns.UI.Toggle, me.ns.UI)
+        local p = OptionsPanel(me)
+        Check(f, p.page == "#general", "Options opens on " .. tostring(p.page))
+        for _, key in ipairs(OptionKeys(me)) do
+            local row = OptionRow(p, key)
+            Check(f, row, key .. ": not in the list")
+            if row then me:Call(row:GetScript("OnMouseUp"), row, "LeftButton") end
+            Check(f, p.page == key and p.pages[key], key .. ": its name doesn't open its page")
+            for other, page in pairs(p.pages) do
+                Check(f, page.frame:IsVisible() == (other == key), other .. " with " .. key .. " picked: wrongly shown or hidden")
+            end
+        end
+        -- No section of its own: a button to its tab. The others have settings, no button.
+        for _, key in ipairs({ "professions", "recruiting", "autoinvite" }) do
+            Check(f, p.pages[key].open, key .. ": no button to its page")
+        end
+        for _, key in ipairs({ "chat", "map", "groupfinder" }) do
+            Check(f, not p.pages[key].open and p.pages[key].height > 100, key .. ": no settings")
+        end
+        me:Call(p.OpenPage, p, "professions")
+        me:Call(p.pages.professions.open.Click, p.pages.professions.open)
+        Check(f, not p:IsVisible(), "the button doesn't open Professions")
+        -- Back: still on the page picked last.
+        OptionsPanel(me)
+        Check(f, p.page == "professions" and p.pages.professions.frame:IsVisible(), "Options forgot the page picked")
+        return Errors(f, me)
+    end }
+
+S[#S + 1] = { name = "addon: Options, a module turned off then on shows then hides the reload note", once = true,
+    run = function(seed, opts)
+        local f, net = {}, Game.Net(seed)
+        local me = Player(net, opts, "Ann Tester", "Alpha", { modules = { professions = false } })
+        me:Login()
+        net:Run(5)
+        me:Call(me.ns.UI.Toggle, me.ns.UI)
+        local p = OptionsPanel(me)
+        local function Tick(key)
+            local row = OptionRow(p, key)
+            me:Call(row.check.Click, row.check)
+            Check(f, p.page == key, key .. ": its box doesn't open its page")
+        end
+        local function Note(count, what)
+            Check(f, p.reload:IsVisible() == (count > 0) and p.reloadNote:IsVisible() == (count > 0), what .. ": Reload now wrongly shown or hidden")
+            if count > 1 then Check(f, p.reloadNote:GetText():find(count, 1, true), what .. ": the note says " .. p.reloadNote:GetText()) end
+        end
+        local function Says(key, text)
+            local note = p.pages[key].note
+            Check(f, note:IsShown() == (text ~= nil) and (not text or note:GetText():find(text, 1, true)),
+                key .. ": the page says " .. (note:IsShown() and note:GetText() or "nothing"))
+        end
+        Note(0, "at first")
+        Tick("map")
+        Note(1, "map off")
+        Check(f, OptionRow(p, "map").mark:IsShown() and not OptionRow(p, "chat").mark:IsShown(), "map off: the mark isn't on its row only")
+        Says("map", "Turned off at the next reload.")
+        Check(f, p.pages.map.height > 100, "map off, still running: its settings are gone")
+        me:Call(p.OpenPage, p, "professions")
+        Says("professions", "This module is off.")
+        Tick("professions")
+        Note(2, "map off, professions on")
+        Says("professions", "Turned on at the next reload")
+        Tick("professions")
+        Tick("map")
+        Note(0, "both back")
+        Says("map", nil)
+        Check(f, not OptionRow(p, "map").mark:IsShown(), "map back on: its mark stays")
+        return Errors(f, me)
+    end }
+
+S[#S + 1] = { name = "addon: Options, the example addon's module: off, then on with its section", once = true,
+    run = function(seed, opts)
+        local f = {}
+        for _, on in ipairs({ false, true }) do
+            local net = Game.Net(seed)
+            local me = Player(net, opts, "Ann Tester", "Alpha", { modules = { Example_Wave = on } })
+            LoadExample(me, opts)
+            me:Login()
+            me:Fire("ADDON_LOADED", "LaTaverne_Example")
+            net:Run(5)
+            me:Call(me.ns.UI.Toggle, me.ns.UI)
+            local p = OptionsPanel(me)
+            local row = OptionRow(p, "Example_Wave")
+            Check(f, row and row.name:GetText():find("Example: waves", 1, true), "the example isn't in the list")
+            me:Call(p.OpenPage, p, "Example_Wave")
+            local box = Shown(me, "A chat line when someone waves")
+            Check(f, (box ~= nil) == on, on and "on: its box isn't there" or "off: its box shows")
+            if box then
+                Check(f, box:GetChecked(), "its box isn't ticked")
+                me:Call(box.Click, box)
+                Check(f, me.env.LaTaverneExampleDB.chat == false, "its box doesn't change its setting")
+            end
+            Errors(f, me)
+        end
+        return f
+    end }
+
+S[#S + 1] = { name = "addon: Options, the shortcut box never keeps the keyboard", once = true,
+    run = function(seed, opts)
+        local f, net = {}, Game.Net(seed)
+        local me = Player(net, opts, "Ann Tester", "Alpha")
+        me:Login()
+        net:Run(5)
+        me:Call(me.ns.UI.Toggle, me.ns.UI)
+        local p = OptionsPanel(me)
+        local bind
+        for _, w in ipairs(me.frames) do
+            if w:IsVisible() and w:GetScript("OnKeyDown") and w.Update and w:GetScript("OnClick") then bind = w end
+        end
+        if not bind then return { "no shortcut box" } end
+        local function Waits(on, what)
+            Check(f, (bind.waiting or false) == on and bind:IsKeyboardEnabled() == on, what .. (on and ": not waiting for a key" or ": still takes the keys"))
+        end
+        Waits(false, "page just opened")
+        for what, Leave in pairs({
+            ["another page picked"] = function() p:OpenPage("map") end,
+            ["another tab"] = function() me.ns.UI:ShowPage("alliance") end,
+            ["window closed"] = function() me.ns.UI:Toggle() end,
+        }) do
+            me:Call(bind.Click, bind)
+            Waits(true, "clicked")
+            me:Call(Leave)
+            Waits(false, what)
+            if not me.env.LaTaverneFrame:IsVisible() then me:Call(me.ns.UI.Toggle, me.ns.UI) end
+            OptionsPanel(me)
+            me:Call(p.OpenPage, p, "#general")
+            Waits(false, what .. ", then back")
+        end
+        me:Call(bind.Click, bind)
+        net:Run(11)
+        Waits(false, "after 10 seconds")
+        return Errors(f, me)
+    end }
+
+S[#S + 1] = { name = "addon: Options, the preview of allied chat follows its boxes", once = true,
+    run = function(seed, opts)
+        local f, net = {}, Game.Net(seed)
+        local me = Player(net, opts, "Ann Tester", "Alpha")
+        me:Login()
+        net:Run(30)
+        me:Call(me.ns.UI.Toggle, me.ns.UI)
+        local p = OptionsPanel(me)
+        me:Call(p.OpenPage, p, "chat")
+        local function Line(name)
+            for _, text in ipairs(Game.Texts(p.pages.chat.frame)) do
+                if text:find(name, 1, true) then return text end
+            end
+            return ""
+        end
+        local TagText = me.ns.AllyChat.TagText
+        for _, label in ipairs({ "", "Show the lynx on allied messages", "Show the guild tag on allied messages", "Mark players who can't see your answers" }) do
+            local box = label ~= "" and Shown(me, label)
+            if box then me:Call(box.Click, box) end
+            Check(f, label == "" or box, label .. ": no such box")
+            Check(f, Line("Doran"):find(TagText("BE", false), 1, true), label .. ": the first line doesn't follow")
+            Check(f, Line("Bran"):find(TagText("BE", true), 1, true), label .. ": the second line doesn't follow")
+        end
+        return Errors(f, me)
+    end }
 
 -- Modules off --------------------------------------------------------------------------------------
 

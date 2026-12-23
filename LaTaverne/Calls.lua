@@ -12,8 +12,8 @@
 -- Quick call part, or /taverne call help|pvp|fire.
 -- Shown on the world map only: an icon per kind over the player's dot (or alone at the call's
 -- place when they don't share their position), the call and how long ago in its tooltip, a click
--- whispers them. Players in that zone also get one chat line (Options, Alerts: on by default),
--- with the new group alert's sound (its "With a sound" box). Never guild-wide in chat.
+-- whispers them. Players in that zone also get one chat line (Options, Group finder: on by default),
+-- with the new group alert's sound (Options, Group finder). Never guild-wide in chat.
 --
 -- Available here: an availability (Players.lua) for an activity type whose zones hold the zone
 -- its player stands in (their map dot, AllyMap.lua) shows the activity's icon on that dot, and
