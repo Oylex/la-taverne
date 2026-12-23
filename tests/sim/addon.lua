@@ -49,6 +49,28 @@ local function OptionRow(panel, key)
     return found
 end
 
+S[#S + 1] = { name = "addon: tutorial: the Group finder's steps point at the list, all the quick calls, all the roles", once = true,
+    run = function(seed, opts)
+        local f, net = {}, Game.Net(seed)
+        local g = Player(net, opts, "Ann Tester", "Alpha")
+        g:Login()
+        net:Run(60)
+        g:Call(g.ns.UI.Toggle, g.ns.UI)
+        g:Call(g.ns.UI.ShowPage, g.ns.UI, "browse")
+        local p, seen = g.ns.UI:Panel("browse"), 0
+        local want = { finder = { p.box, "above" }, ["finder-calls"] = { p.quickAll, "below" }, ["finder-roles"] = { p.rolesAll, "below" } }
+        for _, step in ipairs(g.ns.tutorialSteps) do
+            local w = want[step.id]
+            if w then
+                seen = seen + 1
+                local target, side = step.target(g.ns.UI)
+                Check(f, w[1] and target == w[1] and side == w[2], step.id .. " points at something else, " .. tostring(side))
+            end
+        end
+        Check(f, seen == 3, seen .. " of the 3 steps there")
+        return Errors(f, g)
+    end }
+
 S[#S + 1] = { name = "addon: Options: a greyed Open button says why", once = true,
     run = function(seed, opts)
         local f, net = {}, Game.Net(seed)

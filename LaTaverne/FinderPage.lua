@@ -327,6 +327,16 @@ local function BuildFinderPanel()
     p.newbie:SetPoint("LEFT", 264, 0)
     K.WithTooltip(p.newbie, { L["I'm a new player"], L["Leaders see it with your request."] })
 
+    -- Around the quick calls, and around the roles: what the tutorial frames (no mouse).
+    local function Around(first, last, left, bottom)
+        local span = CreateFrame("Frame", nil, p)
+        span:SetPoint("TOPLEFT", first, "TOPLEFT", -left, 0)
+        span:SetPoint("BOTTOMRIGHT", last, "BOTTOMRIGHT", 0, -bottom)
+        return span
+    end
+    p.quickAll = Around(p.quick[1], p.quick[#p.quick], 0, 0)
+    p.rolesAll = Around(p.roleButtons[Gr.ROLES[1]], p.roleButtons[Gr.ROLES[#Gr.ROLES]], 6, 6) -- (their boxes stick out)
+
     -- Filters, on two lines. 1: what (all / dungeons / raids / battlegrounds / activities) and
     -- one of them. 2: the checkboxes, and Reset (with how many filters are on).
     local fp = CreateFrame("Frame", nil, p, "BackdropTemplate")
@@ -836,18 +846,18 @@ ns.RegisterTab({ key = "groups", label = "Group finder", feature = "groupfinder"
 -- available, the quick calls, the roles I can play. New ids (2.0.0), so players who saw the old
 -- tabs' steps (create, available, zone call) see these. Each points at its place on the Group
 -- finder, or at the side tab while it isn't shown.
-local function FinderStep(order, id, title, text, frame)
+local function FinderStep(order, id, title, text, frame, side)
     ns.RegisterTutorialStep({ feature = "groupfinder", order = order, id = id, section = "groups",
         title = title, text = text,
         target = function()
             local f = panel and frame(panel)
-            if f and f:IsVisible() then return f, "below" end
+            if f and f:IsVisible() then return f, side or "below" end
             return UI:SideTab("groups"), "left"
         end })
 end
 FinderStep(10, "finder", L["Group finder"],
     L["Groups, available players and zone calls of your guild and the allied guilds, in one list. Hover a row for everything."],
-    function(p) return p.header.info end)
+    function(p) return p.box end, "above")
 FinderStep(11, "finder-create", L["Create a group"],
     L["A dungeon, a raid, a battleground or an activity, now or planned for later: players ask to join, you choose."],
     function(p) return p.post and p.post[1] end)
@@ -856,10 +866,10 @@ FinderStep(12, "finder-avail", L["I'm available"],
     function(p) return p.post and p.post[2] end)
 FinderStep(13, "finder-calls", L["Quick call"],
     L["Help, under attack, campfire: one click tells the players of your zone, a second click stops it. Right-click: how long."],
-    function(p) return p.quick and p.quick[2] end)
+    function(p) return p.quickAll end)
 FinderStep(14, "finder-roles", L["Roles you can play"],
     L["Tick every role you can play: leaders see them when you ask to join."],
-    function(p) return p.roleButtons and p.roleButtons.HEALER end)
+    function(p) return p.rolesAll end)
 
 -- Its page of Options: a table of what La Taverne tells me about (a chat line, a card on screen, a
 -- sound for each), then Quiet.

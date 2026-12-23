@@ -118,6 +118,8 @@ local function Place(f, target, side)
     local x = target:GetCenter()
     local right = x and x * scale > UIParent:GetWidth() * UIParent:GetEffectiveScale() / 2
     local h = right and "RIGHT" or "LEFT"
+    -- (a wide one, a list: over its middle, where the arrow is)
+    if (target:GetWidth() or 0) * scale > f:GetWidth() * f:GetEffectiveScale() then h = "" end
     if side == "below" then
         f:SetPoint("TOP" .. h, target, "BOTTOM" .. h, 0, -GAP)
         f.arrow:SetPoint("TOP", target, "BOTTOM", 0, -1)
