@@ -55,6 +55,7 @@ RelayPage.lua
 ProfessionsPage.lua
 ZonePage.lua
 RecruitPage.lua
+OptionsPage.lua
 Gamepad.lua
 Minimap.lua
 WhatsNew.lua
