@@ -979,7 +979,7 @@ function Groups:FitsMe(l)
     return self:IsOpen(l) and self:NeedsMyRole(l) and self:AtMyLevel(l)
 end
 
--- New groups' chat lines (Options, Group finder): "all", "fit" (only those that fit me) or "none".
+-- New groups' chat lines (Options, Group finder): "all", "fit" (only those for my character) or "none".
 function Groups:AlertMode()
     if ns.db.alerts then return ns.db.alerts end
     return ns.db.notify == false and "none" or "all" -- before 0.12: a plain on/off

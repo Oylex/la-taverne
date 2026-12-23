@@ -866,9 +866,9 @@ FinderStep(14, "finder-roles", L["Roles you can play"],
 -- sound for each), then Quiet.
 ns.RegisterOptions({ feature = "groupfinder", order = 10, build = function(S)
     S.Section(L["Group finder"])
-    S.Title(L["Tell me about"])
+    S.Title(L["Alerts"])
     -- The columns' middles; the first one is wide (a list).
-    local LINE_X, LINE_W, CARD_X, SOUND_X = S.CONTROL_X + 90, 150, S.CONTROL_X + 202, S.CONTROL_X + 270
+    local LINE_X, LINE_W, CARD_X, SOUND_X = S.CONTROL_X + 88, 176, S.CONTROL_X + 202, S.CONTROL_X + 270
     local function Put(widget, x, rowY)
         widget:ClearAllPoints()
         widget:SetPoint("CENTER", S.c, "TOPLEFT", x, rowY - 12)
@@ -893,33 +893,33 @@ ns.RegisterOptions({ feature = "groupfinder", order = 10, build = function(S)
     local function Text(x, text) Put(S.Label(text, "GameFontDisableSmall"), x, rowY) end
 
     -- New groups of every kind (dungeons, activities, leaders' announcements): a chat line for
-    -- all of them, only those that fit me, or none; the sound goes with it.
+    -- all of them, only those for my character, or none; the sound goes with it.
     Row(L["New groups"])
     local followed -- (the zone calls' sound)
     Put(S.Choice(rowY, LINE_W, {
             { text = L["All"], value = "all" },
-            { text = L["Those that fit me"], value = "fit" },
+            { text = L["For my character"], value = "fit" },
             { text = L["None"], value = "none" },
         }, function() return ns.Groups:AlertMode() end, function(mode) ns.db.alerts = mode end,
         Tip(L["Chat line"],
             L["A chat line when someone posts a group: dungeons, raids and activities (quests, world bosses, farming, PvP...), and when a leader announces theirs."],
-            L["Fit me: a dungeon needs one of your roles and is at your level; an activity is in the zone you're in."])), LINE_X, rowY)
+            L["For my character: dungeons that need one of your roles and are at your level; activities in the zone you're in."])), LINE_X, rowY)
     Text(CARD_X, "-")
-    Box(SOUND_X, Tip(L["Sound"], L["With each of these chat lines."]), function() return ns.db.alertSound == true end, function(on)
+    Box(SOUND_X, Tip(L["Sound"], L["A sound with each of these chat lines."]), function() return ns.db.alertSound == true end, function(on)
         ns.db.alertSound = on or nil
         followed:SetChecked(on)
     end)
-    Row(L["Zone calls in my zone"])
+    Row(L["Calls in my zone"])
     Box(LINE_X, Tip(L["Chat line"],
         L["A chat line when a guild member or an ally calls for help in the zone you're in (hard quest, under attack, campfire), or is available for an activity there, with the new groups sound if it's on. They always show on the map."]),
         function() return ns.db.zoneCalls ~= false end, function(on) ns.db.zoneCalls = on end)
     Text(CARD_X, "-")
-    followed = Box(SOUND_X, Tip(L["Sound"], L["Follows the new groups' sound."]),
+    followed = Box(SOUND_X, Tip(L["Sound"], L["Same setting as the new groups' sound."]),
         function() return ns.db.alertSound == true end, function() end)
     followed:SetMotionScriptsWhileDisabled(true)
     followed:SetEnabled(false)
     -- The cards on screen (InviteCard.lua).
-    Row(L["Someone asks to join my group"])
+    Row(L["Requests to join my group"])
     Text(LINE_X, L["always"])
     Box(CARD_X, Tip(L["Card on screen"],
         L["Who asks, their class, level and roles, and their note if they wrote one, with Accept, Decline and View (My group). Drag it where you like. It waits for the end of a fight, and for the end of a dungeon or raid when Quiet is on."]),
@@ -929,7 +929,7 @@ ns.RegisterOptions({ feature = "groupfinder", order = 10, build = function(S)
         end)
     Box(SOUND_X, Tip(L["Sound"], L["Also when a player accepts your invitation. The chat line is always there."]),
         function() return ns.db.requestSound ~= false end, function(on) ns.db.requestSound = on end)
-    Row(L["A group invites me"])
+    Row(L["Invitations to a group"])
     Text(LINE_X, L["always"])
     Box(CARD_X, Tip(L["Card on screen"],
         L["With the chat line's text and a View button that opens the group, like the line's [View]. Drag it where you like. It waits for the end of a fight, and for the end of a dungeon or raid when Quiet is on."],
