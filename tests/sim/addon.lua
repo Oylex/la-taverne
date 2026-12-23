@@ -422,6 +422,85 @@ S[#S + 1] = { name = "addon: a posted group follows the real party, and its lead
         return Errors(f, a, c)
     end }
 
+S[#S + 1] = { name = "addon: someone leaves a group in progress: look for more, or remove it", once = true,
+    run = function(seed, opts)
+        local f, net = {}, Game.Net(seed)
+        local a, c = Player(net, opts, "Ann Tester", "Alpha"), Player(net, opts, "Cam Tester", "Alpha")
+        a:Login()
+        c:Login()
+        net:Run(60)
+        local FULL = { "Una Stranger", "Dos Stranger", "Tri Stranger", "Qua Stranger" }
+        local G = a.ns.Groups
+        local function Party(n)
+            local names = {}
+            for i = 1, n do names[i] = FULL[i] end
+            a:Party(names)
+            net:Run(1)
+        end
+        local function Dialog() local w = a.env.LaTaverneConfirm_playerLeft return w and w:IsShown() and w end
+        local function Click(i) a:Call(function() local b = Dialog().buttons[i] b:Click() end) net:Run(5) end
+        local function Full()
+            a:Call(function() G:Create("UBRS", {}, nil, "", { TANK = 0, HEALER = 0, DAMAGER = 5 }, {}) end)
+            a:Call(function() G:GetMine().size = 5 G:GetMine().composition = { TANK = 0, HEALER = 0, DAMAGER = 5 } end)
+            Party(4)
+            net:Run(10)
+            Check(f, G:GetState(G:GetMine()) == "running", "a full group isn't in progress")
+        end
+        Full()
+        Check(f, not Dialog(), "asked, and nobody left")
+        local posted = G:GetMine().created
+        net:Run(600)
+        -- One leaves in a fight, another a moment later: one question, after the fight, with both.
+        a:Combat(true)
+        Party(3)
+        Party(2)
+        net:Run(20)
+        Check(f, not Dialog(), "asked in the fight")
+        a:Combat(false)
+        net:Run(5)
+        Check(f, Dialog(), "not asked after the fight")
+        if not Dialog() then return Errors(f, a, c) end
+        local text = Dialog().text:GetText()
+        Check(f, text:find("Qua Stranger, Tri Stranger have left", 1, true), "the question says: " .. text)
+        Click(1)
+        local seen = c.ns.Groups:GetListings()[1]
+        Check(f, seen and c.ns.Groups:GetState(seen) == "midrun", "the group doesn't look for players again")
+        Check(f, seen and c.ns.Groups:ListedAt(seen) > posted + 500, "the group still shows as old")
+        Check(f, not Dialog(), "the question stays once answered")
+        -- Complete again, then one leaves: asked again. They come back: the question goes.
+        Party(4)
+        net:Run(10)
+        Party(3)
+        net:Run(10)
+        Check(f, Dialog(), "not asked the second time")
+        Party(4)
+        Check(f, not Dialog(), "they're back, and the question stays")
+        -- Later: the others leaving don't ask again.
+        Party(3)
+        net:Run(10)
+        if Dialog() then Click(3) else f[#f + 1] = "not asked the third time" end
+        Check(f, G:GetMine() and G:GetState(G:GetMine()) == "running", "Later changed the group")
+        Party(1)
+        net:Run(10)
+        Check(f, not Dialog(), "asked again after Later")
+        a:Call(function() G:Delist() end)
+        -- Remove.
+        a:Party({})
+        Full()
+        Party(3)
+        net:Run(10)
+        if Dialog() then Click(2) else f[#f + 1] = "not asked for the new group" end
+        Check(f, G:GetMine() == nil and #c.ns.Groups:GetListings() == 0, "Remove leaves the group listed")
+        -- A name the game loses for a moment: nobody left.
+        a:Party({})
+        Full()
+        Party(3)
+        Party(4)
+        net:Run(10)
+        Check(f, not Dialog(), "asked, and they never left")
+        return Errors(f, a, c)
+    end }
+
 -- Allied chat --------------------------------------------------------------------------------------
 
 -- Lines as they arrive at Ann's: from Bob's own La Taverne (Author) and from relays (Relay).

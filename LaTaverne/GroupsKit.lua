@@ -112,10 +112,10 @@ local function DungeonTitle(l, noWhen, bare, name)
         local zone = ns.Groups:ZoneName(l)
         return ns.ActivityIcon(l.dungeon) .. " " .. ns.Groups:Title(l) .. sizeText
             .. (zone and ("  |cffbfbfbf" .. zone .. "|r") or "")
-            .. (bare and "" or ("  |cff808080" .. Ago(l.created) .. "|r" .. (state ~= "" and ("  " .. state) or "")))
+            .. (bare and "" or ("  |cff808080" .. Ago(ns.Groups:ListedAt(l)) .. "|r" .. (state ~= "" and ("  " .. state) or "")))
     end
     return (name or ns.Groups:Title(l)) .. sizeText .. (range ~= "" and (" " .. range) or "")
-        .. (bare and "" or ("  |cff808080" .. Ago(l.created) .. "|r" .. (state ~= "" and ("  " .. state) or "")))
+        .. (bare and "" or ("  |cff808080" .. Ago(ns.Groups:ListedAt(l)) .. "|r" .. (state ~= "" and ("  " .. state) or "")))
 end
 
 -- A group's title for its tooltips, then the same with the dungeon's name in each other language
@@ -135,7 +135,7 @@ local function WhenLine(l)
             .. ns.Clock.Until(l.start) .. ")|r"
     end
     local state = StateTag(l)
-    return "|cff808080" .. Ago(l.created) .. "|r" .. (state ~= "" and ("  " .. state) or "")
+    return "|cff808080" .. Ago(ns.Groups:ListedAt(l)) .. "|r" .. (state ~= "" and ("  " .. state) or "")
 end
 
 local function MissingLine(l)

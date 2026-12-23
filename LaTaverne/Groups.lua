@@ -787,12 +787,18 @@ end
 
 -- Listings -----------------------------------------------------------------------------
 
+-- When a group was listed: posted, or since it looks for players again (then it's as good as new).
+function Groups:ListedAt(l)
+    local again = type(l.reopened) == "number" and math.min(l.reopened, GetServerTime()) or 0
+    return math.max(l.created or 0, again)
+end
+
 -- All open listings: mine first, then newest first.
 function Groups:GetListings()
     local out = {}
     local mine = self:GetMine()
     if mine then out[1] = mine end
-    for _, l in ipairs(SortedValues(listings, function(a, b) return a.created > b.created end)) do
+    for _, l in ipairs(SortedValues(listings, function(a, b) return Groups:ListedAt(a) > Groups:ListedAt(b) end)) do
         if not ns.IsIgnored(l.leader) then out[#out + 1] = l end -- my ignore list: not their groups
     end
     return out
@@ -1269,8 +1275,68 @@ local function UpdateState(l, from)
         l.startedAt = GetServerTime()
         l.runningWarned = nil
     end
-    l.reopened = nil
+    l.reopened, l.leftAsked = nil, nil
 end
+
+-- Someone left my group in progress: look for more players, or remove it? Asked once (l.leftAsked)
+-- until it's complete again: after the run everyone leaves, one after the other. A few seconds
+-- later, for those leaving together (and a name the game loses for a moment), and after the fight.
+local LEFT_WAIT = 5
+local left -- { id, names = { [key] = name }, waiting }: who left, for the question (waiting: not asked yet)
+
+local function LeftToAsk()
+    local l = Groups:GetMine()
+    return left and l and l.id == left.id and l.started and not l.reopened and not Groups:IsComplete(l)
+        and Groups:IsLeading() and l or nil
+end
+
+local function LeftText()
+    local l = LeftToAsk()
+    if not l then return nil end
+    local names = {}
+    for key, name in pairs(left.names) do
+        if not l.members[key] then names[#names + 1] = name end
+    end
+    if #names == 0 then return nil end
+    table.sort(names)
+    return format(#names == 1 and L["%s left your group: %s."] or L["%s have left your group: %s."],
+        table.concat(names, ", "), Groups:Title(l)) .. "\n\n"
+        .. L["Look for more players? Your group goes back in the group finder, open to requests."]
+end
+
+local function AskLeft()
+    if not LeftText() then left = nil return end
+    if InCombatLockdown() then C_Timer.After(2, AskLeft) return end
+    local id = left.id
+    left.waiting = nil
+    LeftToAsk().leftAsked = true
+    local function Mine() local l = Groups:GetMine() return l and l.id == id end
+    ns.ConfirmDialog({ kind = "playerLeft", text = LeftText, buttons = {
+        { text = L["Look for more"], onClick = function() if Mine() then Groups:Reopen() end end },
+        { text = L["Remove group"], onClick = function() if Mine() then Groups:Delist() end end },
+        { text = L["Later"] },
+    } })
+    ns.Sound("notice")
+end
+
+local function NoteLeft(l, key, name)
+    if not l.started or l.reopened then return end
+    if left and left.id == l.id and (left.waiting or ns.IsConfirmDialogShown("playerLeft")) then
+        left.names[key] = name
+        return
+    end
+    if l.leftAsked then return end
+    left = { id = l.id, names = { [key] = name }, waiting = true }
+    C_Timer.After(LEFT_WAIT, AskLeft)
+end
+
+-- The question no longer stands (back to complete, removed, already looking...): it closes.
+Groups:OnChange(function()
+    if ns.IsConfirmDialogShown("playerLeft") and not LeftText() then
+        left = nil
+        ns.CloseConfirmDialog("playerLeft")
+    end
+end)
 
 -- The party leader's name, when it isn't me (nil when unknown).
 local function PartyLeader()
@@ -1301,8 +1367,9 @@ function Groups:SyncParty(quiet)
     end
     local current = CurrentParty()
     local changed = false
-    for key in pairs(l.members) do
+    for key, m in pairs(l.members) do
         if not current[key] then
+            NoteLeft(l, key, m.name)
             l.members[key] = nil
             changed = true
         end
