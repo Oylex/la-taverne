@@ -518,8 +518,9 @@ local function Receive(author, payload, tag, relayed)
     local shown = SafeText(text)
     -- Held on the way (the sender was in a fight, where the game holds addon messages): say
     -- when it was typed. t: when they typed it (server time, same clock for everyone).
-    local typed = tonumber(payload.t)
-    if typed and GetServerTime() - typed >= LATE then
+    -- Not when that's still the minute it shows in: the same time as now would tell nothing.
+    local typed, now = tonumber(payload.t), GetServerTime()
+    if typed and now - typed >= LATE and date("%H:%M", typed) ~= date("%H:%M", now) then
         local note = payload.f and L["(typed at %s, in combat)"] or L["(typed at %s)"]
         shown = shown .. " |cff808080" .. note:format(date("%H:%M", typed)) .. "|r"
     end
