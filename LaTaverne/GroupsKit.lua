@@ -91,7 +91,8 @@ end
 
 -- noWhen: a planned group's time left out (the list's rows show it on a line of its own).
 -- bare: any time left out, and the state (a group's tooltip: WhenLine under the title).
-local function DungeonTitle(l, noWhen, bare)
+-- name: in place of the dungeon's (its name in another language: DungeonTitles).
+local function DungeonTitle(l, noWhen, bare, name)
     noWhen = noWhen or bare
     local size = ns.Groups:GetSize(l)
     local sizeText = size ~= 5 and (" |cffffd100(" .. size .. ")|r") or ""
@@ -102,7 +103,7 @@ local function DungeonTitle(l, noWhen, bare)
             return ns.ActivityIcon(l.dungeon) .. " " .. ns.Groups:Title(l) .. sizeText
                 .. (zone and ("  |cffbfbfbf" .. zone .. "|r") or "") .. (noWhen and "" or ("  " .. Planned.PlannedWhen(l)))
         end
-        return ns.Groups:Title(l) .. sizeText .. (range ~= "" and (" " .. range) or "")
+        return (name or ns.Groups:Title(l)) .. sizeText .. (range ~= "" and (" " .. range) or "")
             .. (noWhen and "" or ("  " .. Planned.PlannedWhen(l)))
     end
     local state = StateTag(l)
@@ -113,8 +114,16 @@ local function DungeonTitle(l, noWhen, bare)
             .. (zone and ("  |cffbfbfbf" .. zone .. "|r") or "")
             .. (bare and "" or ("  |cff808080" .. Ago(l.created) .. "|r" .. (state ~= "" and ("  " .. state) or "")))
     end
-    return ns.Groups:Title(l) .. sizeText .. (range ~= "" and (" " .. range) or "")
+    return (name or ns.Groups:Title(l)) .. sizeText .. (range ~= "" and (" " .. range) or "")
         .. (bare and "" or ("  |cff808080" .. Ago(l.created) .. "|r" .. (state ~= "" and ("  " .. state) or "")))
+end
+
+-- A group's title for its tooltips, then the same with the dungeon's name in each other language
+-- (Options): a list, one line each.
+local function DungeonTitles(l)
+    local out = { DungeonTitle(l, nil, true) }
+    for _, name in ipairs(ns.DungeonOtherNames(l.dungeon)) do out[#out + 1] = DungeonTitle(l, nil, true, name) end
+    return out
 end
 
 -- A group's time, on its own line in its tooltip: a planned group's start (with the clock it's
@@ -631,12 +640,12 @@ local function DungeonTip(owner, d, head, extra)
     -- A battleground: its size, and the group's (5 at most).
     local bg = d and d.bg and d.players
     if not head and #others == 0 and not bg and not (extra and #extra > 0) then return end
-    -- (its other names on one line each, never cut in two)
-    local lines = { head or ns.DungeonLabel(d), spaced = true, nowrap = {} }
-    for _, line in ipairs(others) do
-        lines[#lines + 1] = line
-        lines.nowrap[#lines] = true
+    -- (its other names under it in the same line of text: a tooltip's first line has bigger letters)
+    if not head then
+        head = ns.DungeonLabel(d)
+        for _, name in ipairs(others) do head = head .. "\n" .. ns.DungeonLabel(d, name) end
     end
+    local lines = { head, spaced = true, nowrap = {} }
     if bg then lines[#lines + 1] = format(L["%d against %d. The game queues a group of 5 at most."], d.players, d.players) end
     if extra and #extra > 0 then
         lines[#lines + 1] = ""
@@ -679,7 +688,7 @@ local function GroupTip(owner, l)
             if own.nowrap[i] then extra.nowrap[#extra] = true end
         end
     end
-    DungeonTip(owner, l.dungeon, DungeonTitle(l, nil, true), extra)
+    DungeonTip(owner, l.dungeon, table.concat(DungeonTitles(l), "\n"), extra)
 end
 
 -- A group's part of its row's tooltip (the leader's tooltip around it, PlayerTip): its whole
@@ -692,8 +701,7 @@ local function GroupBlock(l)
         if nowrap then out.nowrap[#out] = true end
     end
     local d = ns.DungeonByKey(ns.DungeonKey(l.dungeon))
-    Add("|cffffd100" .. DungeonTitle(l, nil, true) .. "|r", true)
-    for _, line in ipairs(d and ns.DungeonOtherNames(d) or {}) do Add(line, true) end
+    for _, title in ipairs(DungeonTitles(l)) do Add("|cffffd100" .. title .. "|r", true) end
     if d and d.bg and d.players then
         Add(format(L["%d against %d. The game queues a group of 5 at most."], d.players, d.players))
     end
@@ -2303,17 +2311,10 @@ local function AvailTooltip(roles, dungeons, any, note, zones)
         end
         if w.any then lines[#lines + 1] = "|cff9fdf7f" .. (AVAIL_ANY[w.kind]:gsub("^%l", string.upper)) .. "|r" end
         for _, key in ipairs(w.keys or {}) do
-            -- With the name in the other languages switched on in Options, in grey.
-            local others = {}
-            local d = ns.DungeonByKey(key)
-            for _, lang in ipairs(ns.OtherDungeonLanguages()) do
-                local name = d and lang.get(d)
-                if name and (ns.db.dungeonLanguages or {})[lang.key] then
-                    others[#others + 1] = name
-                end
-            end
-            lines[#lines + 1] = "|cff9fdf7f" .. ns.KindName(key) .. "|r"
-                .. (#others > 0 and ("  |cff808080(" .. table.concat(others, ", ") .. ")|r") or "")
+            -- With the name in the other languages switched on in Options: on the same line, or
+            -- the list would look like twice as many dungeons.
+            local both = { ns.KindName(key), unpack(ns.DungeonOtherNames(key)) }
+            lines[#lines + 1] = "|cff9fdf7f" .. table.concat(both, " / ") .. "|r"
             lines.nowrap[#lines] = true
         end
     end

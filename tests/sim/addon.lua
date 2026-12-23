@@ -294,6 +294,42 @@ S[#S + 1] = { name = "addon: a group and a sign-up between two guilds",
         return Errors(f, a, b)
     end }
 
+S[#S + 1] = { name = "addon: a dungeon's name in the other language is a second title in the tooltips", once = true,
+    run = function(seed, opts)
+        local f, net = {}, Game.Net(seed)
+        local a = Player(net, opts, "Ann Tester", "Alpha")
+        local b = Player(net, opts, "Bob Tester", "Alpha", { locale = "frFR" })
+        a:Login()
+        b:Login()
+        net:Run(60)
+        b.ns.db.dungeonLanguages = { en = true }
+        a.ns.db.dungeonLanguages = {}
+        -- Every text the tooltips of all the pages show, without colors.
+        local function Tips(g)
+            local out, tip = {}, g.env.GameTooltip
+            local function Keep(_, text) out[#out + 1] = tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end
+            tip.AddLine, tip.SetText = Keep, Keep
+            UseEverything(g)
+            tip.AddLine, tip.SetText = nil, nil
+            return "\n" .. table.concat(out, "\n") .. "\n"
+        end
+        local function Post(key)
+            a:Call(function() a.ns.Groups:Create(key, { [a.ns.NameKey(a.name)] = "TANK" }, nil, "", nil, {}) end)
+            net:Run(10)
+        end
+        Post("UBRS")
+        local d = a.ns.DungeonByKey("UBRS")
+        local french, english = d.fr .. " (10) 59-60", d.en .. " (10) 59-60"
+        Check(f, Tips(b):find("\n" .. french .. "\n" .. english .. "\n", 1, true), "no second title: " .. english)
+        Check(f, not Tips(a):find(d.fr, 1, true), "the other language shows, and it's off")
+        -- The same name in both languages: once.
+        Post("SCHOLO")
+        local text = Tips(b)
+        Check(f, text:find("\nScholomance 58-60\n", 1, true), "no title for Scholomance")
+        Check(f, not text:find("Scholomance 58-60\nScholomance", 1, true), "the same name twice")
+        return Errors(f, a, b)
+    end }
+
 S[#S + 1] = { name = "addon: a zone call between two guilds, then ended",
     run = function(seed, opts)
         local net, a, b = Two(seed, opts)

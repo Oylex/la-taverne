@@ -104,8 +104,9 @@ function ns.OtherDungeonLanguages()
     return out
 end
 
--- Tooltip lines for a dungeon (entry or key): its name in each language switched on in Options,
--- when it differs, e.g. "English: The Deadmines". Empty when none.
+-- A dungeon's (entry or key) name in each language switched on in Options, for its tooltips: each
+-- is a second title, the same as the first one but for the name. Not when it's the same name (the
+-- title would be there twice). Empty when none.
 function ns.DungeonOtherNames(d)
     if type(d) == "string" then d = ns.DungeonByKey(d) end
     local out = {}
@@ -113,11 +114,7 @@ function ns.DungeonOtherNames(d)
     local shown = ns.db and ns.db.dungeonLanguages or {}
     for _, lang in ipairs(ns.OtherDungeonLanguages()) do
         local name = lang.get(d)
-        if shown[lang.key] and name then -- even when the same: no line would look like a bug
-            -- "Anglais : ...": capitalized here, at the start of the line (lowercase mid-sentence).
-            local label = ns.L[lang.name]:gsub("^%l", string.upper)
-            out[#out + 1] = format(ns.L["%s: %s"], "|cff808080" .. label .. "|r", name)
-        end
+        if shown[lang.key] and name and name ~= Name(d) then out[#out + 1] = name end
     end
     return out
 end
@@ -364,15 +361,16 @@ function ns.DungeonRange(d)
     return "|cff" .. ns.DungeonColor(d) .. d.min .. (d.max ~= d.min and ("-" .. d.max) or "") .. "|r"
 end
 
--- Name (and size when it's not 5) without the range, in the difficulty color.
-function ns.DungeonColoredName(d)
-    local label = Name(d)
+-- Name (and size when it's not 5) without the range, in the difficulty color. name: in place of
+-- its own (its name in another language).
+function ns.DungeonColoredName(d, name)
+    local label = name or Name(d)
     if d.size and d.size ~= 5 then label = label .. " (" .. d.size .. ")" end
     return "|cff" .. ns.DungeonColor(d) .. label .. "|r"
 end
 
 -- Name with level range, all in the difficulty color, for one-line texts.
-function ns.DungeonLabel(d)
-    if not d.min then return ns.DungeonColoredName(d) end
-    return ns.DungeonColoredName(d) .. " " .. ns.DungeonRange(d)
+function ns.DungeonLabel(d, name)
+    if not d.min then return ns.DungeonColoredName(d, name) end
+    return ns.DungeonColoredName(d, name) .. " " .. ns.DungeonRange(d)
 end
