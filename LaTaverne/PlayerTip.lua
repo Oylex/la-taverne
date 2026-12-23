@@ -72,7 +72,7 @@ function PlayerTip.Lines(name, info)
         for _, line in ipairs(info.stateLines) do tav[#tav + 1] = line end
     elseif guild and not info.noState then
         local state = ns.Vouch:Describe(name)
-        if state then tav[#tav + 1] = state end
+        if state and state ~= "" then tav[#tav + 1] = state end -- (empty: it would leave a gap)
     end
     if info.seen then tav[#tav + 1] = "|cff808080" .. L["Last heard from:"] .. " " .. K.Ago(info.seen) .. "|r" end
 

@@ -972,7 +972,11 @@ S[#S + 1] = { name = "addon: auto-invite: players' names, tags and tooltips", on
             local text = row.name:GetText()
             tags = tags + (text:find("[", 1, true) and 1 or 0)
             if text:find("|T", 1, true) then classes = classes + 1 else plain = plain + 1 end
-            row.tipLines()
+            local tip = row.tipLines()
+            for i, line in ipairs(tip) do
+                Check(f, line ~= "" or tip[i + 1] ~= "", "two empty lines in a row in a tooltip")
+                if line:find(ns.L["waiting"], 1, true) then Check(f, tip.nowrap and tip.nowrap[i], "the row's line can wrap in its tooltip") end
+            end
         end)
         Check(f, tags == 1 and classes == 2 and plain == 1, "demo queue: " .. tags .. " tags, " .. classes .. " classes, " .. plain .. " plain")
         return Errors(f, me, mate, ally)

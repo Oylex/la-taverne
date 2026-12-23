@@ -641,7 +641,7 @@ local function PlayerRow(row, name, tag, about)
     local info = { tag = tag }
     row.tipName, row.tipInfo = name, info
     row.tipLines = function()
-        info.entry = { about() }
+        info.entry = { about(), nowrap = { true } } -- (on one line, however long)
         local tip = ns.PlayerTip.Lines(name, info)
         if not ns.IsMe(name) then ns.PlayerTip.Hint(tip, L["Right-click: favorite, note, whisper."]) end
         return tip
