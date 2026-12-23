@@ -200,6 +200,26 @@ S[#S + 1] = { name = "addon: Options, each page opens alone, with its settings",
         return Errors(f, me)
     end }
 
+S[#S + 1] = { name = "addon: Options, What's new and the tutorial: two buttons of one width, or the tutorial's alone", once = true,
+    run = function(seed, opts)
+        local f = {}
+        for _, news in ipairs({ true, false }) do
+            local net = Game.Net(seed)
+            local me = Player(net, opts, "Ann Tester", "Alpha")
+            me:Login()
+            net:Run(5)
+            if not news then me.ns.WhatsNew.HasAny = function() return false end end
+            me:Call(me.ns.UI.Toggle, me.ns.UI)
+            OptionsPanel(me)
+            local new, replay = Shown(me, "What's new"), Shown(me, "Replay the tutorial")
+            Check(f, (new ~= nil) == news, "What's new: wrongly there or missing")
+            Check(f, replay, "no Replay the tutorial")
+            if new and replay then Check(f, new:GetWidth() == replay:GetWidth(), "not the same width") end
+            Errors(f, me)
+        end
+        return f
+    end }
+
 S[#S + 1] = { name = "addon: Options, a module turned off then on shows then hides the reload note", once = true,
     run = function(seed, opts)
         local f, net = {}, Game.Net(seed)

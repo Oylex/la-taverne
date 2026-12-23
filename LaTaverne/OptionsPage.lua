@@ -310,22 +310,27 @@ local function GeneralPage(S)
     end)
 
     S.Title(L["What's new and tutorial"])
-    -- After an update with something big: its headlines in a small window (WhatsNew.lua); the
-    -- button shows the last ones again.
-    local _, rowY = S.Check(L["Show what's new after an update"], { L["Show what's new after an update"],
+    -- After an update with something big: its headlines in a small window (WhatsNew.lua).
+    S.Check(L["Show what's new after an update"], { L["Show what's new after an update"],
         L["A small window with the headlines, the first time you log in after an update that brings something big. Not for fixes. The What's new button shows it again."] },
         function() return ns.db.whatsNew ~= false end, function(on) ns.db.whatsNew = on end)
-    local function RowButton(text, width, tip, onClick)
-        local b = NewButton(S.c, text, width)
-        b:SetPoint("TOPRIGHT", -8, rowY - 2)
+    -- Under it, side by side, as wide as the wider text: those headlines again, the tutorial again.
+    local buttons, width, rowY = {}, 120, S.Row()
+    local function AddButton(text, tip, onClick)
+        local b = NewButton(S.c, text)
         b:SetScript("OnClick", onClick)
         WithTooltip(b, { text, tip })
+        width = math.max(width, (b:GetFontString():GetStringWidth() or 0) + 40)
+        buttons[#buttons + 1] = b
     end
     if ns.WhatsNew:HasAny() then
-        RowButton(L["What's new"], 120, L["The headlines of the last big update."], function() ns.WhatsNew:ShowLatest() end)
+        AddButton(L["What's new"], L["The headlines of the last big update."], function() ns.WhatsNew:ShowLatest() end)
     end
-    rowY = S.Row(L["The tutorial, from the start"])
-    RowButton(L["Reset the tutorial"], 160, L["Shows the tutorial again from the start."], function() ns.Tutorial:Reset() end)
+    AddButton(L["Replay the tutorial"], L["Shows the tutorial again from the start."], function() ns.Tutorial:Reset() end)
+    for i, b in ipairs(buttons) do
+        b:SetWidth(width)
+        b:SetPoint("TOPLEFT", 16 + (i - 1) * (width + 8), rowY - 2) -- (16: where the checkbox's square is drawn)
+    end
 end
 
 local function MinimapPage(S)
