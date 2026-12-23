@@ -86,6 +86,7 @@ local function EveryPage(label, off, more)
             end
             me:Login()
             net:Run(60)
+            if more and more.party then me:Party({ "Cam Tester", "Bob Tester", "Una Stranger" }, more.party) net:Run(5) end
             if more and more.fight then me:Combat(true) net:Run(5) end
             if more and more.boss then
                 me:Dungeon(true)
@@ -117,6 +118,9 @@ for _, key in ipairs(FEATURES) do EveryPage(key .. " off", { key }) end
 EveryPage("all modules off", FEATURES)
 EveryPage("in a fight", {}, { fight = true })
 EveryPage("on a dungeon's boss", {}, { boss = true })
+EveryPage("leading a party", {}, { party = "Ann Tester" })
+EveryPage("in someone else's party", {}, { party = "Bob Tester" })
+EveryPage("on a dungeon's boss with a party", {}, { party = "Ann Tester", boss = true })
 EveryPage("in French", {}, { locale = "frFR", check = function(f, _, missing)
     local list = {}
     for k in pairs(missing) do if type(k) == "string" and k:find("%a%a") then list[#list + 1] = k end end
@@ -323,6 +327,57 @@ S[#S + 1] = { name = "addon: the copy of an availability here stays within the o
         Errors(f, a, b)
         while #f > 6 do table.remove(f) end
         return f
+    end }
+
+-- A posted group follows my real party (the game's answers about a party: seen by the game probe).
+S[#S + 1] = { name = "addon: a posted group follows the real party, and its lead", once = true,
+    run = function(seed, opts)
+        local f, net = {}, Game.Net(seed)
+        local a, c = Player(net, opts, "Ann Tester", "Alpha"), Player(net, opts, "Cam Tester", "Alpha")
+        a:Login()
+        c:Login()
+        net:Run(60)
+        local function Post()
+            a:Call(function() a.ns.Groups:Create("QUEST", { [a.ns.NameKey(a.name)] = "TANK" }, nil, "", nil, { size = 5 }) end)
+            net:Run(5)
+        end
+        local function Members(g)
+            local l, names = g.ns.Groups:GetListings()[1] or g.ns.Groups:GetMine(), {}
+            for _, m in pairs(l and l.members or {}) do names[#names + 1] = m.name:match("^%S+") end
+            table.sort(names)
+            return l and table.concat(names, " ") or "no group"
+        end
+        local function Expect(g, names, when) Check(f, Members(g) == names, when .. ", " .. g.name .. " sees: " .. Members(g)) end
+        Post()
+        Expect(c, "Ann", "just posted")
+        a:Party({ "Cam Tester", "Una Stranger" })
+        c:Party({ "Ann Tester", "Una Stranger" }, "Ann Tester")
+        net:Run(10)
+        Expect(a, "Ann Cam Una", "two joined")
+        Expect(c, "Ann Cam Una", "two joined")
+        a:Party({ "Cam Tester" })
+        c:Party({ "Ann Tester" }, "Ann Tester")
+        net:Run(10)
+        Expect(c, "Ann Cam", "one left")
+        -- The lead goes to a La Taverne player: the group goes with it.
+        c:Party({ "Ann Tester" })
+        a:Party({ "Cam Tester" }, "Cam Tester")
+        net:Run(15)
+        Check(f, a.ns.Groups:GetMine() == nil, "the lead is passed, and the group is still Ann's")
+        local taken = c.ns.Groups:GetMine()
+        Check(f, taken and taken.leader == c.name, "the lead is passed, and the group isn't Cam's")
+        Expect(c, "Ann Cam", "the lead passed")
+        -- Alone again, a new group, then invited to a party that isn't it: the group goes.
+        c:Party({})
+        a:Party({})
+        net:Run(10)
+        Post()
+        Check(f, a.ns.Groups:GetMine(), "no group posted once alone again")
+        a:Party({ "Una Stranger" }, "Una Stranger")
+        net:Run(10)
+        Check(f, a.ns.Groups:GetMine() == nil, "in another party, and my group is still posted")
+        Check(f, not a.ns.Groups:CanPost(), "a group can be posted without the lead")
+        return Errors(f, a, c)
     end }
 
 -- Allied chat --------------------------------------------------------------------------------------

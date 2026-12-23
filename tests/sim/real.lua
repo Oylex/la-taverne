@@ -1,6 +1,6 @@
 -- What the real game has, written by tests/update_real.lua from /taverne gameprobe: don't edit.
 return {
-    build = "1.60.1 (71542)",
+    build = "1.60.1 (71619)",
     -- Names .luacheckrc knows that this game doesn't have.
     absent = [[
         BetterDate CHAT_TIMESTAMP_FORMAT CanViewOfficerNote ChatFrame_MessageEventHandler ChatFrame_OnEvent

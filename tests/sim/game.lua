@@ -7,6 +7,7 @@
 --   local g = Game.New(net, { name =, guild =, modules = { map = false }, db =, addonDir = })
 --   g:Combat(true)                         a fight starts
 --   g:Dungeon(true)  g:Boss(true)          I'm in a dungeon, on a boss (then false: it's over)
+--   g:Party({ "Bob Tester" }, "Bob Tester")  my party, and who leads it (nobody named: me; {}: alone)
 --   g:Login()  net:Run(seconds)  g:Slash("call help")  g.ns  g.errors  g.printed
 -- An unknown name of the game's API answers nothing (nil) when .luacheckrc knows it, and is nil
 -- otherwise, as in the game. What the real game was seen to have or not have is in real.lua
@@ -375,6 +376,24 @@ function Game:Boss(on)
     end
 end
 
+-- My party: the others' names (a player of this net, or anyone), and its leader's (nil: me). An
+-- empty list: I'm alone again. Events in the order the real game was seen to send them.
+function Game:Party(names, leader)
+    local was, led = #self.party > 0, self.leader
+    self.party = {}
+    for i, name in ipairs(names) do
+        local mate = { name = name, level = 53 }
+        for _, o in ipairs(self.net.players) do if o.name == name then mate.guild, mate.level = o.guild, o.level end end
+        self.party[i] = mate
+    end
+    local is = #names > 0
+    self.leader = is and (leader or self.name) or nil
+    if is and not was then self:Fire("GROUP_JOINED", 1, "Party-1-1") end
+    if was and not is then self:Fire("GROUP_LEFT", 1, "Party-1-1") end
+    self:Fire("GROUP_ROSTER_UPDATE")
+    if is and self.leader ~= led then self:Fire("PARTY_LEADER_CHANGED") end
+end
+
 -- Targets a monster (nil: nobody).
 function Game:Target(name)
     self.target = name
@@ -472,6 +491,10 @@ local function NewEnv(self)
     -- v about my target: hidden in a dungeon's fight.
     local function Seen(v) if self.dungeon and self.combat then return Secret(v) end return v end
     local function Target(unit) return unit == "target" and self.target end
+    -- party1 to party4. Seen in the real game in the open world, in a fight there too; whether a
+    -- boss hides them isn't known yet: here it doesn't.
+    local function Mate(unit) return type(unit) == "string" and self.party[tonumber(unit:match("^party(%d)$"))] or nil end
+    local function MateName(unit) local m = Mate(unit) if m then return m.name:match("^(%S+)%s+(%S+)$") end end
     local RESTRICTED = { [0] = "combat", [1] = "boss", [4] = "dungeon", [5] = "boss" }
     local function Restricted(t) return RESTRICTED[t] and self[RESTRICTED[t]] or false end
     local function Timer(delay, fn, count)
@@ -551,7 +574,7 @@ local function NewEnv(self)
         GetGameTime = function() return 20, 15 end,
         GetFramerate = function() return 60 end,
         GetLocale = function() return self.locale end,
-        GetBuildInfo = function() return "1.60.1", "71542", "Dec 16 2026", 16001, "", " " end,
+        GetBuildInfo = function() return "1.60.1", "71619", "Dec 21 2026", 16001, "", " " end,
         GetRealmName = function() return "Realm" end, GetNormalizedRealmName = function() return "Realm" end,
         GetCVar = function() return "0" end, GetCVarBool = function() return false end,
         C_AddOns = Namespace("C_AddOns", { GetAddOnMetadata = function(_, k) return k == "Version" and self.version or nil end,
@@ -581,18 +604,29 @@ local function NewEnv(self)
         UnitName = function(unit)
             if Me(unit) then return first, last end
             if Target(unit) then return Seen(self.target), nil end
+            return MateName(unit)
         end,
         UnitIsAFK = function(unit) if self.boss then return Secret(false) end return Me(unit) and self.afk or false end,
-        UnitFullName = function(unit) if Me(unit) then return first, last end end,
-        GetUnitName = function(unit) if Me(unit) then return self.name end end,
+        UnitFullName = function(unit) if Me(unit) then return first, last end return MateName(unit) end,
+        GetUnitName = function(unit) if Me(unit) then return self.name end return Mate(unit) and Mate(unit).name end,
         UnitGUID = function(unit) if Me(unit) then return "Player-1-" .. first end
-            if Target(unit) then return Seen("Creature-0-1-1-1-1") end end,
+            if Target(unit) then return Seen("Creature-0-1-1-1-1") end
+            if Mate(unit) then return "Player-1-" .. (MateName(unit)) end end,
         UnitClass = function(unit) if Me(unit) then return "Warrior", "WARRIOR", 1 end
-            if Target(unit) then return Seen("Warrior"), Seen("WARRIOR"), Seen(1) end end,
-        UnitLevel = function(unit) return Me(unit) and self.level or 0 end,
-        UnitExists = function(unit) return Me(unit) or Target(unit) ~= nil and Target(unit) ~= false end, UnitIsPlayer = Me, UnitIsUnit = function(a, b) return a == b end,
+            if Target(unit) then return Seen("Warrior"), Seen("WARRIOR"), Seen(1) end
+            if Mate(unit) then return "Mage", "MAGE", 8 end end,
+        UnitLevel = function(unit) return Me(unit) and self.level or Mate(unit) and Mate(unit).level or 0 end,
+        UnitExists = function(unit) return Me(unit) or (Target(unit) or Mate(unit)) and true or false end,
+        UnitIsPlayer = function(unit) return Me(unit) or Mate(unit) ~= nil end, UnitIsConnected = function(unit) return Me(unit) or Mate(unit) ~= nil end,
+        UnitIsUnit = function(a, b) return a == b end,
         UnitFactionGroup = function() return "Alliance", "Alliance" end,
-        IsInGroup = function() return false end, IsInRaid = function() return false end, GetNumGroupMembers = function() return 0 end,
+        IsInGroup = function() return #self.party > 0 end, IsInRaid = function() return false end,
+        GetNumGroupMembers = function() return #self.party > 0 and #self.party + 1 or 0 end,
+        UnitInParty = function(unit) return #self.party > 0 and (Me(unit) or Mate(unit) ~= nil) end,
+        UnitIsGroupLeader = function(unit)
+            return self.leader ~= nil and self.leader == (Me(unit) and self.name or Mate(unit) and Mate(unit).name)
+        end,
+        UnitGroupRolesAssigned = function(unit) return #self.party > 0 and (Me(unit) or Mate(unit)) and "DAMAGER" or "NONE" end,
         IsInInstance = function() return self.dungeon, self.dungeon and "party" or "none" end, InCombatLockdown = function() return self.combat end,
         UnitAffectingCombat = function(unit) return Me(unit) and self.combat end,
         C_RestrictedActions = Namespace("C_RestrictedActions", {
@@ -601,7 +635,11 @@ local function NewEnv(self)
         IsResting = function() return false end, Ambiguate = function(n) return n end,
         -- Guild
         IsInGuild = function() return self.guild ~= nil end,
-        GetGuildInfo = function() if self.guild then return self.guild, "Officer", 1, nil end end,
+        GetGuildInfo = function(unit)
+            local guild = self.guild
+            if unit and not Me(unit) then guild = Mate(unit) and Mate(unit).guild end
+            if guild then return guild, "Officer", 1, nil end
+        end,
         GetGuildInfoText = function()
             if self.combat or self.boss then return self:Blocked("GetGuildInfoText") end
             return self.guild and self.info or ""
@@ -705,7 +743,7 @@ function Game.New(net, opts)
     local self = setmetatable({ net = net, name = opts.name or "Ann Tester", guild = opts.guild, info = opts.info or "",
         level = opts.level or 40, locale = opts.locale or "enUS", version = opts.version or "9.9.9", addonDir = opts.addonDir,
         errors = {}, printed = {}, sent = {}, said = {}, sounds = {}, events = {}, frames = {}, channels = {},
-        online = true, combat = false, dungeon = false, boss = false, verbose = opts.verbose }, Game)
+        online = true, combat = false, dungeon = false, boss = false, party = {}, verbose = opts.verbose }, Game)
     net.players[#net.players + 1] = self
     self.env = NewEnv(self)
     self.env.LaTaverneDB = opts.db or { modules = {} }
