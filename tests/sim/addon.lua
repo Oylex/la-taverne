@@ -225,6 +225,63 @@ S[#S + 1] = { name = "addon: the map button's menu offers the Group finder only 
         return f
     end }
 
+-- [Map] in a call's chat line: rings on that call's marker only, for a few seconds or until hovered.
+S[#S + 1] = { name = "addon: the call opened from chat stands out on the map", once = true,
+    run = function(seed, opts)
+        local f, net = {}, Game.Net(seed)
+        local me = Player(net, opts, "Ann Tester", "Alpha")
+        local cam, dan = Player(net, opts, "Cam Tester", "Alpha"), Player(net, opts, "Dan Tester", "Alpha")
+        local map = me:Create("GameFrame", "WorldMapFrame")
+        local pins = {}
+        map.pinPools = {}
+        map.GetCanvas = function() return map end
+        map.GetMapID = function() return 1429 end
+        map.AddDataProvider = function(_, p) p.GetMap = function() return map end end
+        map.EnumeratePinsByTemplate = function(_, kind)
+            local list = {}
+            for p, k in pairs(pins) do if k == kind then list[p] = true end end
+            return pairs(list)
+        end
+        map.RemovePin = function(_, p) pins[p] = nil p:OnReleased() end
+        map.AcquirePin = function(_, kind, ...)
+            local p = map.pinPools[kind].createFunc()
+            pins[p] = kind
+            p:OnAcquired(...)
+            return p
+        end
+        me.env.MapCanvasPinMixin = { SetPosition = function() end }
+        me.env.MapCanvasDataProviderMixin = me.env.MapCanvasDataProviderMixin or {}
+        me.env.OpenWorldMap = function() end
+        me.env.CreateUnsecuredRegionPoolInstance = function() return {} end
+        me:Login() cam:Login() dan:Login()
+        net:Run(60)
+        for _, g in ipairs({ cam, dan }) do g:Slash("call help") end
+        net:Run(5)
+        local function Find(name)
+            for p in pairs(pins) do if p.waves and p.entry and p.entry.name == name then return p end end
+        end
+        local function Rings(p) return p and (p.waves[1]:IsShown() or p.waves[2]:IsShown()) or false end
+        me:Call(me.ns.Calls.Refresh)
+        local c, d = Find("Cam Tester"), Find("Dan Tester")
+        Check(f, c and d, "the two calls aren't on the map")
+        if not (c and d) then return Errors(f, me) end
+        Check(f, not Rings(c) and not Rings(d), "rings before any click")
+        me:Call(me.ns.Calls.ShowOnMap, me.ns.Calls, c.entry.key)
+        net:Run(1)
+        Check(f, Rings(c) and not Rings(d), "the rings aren't on the call opened, or not only on it")
+        me:Call(me.ns.Calls.ShowOnMap, me.ns.Calls, d.entry.key)
+        net:Run(1)
+        Check(f, Rings(d) and not Rings(c), "a second link doesn't move the rings")
+        net:Run(7)
+        Check(f, not Rings(d), "the rings don't stop")
+        me:Call(me.ns.Calls.ShowOnMap, me.ns.Calls, c.entry.key)
+        net:Run(1)
+        me:Call(c.OnMouseEnter, c)
+        net:Run(1)
+        Check(f, not Rings(c), "hovering doesn't stop the rings")
+        return Errors(f, me, cam, dan)
+    end }
+
 -- The Guild Info's relay line: written, read back, the same rule.
 S[#S + 1] = { name = "addon: the relay rule survives the Guild Info", once = true,
     run = function(seed, opts)
@@ -862,6 +919,63 @@ S[#S + 1] = { name = "addon: auto-invite: keyword sets and the time limit", once
         Do(I.DeleteSet, I, s.sets[1])
         Check(f, #s.sets == 1 and not p.delete:IsEnabled(), "the last set can be deleted")
         return Errors(f, me)
+    end }
+
+-- Names on the auto-invite page: class icon, the allied guild's tag, the usual tooltip and
+-- right-click; a player nothing is known of keeps a plain name. Then the same in demo mode.
+S[#S + 1] = { name = "addon: auto-invite: players' names, tags and tooltips", once = true,
+    run = function(seed, opts)
+        local f, net = {}, Game.Net(seed)
+        local more = { modules = { autoinvite = true } }
+        local me = Player(net, opts, "Ann Tester", "Alpha", more)
+        local mate, ally = Player(net, opts, "Cam Tester", "Alpha", more), Player(net, opts, "Bob Tester", "Beta", more)
+        me:Login() mate:Login() ally:Login()
+        net:Run(60)
+        local ns, I = me.ns, me.ns.Invites
+        ns.db.invites.auto, ns.db.invites.allied, ns.db.invites.whispers = false, true, true
+        me:Call(ns.UI.Toggle, ns.UI)
+        me:Call(ns.UI.ShowPage, ns.UI, "autoinvite")
+        me:Call(I.Start, I)
+        me:Fire("CHAT_MSG_GUILD", "+1", "Cam Tester")
+        ally:Call(function() ally.ns.Comm:SendAlly("CHAT", { m = "+1", t = ally.env.GetServerTime(), c = "WARRIOR" }) end)
+        net:Run(10)
+        ally:Call(ally.ns.Invites.Start, ally.ns.Invites)
+        net:Run(10)
+        local p = ns.UI:Panel("autoinvite")
+        local function Rows(list)
+            local rows = {}
+            list:ForEachFrame(function(row, e) rows[e.name] = row end)
+            return rows
+        end
+        local rows = Rows(p.queueList)
+        local cam, bob = rows["Cam Tester"], rows["Bob Tester"]
+        Check(f, cam and cam.name:GetText():find("UI-Classes-Circles", 1, true) and not cam.name:GetText():find("[AL]", 1, true), "a guildmate's name: " .. tostring(cam and cam.name:GetText()))
+        Check(f, bob and bob.name:GetText():find("[BE]", 1, true), "an allied player without their tag: " .. tostring(bob and bob.name:GetText()))
+        for name, row in pairs(rows) do
+            local tip = table.concat(row.tipLines(), "\n")
+            Check(f, row.tipName == name and tip:find(name, 1, true) and tip:find(ns.L["waiting"], 1, true), "the tooltip of " .. name .. ": " .. tip)
+        end
+        me:Call(I.Remove, I, "Bob Tester")
+        bob = Rows(p.resultList)["Bob Tester"]
+        Check(f, bob and bob.name:GetText():find("[BE]", 1, true) and bob.tipName == "Bob Tester", "the tag is lost in the results")
+        -- The one other inviter on the keyword sets page.
+        me:Call(ns.UI.ShowPage, ns.UI, "autoinviteSettings")
+        local sets = ns.UI:Panel("autoinviteSettings")
+        Check(f, sets.note:GetText():find("[BE]", 1, true) and sets.noteHit.name == "Bob Tester", "the other inviter's name: " .. sets.note:GetText())
+        me:Call(I.Stop, I)
+        me:Call(ns.UI.ShowPage, ns.UI, "autoinvite")
+        me:Call(ns.Demo.Start, ns.Demo)
+        me:Call(ns.UI.ShowPage, ns.UI, "autoinvite")
+        local tags, classes, plain = 0, 0, 0
+        Check(f, ns.demo, "demo mode didn't start")
+        p.queueList:ForEachFrame(function(row)
+            local text = row.name:GetText()
+            tags = tags + (text:find("[", 1, true) and 1 or 0)
+            if text:find("|T", 1, true) then classes = classes + 1 else plain = plain + 1 end
+            row.tipLines()
+        end)
+        Check(f, tags == 1 and classes == 2 and plain == 1, "demo queue: " .. tags .. " tags, " .. classes .. " classes, " .. plain .. " plain")
+        return Errors(f, me, mate, ally)
     end }
 
 -- What the probe wrote down on a real boss, alone (December 2026): the fake one must answer the same.

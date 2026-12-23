@@ -39,6 +39,9 @@ local RING = 32         -- the ring around the player's dot on the map (wider th
 local ICON = 16         -- the call's icon, a badge on the ring
 local BADGE_AT = 11     -- the badge's centre, right and up from the dot's
 local PIN = "LaTaverneZoneCallPin"
+local PING_FOR = 6      -- seconds the call opened from chat ([Map]) sends rings out on the map
+local PING_WAVE = 1.5   -- seconds a ring takes to spread and fade; two at a time
+local PING_WIDE = 4     -- how wide it gets, times the marker's ring
 
 -- The calls: key (sent), text, seconds it lasts by default (the most 1.7.0 takes), its icon,
 -- its ring colour on the map. fixed: its marker stays where it was called (the elite's camp, the
@@ -576,6 +579,15 @@ end
 
 local PinMixin = {}
 
+-- The call opened from its chat link: rings in its colour spread from its marker for a few
+-- seconds, to tell it from the others. Hovering it stops them (found).
+local ping = CreateFrame("Frame")
+ping:Hide()
+local function StopPing()
+    ping.key = nil
+    ping:Hide()
+end
+
 function PinMixin:OnLoad()
     if self.icon then return end
     if self.UseFrameLevelType then self:UseFrameLevelType("PIN_FRAME_LEVEL_GOSSIP") end -- (over the dots)
@@ -587,6 +599,15 @@ function PinMixin:OnLoad()
     self.ring:SetPoint("CENTER")
     self.ring:SetSize(RING, RING)
     self.ring:SetTexture("Interface\\AddOns\\LaTaverne\\media\\call_ring")
+    self.waves = {}
+    for i = 1, 2 do
+        local wave = self:CreateTexture(nil, "BACKGROUND")
+        wave:SetPoint("CENTER")
+        wave:SetTexture("Interface\\AddOns\\LaTaverne\\media\\call_ring")
+        wave:SetBlendMode("ADD")
+        wave:Hide()
+        self.waves[i] = wave
+    end
     self.badge = self:CreateTexture(nil, "ARTWORK", nil, -2)
     self.badge:SetPoint("CENTER", BADGE_AT, BADGE_AT)
     self.badge:SetSize(ICON, ICON)
@@ -617,7 +638,13 @@ function PinMixin:SetPassThroughButtons(...)
     if original then original(self, ...) end
 end
 
-function PinMixin:OnMouseEnter() ShowTooltip(self) end
+function PinMixin:OnMouseEnter()
+    ShowTooltip(self)
+    if self.entry and self.entry.key == ping.key then
+        self:Waves(nil)
+        StopPing()
+    end
+end
 function PinMixin:OnMouseLeave() GameTooltip:Hide() end
 
 function PinMixin:OnMouseClickAction(button)
@@ -639,10 +666,28 @@ function PinMixin:Set(entry)
     self.icon:SetTexture(icon)
     self.ring:SetVertexColor(color[1], color[2], color[3])
     self.badge:SetVertexColor(color[1], color[2], color[3])
+    for _, wave in ipairs(self.waves) do wave:SetVertexColor(color[1], color[2], color[3]) end
 end
 
 function PinMixin:OnReleased()
     self.entry = nil
+    self:Waves(nil)
+end
+
+-- The rings, seconds after they started (nil: none).
+function PinMixin:Waves(seconds)
+    for i, wave in ipairs(self.waves or {}) do
+        local t = seconds and seconds - (i - 1) * PING_WAVE / 2
+        -- (no new ring that wouldn't have the time to fade)
+        local on = t and t >= 0 and t - t % PING_WAVE + PING_WAVE <= PING_FOR
+        wave:SetShown(on and true or false)
+        if on then
+            local part = t % PING_WAVE / PING_WAVE
+            local size = RING * (1 + (PING_WIDE - 1) * part)
+            wave:SetSize(size, size)
+            wave:SetAlpha(1 - part)
+        end
+    end
 end
 
 local provider = CreateFromMixins(MapCanvasDataProviderMixin)
@@ -696,6 +741,19 @@ function provider:RefreshAllData()
     for _, w in pairs(want) do ns.AllyMap.Lift(map:AcquirePin(PIN, w.e, w.x, w.y), 1) end
 end
 
+ping:SetScript("OnUpdate", function(self)
+    local seconds = GetTime() - self.start
+    local over = seconds >= PING_FOR
+    local map = registered and provider:GetMap()
+    if map then
+        for p in map:EnumeratePinsByTemplate(PIN) do
+            local mine = p.entry and p.entry.key == self.key
+            p:Waves(mine and not over and seconds or nil)
+        end
+    end
+    if over then StopPing() end
+end)
+
 local function MapShown()
     return registered and WorldMapFrame and WorldMapFrame:IsShown()
 end
@@ -744,6 +802,8 @@ function Calls:ShowOnMap(key)
     end
     OpenWorldMap(e.zone)
     Calls.Refresh()
+    ping.key, ping.start = key, GetTime()
+    ping:Show()
 end
 
 -- The Zone tab (ZonePage.lua) ------------------------------------------------------------------

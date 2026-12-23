@@ -531,7 +531,7 @@ local function Receive(author, payload, tag, relayed)
     relayed = (tag and relayed) and true or nil
     ShowLine(author, class, guid, shown, tag, relayed)
     if relayed then TellMark() end
-    if ns.Invites then ns.Invites:OnChat(author, text, tag and "ally" or "guild") end
+    if ns.Invites then ns.Invites:OnChat(author, text, tag and "ally" or "guild", tag) end
     if tag then
         local entry = { t = GetServerTime(), a = author, c = class, g = payload.g, tag = tag, m = shown, r = relayed }
         local log = ns.db.allyLog

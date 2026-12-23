@@ -285,18 +285,24 @@ local function Build()
             tier = i <= 3 and "addon" or "none" }
     end
 
-    -- Auto-invite queue.
-    local queue = {}
+    -- Auto-invite queue: a guildmate, an allied player, and a guildmate nothing is known of.
+    local queue, invitees = {}, {}
+    local function Invitee(tag)
+        local p = Person(tag)
+        invitees[#invitees + 1] = { name = p.name, class = p.class, level = Level(math.random(-8, 0)),
+            guild = tag and ALLY_GUILD or nil, seen = now - 60 }
+        return p
+    end
     for i = 1, 3 do
-        local p = Person()
-        queue[#queue + 1] = { name = p.name, key = p.key, source = i == 3 and "whisper" or "guild",
+        local p = i == 3 and Person() or Invitee(i == 2 and ALLY_TAG or nil)
+        queue[#queue + 1] = { name = p.name, key = p.key, tag = p.tag, source = i == 3 and "whisper" or i == 2 and "ally" or "guild",
             time = now - (4 - i) * 20, status = "queued" }
     end
     -- Last results.
     local recent = {}
     for i, result in ipairs({ "joined", "joined", "declined", "joined" }) do
-        local p = Person()
-        recent[#recent + 1] = { name = p.name, result = result, time = now - i * 90 }
+        local p = Invitee(i == 2 and ALLY_TAG or nil)
+        recent[#recent + 1] = { name = p.name, tag = p.tag, result = result, time = now - i * 90 }
     end
 
     -- Allied members without La Taverne, passed on by their relay (Alliance page).
@@ -383,7 +389,7 @@ local function Build()
     if not myGuild or myGuild == "" then myGuild = "La Taverne" end
     return {
         mine = mine, invitation = invitation, others = others, available = available,
-        guildUsers = guildUsers, allyUsers = allyUsers, onlineOthers = onlineOthers, queue = queue, recent = recent,
+        guildUsers = guildUsers, allyUsers = allyUsers, onlineOthers = onlineOthers, queue = queue, recent = recent, invitees = invitees,
         relayed = relayed, candidates = candidates, recruiters = recruiters, dots = dots, calls = calls,
         relays = { guild = guildRelay, ally = allyRelay }, mySettings = mySettings,
         planned = planned, signups = signups, plannedTags = plannedTags,
@@ -482,6 +488,15 @@ local function PatchAll()
     Patch(I, "GetQueue", function() return data.queue end)
     Patch(I, "GetRecent", function() return data.recent end)
     Patch(I, "MinutesLeft", function() return 25 end)
+    -- (another inviter, from the allied guild, on one of the usual keywords)
+    Patch(I, "GetRunners", function(self, set)
+        local u, shared = data.allyUsers[1], {}
+        if not u then return {} end
+        for _, word in ipairs((set or self:GetSet()).words) do
+            if self.SameWord(word, "+1") then shared[1] = "+1" end
+        end
+        return { { name = u.name, tag = u.tag, words = { "+1" }, shared = shared } }
+    end)
     for _, name in ipairs({ "InviteNow", "InviteNext", "Remove", "Clear", "ClearResults", "Start", "Stop", "Toggle", "Process" }) do
         Patch(I, name, Nothing)
     end
@@ -650,6 +665,10 @@ local function PatchAll()
     local byKey = {}
     for _, u in ipairs(data.guildUsers) do byKey[ns.NameKey(u.name)] = { u = u } end
     for _, u in ipairs(data.allyUsers) do byKey[ns.NameKey(u.name)] = { u = u, ally = true } end
+    for _, u in ipairs(data.invitees) do
+        local key = ns.NameKey(u.name)
+        byKey[key] = byKey[key] or { u = u, ally = u.guild ~= nil }
+    end
     local realMember, realLooks, realGuild = ns.Guild.GetMember, V.Looks, V.GetGuild
     Patch(ns.Guild, "GetMember", function(self, name)
         local d = byKey[ns.NameKey(name) or ""]

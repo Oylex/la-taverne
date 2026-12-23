@@ -25,8 +25,8 @@ local RECENT_MAX = 12
 
 local active = false
 local activeUntil = 0
-local queue = {}   -- { name, key, source, time, status = "queued" | "invited", invitedAt }
-local recent = {}  -- last results: { name, result, time }
+local queue = {}   -- { name, key, source, tag, time, status = "queued" | "invited", invitedAt }
+local recent = {}  -- last results: { name, tag, result, time }
 local lastInvite = 0
 Invites.blocked = nil -- why invites can't go out right now (text), or nil
 
@@ -109,7 +109,7 @@ end
 local function Finish(entry, result)
     local _, index = Find(entry.key)
     if index then table.remove(queue, index) end
-    table.insert(recent, 1, { name = entry.name, result = result, time = GetServerTime() })
+    table.insert(recent, 1, { name = entry.name, tag = entry.tag, result = result, time = GetServerTime() })
     while #recent > RECENT_MAX do table.remove(recent) end
     Changed()
 end
@@ -139,13 +139,13 @@ local function WaitsForClick(entry)
     return entry.source == "ally" and ns.Vouch ~= nil and not ns.Vouch:IsConfirmed(entry.name)
 end
 
-local function Add(name, source)
+local function Add(name, source, tag)
     local key = ns.NameKey(name)
     local entry = Find(key)
     if entry then
         if entry.status ~= "invited" then entry.time = GetServerTime() end
     else
-        entry = { name = name, key = key, source = source, time = GetServerTime(), status = "queued" }
+        entry = { name = name, key = key, source = source, tag = tag, time = GetServerTime(), status = "queued" }
         queue[#queue + 1] = entry
         -- Waiting for my click: say so in chat, with a link to the queue.
         if not Settings().auto or WaitsForClick(entry) then
@@ -237,8 +237,8 @@ end
 
 -- Listening --------------------------------------------------------------------------------
 
--- source: "guild", "ally" or "whisper". Allied senders are already checked by the messaging layer.
-function Invites:OnChat(sender, text, source)
+-- source: "guild", "ally" (tag: their guild's) or "whisper". Allied senders are already checked by the messaging layer.
+function Invites:OnChat(sender, text, source, tag)
     if not active or type(sender) ~= "string" or IsSecret(sender) then return end
     if ns.IsMe(sender) or not self:IsKeyword(text) then return end
     if source ~= "ally" and not ns.Guild:IsMember(sender) then return end
@@ -246,7 +246,7 @@ function Invites:OnChat(sender, text, source)
     if source == "ally" and not Settings().allied then return end
     if source == "guild" and Settings().guild == false then return end
     if GroupKeys()[ns.NameKey(sender)] then return end
-    Add(sender, source)
+    Add(sender, source, tag)
 end
 
 when.Event("CHAT_MSG_GUILD", function(text, sender)
@@ -625,6 +625,29 @@ C_Timer.NewTicker(15, function()
     for _, p in ipairs(tickers) do if p:IsShown() then p:Refresh() end end
 end)
 
+-- A player's name as everywhere else: class icon and colour, an allied guild's tag, my star and
+-- note. Nothing known of them: the plain name.
+local function PlayerText(name, tag)
+    local member = ns.Guild:GetMember(name)
+    local heard, looks = ns.Presence:Get(name), not member and ns.Vouch:Looks(name) or nil
+    local class = (member and member.class) or (heard and heard.class) or (looks and looks.class) or nil
+    local guild = not member and ((looks and looks.guild) or ns.Vouch:GetGuild(name)) or nil
+    tag = not member and (tag or (guild and ns.Alliance:GetTag(guild))) or nil
+    return strtrim(ns.UIKit.NameText(name, class, tag)) .. (ns.IsMe(name) and "" or ns.PlayerTip.Marks(name))
+end
+
+-- The usual player tooltip and right-click menu on a whole row. about(): the row's own line in it.
+local function PlayerRow(row, name, tag, about)
+    local info = { tag = tag }
+    row.tipName, row.tipInfo = name, info
+    row.tipLines = function()
+        info.entry = { about() }
+        local tip = ns.PlayerTip.Lines(name, info)
+        if not ns.IsMe(name) then ns.PlayerTip.Hint(tip, L["Right-click: favorite, note, whisper."]) end
+        return tip
+    end
+end
+
 -- A dark box with a border around a list and its scroll bar.
 local function Framed(parent, list)
     local box = CreateFrame("Frame", nil, parent, "BackdropTemplate")
@@ -694,7 +717,7 @@ function ns.BuildInvitesPanel()
                 words[i] = (mine[word] and "|cffff9900" or "|cff808080") .. word .. "|r"
             end
             overlap = overlap or #r.shared > 0
-            lines[#lines + 1] = r.name .. (r.tag and (" |cff8fb8e8[" .. r.tag .. "]|r") or "")
+            lines[#lines + 1] = PlayerText(r.name, r.tag)
                 .. "   " .. (#words > 0 and table.concat(words, ", ") or "?")
         end
         if overlap then
@@ -798,14 +821,18 @@ function ns.BuildInvitesPanel()
         if not row.init then
             row.init = true
             K.RowBackground(row)
+            ns.PlayerTip.Row(row)
             row.name = K.NewLabel(row, "")
             row.name:SetPoint("TOPLEFT", 8, -4)
+            row.name:SetJustifyH("LEFT")
+            row.name:SetWordWrap(false)
             row.info = K.NewLabel(row, "", "GameFontDisableSmall")
             row.info:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -3)
             row.remove = K.NewIconButton(row, "remove", L["Remove from the queue"])
             row.remove:SetPoint("RIGHT", -10, 0)
             row.invite = K.NewButton(row, L["Invite"], 80, 22)
             row.invite:SetPoint("RIGHT", row.remove, "LEFT", -10, 0)
+            row.name:SetPoint("RIGHT", row.invite, "LEFT", -8, 0)
             row.info:SetPoint("RIGHT", row.invite, "LEFT", -8, 0)
             row.info:SetJustifyH("LEFT")
             row.info:SetWordWrap(false)
@@ -813,8 +840,7 @@ function ns.BuildInvitesPanel()
             row.invite:SetScript("OnClick", function() Invites:InviteNow(row.entry) end)
         end
         row.entry = entry
-        local member = ns.Guild:GetMember(entry.name)
-        row.name:SetText(K.ClassColored(entry.name, member and member.class))
+        row.name:SetText(PlayerText(entry.name, entry.tag))
         local status = entry.status == "invited" and ("|cffffd100" .. L["invited"] .. "|r") or L["waiting"]
         -- "Right away" mode: an allied player not confirmed yet waits for the Invite button.
         if entry.status == "queued" and Settings().auto and WaitsForClick(entry) then
@@ -822,7 +848,9 @@ function ns.BuildInvitesPanel()
         end
         local source = L[SOURCE_TEXT[entry.source] or entry.source]
         if entry.source == "ally" and ns.Vouch then source = source .. ns.Vouch:Mark(entry.name) end
-        row.info:SetText(status .. "  \194\183  " .. source .. "  \194\183  " .. K.Ago(entry.time))
+        local function About() return status .. "  \194\183  " .. source .. "  \194\183  " .. K.Ago(entry.time) end
+        row.info:SetText(About())
+        PlayerRow(row, entry.name, entry.tag, About)
         row.invite:SetShown(entry.status == "queued")
     end)
     box:SetPoint("TOPLEFT", 4, -26)
@@ -844,6 +872,7 @@ function ns.BuildInvitesPanel()
         if not row.init then
             row.init = true
             K.RowBackground(row)
+            ns.PlayerTip.Row(row)
             row.name = K.NewLabel(row, "")
             row.name:SetPoint("TOPLEFT", 8, -3)
             row.name:SetPoint("RIGHT", -8, 0)
@@ -852,11 +881,13 @@ function ns.BuildInvitesPanel()
             row.result = K.NewLabel(row, "", "GameFontHighlightSmall")
             row.result:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -2)
         end
-        local member = ns.Guild:GetMember(r.name)
-        row.name:SetText(K.ClassColored(r.name, member and member.class))
-        row.result:SetText("|cff808080" .. date("%H:%M", r.time) .. "|r  |cff" .. (RESULT_COLOR[r.result] or "ffffff")
-            .. L[RESULT_TEXT[r.result] or r.result] .. "|r")
+        row.name:SetText(PlayerText(r.name, r.tag))
+        local text = "|cff808080" .. date("%H:%M", r.time) .. "|r  |cff" .. (RESULT_COLOR[r.result] or "ffffff")
+            .. L[RESULT_TEXT[r.result] or r.result] .. "|r"
+        row.result:SetText(text)
+        PlayerRow(row, r.name, r.tag, function() return text end)
     end)
+    p.queueList, p.resultList = box, recentBox
     recentBox:SetPoint("TOPLEFT", 4, -26)
     recentBox:SetPoint("BOTTOMRIGHT", -20, 40)
     Framed(right, recentBox)
@@ -1095,6 +1126,7 @@ function ns.BuildInvitesSettingsPanel()
     note:SetPoint("RIGHT", side, "RIGHT", -2, 0)
     note:SetJustifyH("LEFT")
     note:SetMaxLines(2)
+    local noteHit = ns.PlayerTip.Hit(side, note) -- (one other inviter: their tooltip)
     local rule = K.NewLabel(side, L["The message must be the keyword alone: \"inv\" yes, \"who can inv Bob?\" no. Capitals and a final ! or ? don't count."], "GameFontDisableSmall")
     rule:SetJustifyH("LEFT")
 
@@ -1142,7 +1174,7 @@ function ns.BuildInvitesSettingsPanel()
         name:ClearFocus()
         add:ClearFocus()
     end)
-    p.name, p.add, p.addButton, p.newSet, p.use, p.delete, p.tags, p.note = name, add, addButton, newSet, use, delete, tags, note
+    p.name, p.add, p.addButton, p.newSet, p.use, p.delete, p.tags, p.note, p.noteHit = name, add, addButton, newSet, use, delete, tags, note, noteHit
 
     function p:Refresh()
         if not editing or not Invites:SetIndex(editing) then editing = Invites:GetSet() end
@@ -1164,9 +1196,12 @@ function ns.BuildInvitesSettingsPanel()
         addButton:SetEnabled(strtrim(add:GetText()) ~= "")
 
         wipe(shared)
-        local names = {}
+        local names, only = {}, nil
         for _, r in ipairs(Invites:GetRunners(set)) do
-            if #r.shared > 0 then names[#names + 1] = r.name end
+            if #r.shared > 0 then
+                names[#names + 1] = "|r" .. PlayerText(r.name, r.tag) .. ORANGE
+                only = r
+            end
             for _, theirs in ipairs(r.shared) do
                 for i, word in ipairs(set.words) do
                     if Invites.SameWord(word, theirs) then shared[i] = true end
@@ -1186,6 +1221,8 @@ function ns.BuildInvitesSettingsPanel()
             text = format(L["Orange: %s also invite with these keywords."], table.concat(names, ", "))
         end
         note:SetText(text ~= "" and ORANGE .. text .. "|r" or "")
+        local about = not tooLong and #names == 1 and only or nil
+        noteHit:Set(about and about.name, about and { tag = about.tag })
         rule:ClearAllPoints()
         if text ~= "" then
             rule:SetPoint("TOPLEFT", note, "BOTTOMLEFT", 0, -6)
