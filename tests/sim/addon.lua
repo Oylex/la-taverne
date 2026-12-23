@@ -276,6 +276,12 @@ S[#S + 1] = { name = "addon: a group and a sign-up between two guilds",
         Check(f, l and l.leader == a.name, "the ally doesn't see the group")
         if l then
             Check(f, l.note == "Élite près du pont", "its note arrived as " .. tostring(l.note))
+            -- Its row's tooltip: each player's level in front of their name.
+            local lines, tip = {}, b.env.GameTooltip
+            tip.AddLine = function(_, text) lines[#lines + 1] = tostring(text) end
+            UseEverything(b)
+            tip.AddLine = nil
+            Check(f, table.concat(lines, "\n"):find("|cffb0b0b040|r [^\n]*Ann Tester"), "no level in front of a name in the group's tooltip")
             b:Call(function() b.ns.Groups:SetMyRole("DAMAGER", true) b.ns.Groups:Apply(l.id, "me voilà") end)
             net:Run(20)
             local mine = a.ns.Groups:GetMine()

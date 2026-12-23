@@ -58,8 +58,9 @@ local function GuestTag(isGuest)
     return isGuest and (" |cff808080(" .. L["not in guild"] .. ")|r") or ""
 end
 
-local function NameText(name, class, isGuest, isNewbie)
-    return ns.ClassIcon(class) .. " " .. ClassColored(name, class) .. GuestTag(isGuest)
+-- level: in front of the name, two digits so that a list's names line up ("08").
+local function NameText(name, class, isGuest, isNewbie, level)
+    return ns.ClassIcon(class) .. " " .. (level and format("|cffb0b0b0%02d|r ", level) or "") .. ClassColored(name, class) .. GuestTag(isGuest)
         .. (isNewbie and (" " .. ns.NewbieIcon(14)) or "")
 end
 
