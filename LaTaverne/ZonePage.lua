@@ -26,8 +26,8 @@ local function InitRow(row, p)
         row.init = true
         K.RowBackground(row)
         row.name = K.NewLabel(row, "")
-        row.button = K.NewButton(row, L["Whisper"], 86)
-        row.button:SetPoint("RIGHT", -4, 0)
+        row.button = K.NewIconButton(row, "whisper", L["Whisper"], 22)
+        row.button:SetPoint("RIGHT", -12, 0)
         row.button:SetScript("OnClick", function(self)
             local who = self:GetParent().person
             if not who then return end
@@ -102,7 +102,6 @@ local function InitRow(row, p)
     end
     row.tipName, row.tipInfo = p.name, info
     -- (mine: no button; its quick call button, top right, stops it)
-    row.button:SetText(L["Whisper"])
     row.button:SetShown(not p.mine)
 end
 ZonePage.InitRow = InitRow
