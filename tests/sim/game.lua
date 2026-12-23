@@ -143,6 +143,8 @@ function W:Hide()
     local was = Visible(self)
     s.shown = false
     if was then FireTree(self, "OnHide") end
+    local focus = s.game and s.game.focus
+    if focus and not Visible(focus) then focus:ClearFocus() end
 end
 function W:SetShown(on) if on then self:Show() else self:Hide() end end
 function W:IsShown() return St(self).shown end
@@ -223,7 +225,21 @@ function W:IsMouseOver() return false end
 function W:IsMouseEnabled() return true end
 function W:IsProtected() return false end
 function W:IsForbidden() return false end
-function W:HasFocus() return false end
+-- The text box being typed in: one at a time; hiding it takes the focus away.
+function W:HasFocus() return St(self).game.focus == self end
+function W:SetFocus()
+    local g = St(self).game
+    if g.focus == self or not Visible(self) then return end
+    if g.focus then g.focus:ClearFocus() end
+    g.focus = self
+    Fire(self, "OnEditFocusGained")
+end
+function W:ClearFocus()
+    local g = St(self).game
+    if g.focus ~= self then return end
+    g.focus = nil
+    Fire(self, "OnEditFocusLost")
+end
 function W:IsMultiLine() return false end
 function W:IsMovable() return true end
 function W:IsPlaying() return false end
@@ -256,6 +272,24 @@ function W:AddMessage(text) table.insert(St(self).game.printed, text) end
 -- Dropdowns: the menu's entries are built when it's set up, as when it opens.
 function W:SetupMenu(generator) St(self).menu = generator; if generator then generator(self, Game.MenuRoot()) end end
 function W:GenerateMenu() if St(self).menu then St(self).menu(self, Game.MenuRoot()) end end
+-- Picks an entry of a La Taverne dropdown (ns.NewDropdown) by its text (nil: none). Returns every entry's text and which is ticked.
+function Game.Pick(w, text)
+    local texts, ticked, pick = {}, nil, nil
+    w.generator(w, setmetatable({ CreateRadio = function(_, t, isSelected, set, data)
+        texts[#texts + 1] = t
+        if isSelected(data) then ticked = t end
+        if t == text then pick = function() set(data) end end
+    end }, { __index = function() return Nothing end }))
+    if pick then pick() end
+    return texts, ticked
+end
+-- Types a text in a box, as a player does, then Enter if asked.
+function Game.Type(box, text, enter)
+    box:SetFocus()
+    St(box).text = text
+    Fire(box, "OnTextChanged", true)
+    if enter then Fire(box, "OnEnterPressed") end
+end
 -- Lists: every row is built, by its element initializer.
 function W:SetDataProvider(provider)
     local s = St(self)

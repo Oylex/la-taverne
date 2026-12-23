@@ -6,7 +6,7 @@
 -- - Availability (AvailabilityPage.lua): my availability, the dungeons asked for, who's available
 -- - Alliance: the Guild Alliance as members see it; Setup (a button, only for players who can
 --             edit the Guild Info)
--- - Auto-invite: the queue, and its Settings (a button) (Invites.lua)
+-- - Auto-invite: the queue, and its keyword sets (the Edit button) (Invites.lua)
 -- - Options: keyboard shortcut, minimap button, new group alerts, shared guild chat, errors
 -- - Test guild: a tool button in test mode, opening the test guild window (DebugUI.lua)
 -- Every page starts with the same header: title on the left (explanations in a ⓘ tooltip),
@@ -2197,7 +2197,7 @@ ns.UIKit = {
 -- Window --------------------------------------------------------------------------------
 -- Navigation:
 -- - side tabs (right edge, like the spellbook / group finder): the sections;
--- - inside a section, its other pages open from a button on the page (Settings, Setup,
+-- - inside a section, its other pages open from a button on the page (Keyword sets, Setup,
 --   Create a group), with Back to return.
 -- Sections and pages a player can't use are hidden, not greyed out.
 
@@ -2504,7 +2504,7 @@ local function CreateMainFrame()
 
 
     -- Pages: one side tab per section; a section's other pages open from a button on its page
-    -- (Settings, Setup, Create a group), with Back to return. No bottom tabs.
+    -- (Keyword sets, Setup, Create a group), with Back to return. No bottom tabs.
     frame.SideTabs = {}
     -- (a page's panel is built the first time it's shown: BuildPanel)
     for _, section in ipairs(Sections()) do

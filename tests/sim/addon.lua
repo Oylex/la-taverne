@@ -757,6 +757,113 @@ S[#S + 1] = { name = "addon: the game probe asks once per situation, and again w
         return Errors(f, me)
     end }
 
+-- The keyword sets page and the time limit: everything applies at once, and the other inviters
+-- hear about the words once.
+S[#S + 1] = { name = "addon: auto-invite: keyword sets and the time limit", once = true,
+    run = function(seed, opts)
+        local f, net = {}, Game.Net(seed)
+        local old = { modules = {}, invites = { autoOff = 45, set = 2, sets = {
+            { name = "Usual", words = { "+1", "inv" } }, { name = "Raid", words = { "raid" } }, { name = "Two", words = { "+2" } } } } }
+        local me = Player(net, opts, "Ann Tester", "Alpha", { modules = { autoinvite = true }, db = old })
+        me:Login()
+        net:Run(30)
+        local ns, I, s = me.ns, me.ns.Invites, me.ns.db.invites
+        Check(f, s.autoOff == 45 and s.set == 2 and #s.sets == 3 and s.sets[2].words[1] == "raid", "saved sets or limit changed at login")
+        local told, words = 0, nil
+        local send = ns.Comm.Send
+        ns.Comm.Send = function(self, kind, p, ...)
+            if kind == "INVITING" then told, words = told + 1, p.w and table.concat(p.w, ",") or "off" end
+            return send(self, kind, p, ...)
+        end
+        local function Do(fn, ...) me:Call(fn, ...) end
+        Do(ns.UI.Toggle, ns.UI)
+        Do(ns.UI.ShowPage, ns.UI, "autoinvite")
+        local q = ns.UI:Panel("autoinvite")
+
+        -- The time limit: another one saved is in the list; picking one while on extends it.
+        local texts, ticked = Game.Pick(q.length)
+        Check(f, table.concat(texts, "|") == "15 min|30 min|45 min|60 min|120 min" and ticked == "45 min", "the saved limit isn't in the list: " .. table.concat(texts, "|"))
+        Do(I.Start, I)
+        net:Run(600)
+        Check(f, I:MinutesLeft() == 35, "35 min left expected, " .. I:MinutesLeft())
+        Do(Game.Pick, q.length, "60 min")
+        Check(f, s.autoOff == 60 and I:MinutesLeft() == 60, "picking a length doesn't extend it")
+        Check(f, #Game.Pick(q.length) == 4, "a limit no longer used stays in the list")
+
+        -- Edit opens the set in use. Words: commas, blanks, duplicates, one too long.
+        Do(q.edit.Click, q.edit)
+        local p = ns.UI:Panel("autoinviteSettings")
+        Check(f, p:IsVisible() and p.name:GetText() == "Raid", "Edit doesn't open the set in use")
+        told = 0
+        Do(Game.Type, p.add, "inv, invite", true)
+        Do(Game.Type, p.add, " INV! , ,!, Raid", true)
+        Check(f, table.concat(s.sets[2].words, "|") == "raid|inv|invite", "words: " .. table.concat(s.sets[2].words, "|"))
+        Check(f, p.add:HasFocus() and p.add:GetText() == "", "the box isn't ready for the next word")
+        local long = ("x"):rep(41)
+        Do(Game.Type, p.add, "ok, " .. long, true)
+        Check(f, #s.sets[2].words == 4 and p.add:GetText() == long and p.note:GetText():find("40"), "a word too long isn't left in the box")
+        Do(p.tags[1].remove.Click, p.tags[1].remove)
+        Check(f, table.concat(s.sets[2].words, "|") == "inv|invite|ok", "the wrong word was removed")
+        Check(f, told == 0, "told before the end of the changes")
+        net:Run(3)
+        Check(f, told == 1 and words == "inv,invite,ok", "told " .. told .. " times: " .. tostring(words))
+
+        -- Another inviter's words are orange, for the set shown even when it isn't the one in use.
+        Do(Game.Type, p.add, "")
+        Do(I.FakeRunners, I, true)
+        Check(f, p.note:GetText():find("Gaspard Lenoir") and p.tags[1].text:GetText():find("ff9900") and not p.tags[2].text:GetText():find("ff9900"), "shared words aren't marked")
+        Do(p.Edit, p, s.sets[3])
+        Check(f, p.note:GetText():find("Ysolde Marchal") and s.set == 2, "the set shown isn't the one compared, or it became the one in use")
+        Do(I.FakeRunners, I, false)
+        Check(f, p.note:GetText() == "", "the line stays without inviters")
+
+        -- The name: kept when another set is picked, on Enter, when the page hides; not empty, not after Escape.
+        Do(Game.Type, p.name, "Second")
+        Do(p.Edit, p, s.sets[1])
+        Check(f, s.sets[3].name == "Second" and s.sets[1].name == "Usual" and p.name:GetText() == "Usual", "a name typed, then another set: lost or on the wrong one")
+        Do(Game.Type, p.name, "  ", true)
+        Check(f, s.sets[1].name == "Usual" and p.name:GetText() == "Usual", "an empty name was kept")
+        Do(Game.Type, p.name, "Nope")
+        Do(p.name:GetScript("OnEscapePressed"), p.name)
+        Check(f, s.sets[1].name == "Usual" and p.name:GetText() == "Usual", "Escape kept the name")
+        Do(Game.Type, p.name, "First")
+        Do(ns.UI.ShowPage, ns.UI, "autoinvite")
+        Check(f, s.sets[1].name == "First", "the name is lost when the page hides")
+
+        -- Words of a set not in use: nobody is told. Then a stop before the 2 seconds: neither.
+        Do(ns.UI.ShowPage, ns.UI, "autoinviteSettings")
+        told = 0
+        Do(Game.Type, p.add, "one", true)
+        net:Run(5)
+        Check(f, told == 0, "told about a set that isn't in use")
+        Do(p.Edit, p, s.sets[2])
+        Do(Game.Type, p.add, "two", true)
+        Do(I.Stop, I)
+        net:Run(5)
+        Check(f, told == 1 and words == "off", "told after a stop")
+
+        -- New set, 25 words, then delete the one in use while on.
+        Do(p.newSet.Click, p.newSet)
+        Check(f, #s.sets == 4 and p.name:HasFocus() and p.name:GetText() == "Set 4" and s.set == 2, "New set")
+        local many = {}
+        for i = 1, 25 do many[i] = "word" .. i end
+        Do(Game.Type, p.add, table.concat(many, ","), true)
+        Check(f, #s.sets[4].words == 25 and p.tags[25]:IsVisible(), "25 words")
+        Do(I.Start, I)
+        Do(p.Edit, p, s.sets[2])
+        told = 0
+        Do(p.delete.Click, p.delete)
+        Check(f, #s.sets == 4 and ns.IsConfirmDialogShown("deleteKeywordSet"), "deleted without asking")
+        local yes = me.env.LaTaverneConfirm_deleteKeywordSet.buttons[1]
+        Do(yes.Click, yes)
+        Check(f, #s.sets == 3 and s.set == 1 and p.name:GetText() == "Second", "after a delete: " .. p.name:GetText())
+        Check(f, told == 1 and words:find("^%+1,inv"), "the others aren't told about the words left")
+        for _ = 1, 2 do Do(I.DeleteSet, I, s.sets[#s.sets]) end
+        Do(I.DeleteSet, I, s.sets[1])
+        Check(f, #s.sets == 1 and not p.delete:IsEnabled(), "the last set can be deleted")
+        return Errors(f, me)
+    end }
+
 -- What the probe wrote down on a real boss, alone (December 2026): the fake one must answer the same.
 S[#S + 1] = { name = "addon: a boss hides from the game probe what a real one does", once = true,
     run = function(seed, opts)

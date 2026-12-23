@@ -125,9 +125,9 @@ For moving a character, often an alt, from one guild of the alliance to another.
 
 - Off until you tick **Auto-invite** in **Options**, **Modules**, then **Reload now**.
 - Turn it on, and guild members who type a keyword alone in guild chat (`+1`, `inv`...) get a party invite, right away or when you click. Allied guilds and whispers can be listened to as well. The party becomes a raid when it fills up.
-- **Keyword sets:** several leaders can invite at once, each with their own words (`+1` for one group, `+2` for another). The queue page shows who else is inviting and warns when someone uses your words.
+- **Keyword sets:** several leaders can invite at once, each with their own words (`+1` for one group, `+2` for another): **Edit** changes them. The queue page shows who else is inviting and warns when someone uses your words.
 - Officers choose who may use it: everyone, only some ranks, or nobody.
-- It's always off when you log in, and turns itself off after the time you set.
+- It's always off when you log in, and turns itself off after the time picked in **Stops after**. Pick a time again while it's on to extend it.
 
 ### Setup (officers)
 
@@ -290,9 +290,9 @@ Pour passer un personnage, souvent un alt, d'une guilde de l'alliance à une aut
 
 - Désactivée tant que vous ne cochez pas **Invitation automatique** dans les **Options**, section **Modules**, puis **Recharger maintenant**.
 - Activez-la, et les membres de la guilde qui tapent un mot-clé seul dans le chat de guilde (`+1`, `inv`...) reçoivent une invitation de groupe, tout de suite ou quand vous cliquez. Les guildes alliées et les chuchotements peuvent aussi être écoutés. Le groupe devient un raid quand il est plein.
-- **Jeux de mots-clés :** plusieurs chefs peuvent inviter en même temps, chacun avec ses mots (`+1` pour un groupe, `+2` pour un autre). La page de la file montre qui d'autre invite et prévient quand quelqu'un utilise vos mots.
+- **Jeux de mots-clés :** plusieurs chefs peuvent inviter en même temps, chacun avec ses mots (`+1` pour un groupe, `+2` pour un autre) : **Modifier** les change. La page de la file montre qui d'autre invite et prévient quand quelqu'un utilise vos mots.
 - Les officiers choisissent qui peut l'utiliser : tout le monde, certains rangs seulement, ou personne.
-- Elle est toujours désactivée à la connexion, et s'arrête d'elle-même après la durée choisie.
+- Elle est toujours désactivée à la connexion, et s'arrête d'elle-même après la durée choisie dans **S'arrête après**. Choisissez de nouveau une durée pendant qu'elle est active pour la prolonger.
 
 ### Configuration (officiers)
 
