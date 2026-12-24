@@ -805,7 +805,7 @@ local function BossKilled(id)
     if not l or type(id) ~= "number" or not (ns.DungeonBosses(l.dungeon) or {})[id] then return end
     local now = GetServerTime()
     l.kills = l.kills or {}
-    -- (ENCOUNTER_END and BOSS_KILL both say it: the second one, a moment later, is the same kill)
+    -- (ENCOUNTER_END says it; BOSS_KILL, not seen in the real game so far, may too: the same kill)
     if l.kills[id] and now - l.kills[id] < 60 then return end
     if l.kills[id] then l.kills = {} end
     l.kills[id] = now

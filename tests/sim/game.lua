@@ -412,7 +412,7 @@ function Game:Dungeon(on)
 end
 
 -- A boss, with its fight: in the order the real game was seen to say it.
--- id: its encounter ID; won: it died (BOSS_KILL then: from the game's documentation, not seen yet).
+-- id: its encounter ID; won: it died (success 1; the real game sent no BOSS_KILL).
 function Game:Boss(on, id, won)
     id = id or 2757
     if on then
@@ -424,7 +424,6 @@ function Game:Boss(on, id, won)
     else
         self.boss = false
         self:Fire("ENCOUNTER_END", id, "A Boss", 1, 5, won and 1 or 0, {})
-        if won then self:Fire("BOSS_KILL", id, "A Boss") end
         self:Fire("ADDON_RESTRICTION_STATE_CHANGED", 1, 0)
         self:Fire("ADDON_RESTRICTION_STATE_CHANGED", 5, 0)
         self:Combat(false)
@@ -694,6 +693,7 @@ local function NewEnv(self)
             local guild = self.guild
             if unit and not Me(unit) then guild = Mate(unit) and Mate(unit).guild end
             if guild then return guild, "Officer", 1, nil end
+            return nil, nil, 0, nil
         end,
         GetGuildInfoText = function()
             if self.combat or self.boss then return self:Blocked("GetGuildInfoText") end
@@ -752,7 +752,7 @@ local function NewEnv(self)
         Minimap = NewWidget("Frame", nil, self), GetMinimapShape = function() return "ROUND" end, -- (LibDBIcon)
         -- The map: in Elwynn Forest
         GetZoneText = function() return "Elwynn Forest" end, GetSubZoneText = function() return "" end,
-        C_Map = Namespace("C_Map", { GetBestMapForUnit = function() if not self.dungeon then return 1429 end end,
+        C_Map = Namespace("C_Map", { GetBestMapForUnit = function() return self.dungeon and 1416 or 1429 end,
             GetPlayerMapPosition = function() return { x = 0.4, y = 0.6, GetXY = function() return 0.4, 0.6 end } end,
             GetMapInfo = function(id) return { mapID = id, name = "Map " .. tostring(id), mapType = 3, parentMapID = 1415 } end }),
         Enum = { ClubType = { BattleNet = 0, Character = 1, Guild = 2, Other = 3 },
