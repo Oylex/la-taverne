@@ -65,12 +65,11 @@ To start the vouching tests from a clean slate (keeps every setting):
 - [ ] Map, in a group (outside instances): the gold ring on the game's map; the round flash
       button in the bottom left corner (only while in a group, clear of OpenMap's own controls
       on its map), the dots beat for 5 s; the lynx tab's menu Flash item and `/taverne map flash`.
-- [ ] Zone call, alone: the round button left of Flash my group on the map (Flash my group
-      moved right), the lynx tab's menu, the minimap menu, the key binding and `/taverne call`
-      open the window (Esc closes it); the four calls with their length; Start: a chat line, my icon on my
-      place on the map, its tooltip ("just now", ends in N min), a click on it opens the window.
-      A second call within 30 s: "Wait N s". Cancel; leave the zone (call ends with a line); in a
-      dungeon the buttons are greyed. `/reload` with a call on: still on.
+- [ ] Zone call, alone: the three round buttons at the top of the Group finder and the minimap
+      menu's Quick call part; a right-click on one picks the length. A click: a chat line, my icon
+      on my place on the map, its tooltip ("just now", ends in N min); another click stops it.
+      Leave the zone (the call ends with a line); in a dungeon the buttons are greyed. `/reload`
+      with a call on: still on.
       Post an activity: the create form on Activity.
 - [ ] Map in a fight: open the world map during a fight with dots on it (guild, allies, group):
       `/taverne errors` shows no new ADDON_ACTION_BLOCKED (SetPassThroughButtons).
