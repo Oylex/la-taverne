@@ -182,32 +182,12 @@ local function Whisper(name, id)
         -- Every reagent in my bags: said, they know I bring the materials.
         local text = format(ns.Recipes:HasReagents(id) and L["Hi, could you make %s? I have the materials."]
             or L["Hi, could you make %s?"], link)
-        if ns.GamepadUI() then
-            local label = "|cff71d5ff[" .. name .. "]|r"
-            local player = GetPlayerLink and GetPlayerLink(name, label) or ("|Hplayer:" .. name .. "|h" .. label .. "|h")
-            ns.Print(format(L["Click %s to whisper them."], player) .. " " .. text)
-            return
-        end
-        local tell = (ChatFrameUtil and ChatFrameUtil.SendTell) or ChatFrame_SendTell
-        if not tell then return end
-        tell(name)
-        local get = (ChatFrameUtil and ChatFrameUtil.GetActiveWindow) or _G.ChatEdit_GetActiveWindow
-        local box = get and get()
-        if box and box.Insert then box:Insert(text) end
+        ns.Recruit.Whisper(name, text)
     end)
 end
 
 -- The chat box opened on them, nothing typed (a profession: they say what they can make).
-local function WhisperPlain(name)
-    if ns.GamepadUI() then
-        local label = "|cff71d5ff[" .. name .. "]|r"
-        local player = GetPlayerLink and GetPlayerLink(name, label) or ("|Hplayer:" .. name .. "|h" .. label .. "|h")
-        ns.Print(format(L["Click %s to whisper them."], player))
-        return
-    end
-    local tell = (ChatFrameUtil and ChatFrameUtil.SendTell) or ChatFrame_SendTell
-    if tell then tell(name) end
-end
+local function WhisperPlain(name) ns.Recruit.Whisper(name) end
 
 -- Shift-clicking an item --------------------------------------------------------------------
 

@@ -337,17 +337,22 @@ function Recruit:CountCandidates()
     return #self:GetCandidates()
 end
 
--- Whisper: the chat box opened on them. With the gamepad UI on, a clickable name in the chat
+-- Whisper: the chat box opened on them, with that text typed if any (not sent). With the gamepad UI on, a clickable name in the chat
 -- instead (opening the chat from addon code then makes the game call protected functions).
-function Recruit.Whisper(name)
+function Recruit.Whisper(name, text)
     if ns.GamepadUI() then
-        local text = "|cff71d5ff[" .. name .. "]|r"
-        local link = GetPlayerLink and GetPlayerLink(name, text) or ("|Hplayer:" .. name .. "|h" .. text .. "|h")
-        ns.Print(format(L["Click %s to whisper them."], link))
+        local label = "|cff71d5ff[" .. name .. "]|r"
+        local link = GetPlayerLink and GetPlayerLink(name, label) or ("|Hplayer:" .. name .. "|h" .. label .. "|h")
+        ns.Print(format(L["Click %s to whisper them."], link) .. (text and (" " .. text) or ""))
         return
     end
     local tell = (ChatFrameUtil and ChatFrameUtil.SendTell) or ChatFrame_SendTell
-    if tell then tell(name) end
+    if not tell then return end
+    tell(name)
+    if not text then return end
+    local get = (ChatFrameUtil and ChatFrameUtil.GetActiveWindow) or _G.ChatEdit_GetActiveWindow
+    local box = get and get()
+    if box and box.Insert then box:Insert(text) end
 end
 
 local function OpenPage()

@@ -34,19 +34,31 @@ local function InitRow(row, p)
             -- (mine: Stop)
             if who.mine then ns.Calls:Stop(L["Your zone call is cancelled."]) else ns.Recruit.Whisper(who.name) end
         end)
+        -- Join: asks the caller to invite me (CallJoin.lua). Greyed: its tooltip says why.
+        row.join = K.NewButton(row, L["Join"], 90, 22)
+        row.join:SetPoint("RIGHT", row.button, "LEFT", -8, 0)
+        row.join:SetMotionScriptsWhileDisabled(true)
+        row.join:SetScript("OnClick", function(self)
+            local who = self:GetParent().person
+            if who and who.call then ns.CallJoin:Ask(who.call) end
+        end)
+        row.join:SetScript("OnEnter", function(self)
+            local who = self:GetParent().person
+            local text, _, why = ns.CallJoin:State(who and who.call)
+            if text then K.ShowTooltip(self, { text, why }) end
+        end)
+        row.join:SetScript("OnLeave", function() GameTooltip:Hide() end)
         -- The player first (as a group's leader, an available player), then the call under it:
         -- its icon, then its text.
         row.icon = row:CreateTexture(nil, "ARTWORK")
         row.icon:SetSize(16, 16)
         row.call = K.NewLabel(row, "", "GameFontNormal")
         row.call:SetPoint("LEFT", row.icon, "RIGHT", 4, 0)
-        row.call:SetPoint("RIGHT", row.button, "LEFT", -10, 0)
         row.call:SetJustifyH("LEFT")
         row.call:SetWordWrap(false)
         -- (its note: a line of its own, as a group's)
         row.note = K.NewLabel(row, "", "GameFontHighlightSmall")
         row.note:SetPoint("TOPLEFT", row.icon, "BOTTOMLEFT", 0, -4)
-        row.note:SetPoint("RIGHT", row.button, "LEFT", -10, 0)
         row.note:SetJustifyH("LEFT")
         row.note:SetWordWrap(false)
         -- One hover area, the whole row (its button keeps its own): the player's tooltip with
@@ -62,7 +74,15 @@ local function InitRow(row, p)
     row.icon:ClearAllPoints()
     row.icon:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -5)
     -- (a long name and tag: cut short before the button, never under it)
-    row.name:SetPoint("RIGHT", row.button, "LEFT", -10, 0)
+    local text, can = ns.CallJoin:State(not p.mine and p.call or nil)
+    row.join:SetShown(text ~= nil)
+    if text then
+        row.join:SetText(text)
+        row.join:SetEnabled(can)
+    end
+    for _, label in ipairs({ row.name, row.call, row.note }) do
+        label:SetPoint("RIGHT", text and row.join or row.button, "LEFT", -10, 0)
+    end
     row.name:SetJustifyH("LEFT")
     row.name:SetWordWrap(false)
     -- (the class icon before the name, as everywhere else)

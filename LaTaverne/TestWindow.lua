@@ -30,7 +30,7 @@ end
 -- other players' things silently stop showing; one too many does things twice.
 local EXPECTED = {
     guild = {
-        GCHAT = 2, POS = 1, CALL = 1, CALL_END = 1, DEV_PING = 1, DEV_PONG = 1,
+        GCHAT = 2, POS = 1, CALL = 1, CALL_END = 1, CALL_JOIN = 1, CALL_JOIN_NO = 1, DEV_PING = 1, DEV_PONG = 1,
         HANDOVER = 1, HANDOVER_OK = 1, ANNOUNCE = 1, LIST = 1, DELIST = 1, SYNC_REQ = 1, APPLY = 1,
         APPLY_ACK = 1, APPLY_CANCEL = 1, DECIDE = 1, INVITE_REPLY = 1, ROLE_CHANGE = 1,
         INVITING = 1, INVITING_Q = 1, AVAIL = 1, AVAIL_OFF = 1, WHO = 1, HERE = 1, HI = 2,
@@ -39,7 +39,7 @@ local EXPECTED = {
         SCH = 1, SCH_SYNC = 1, SCH_SIGN = 1, SCH_ACK = 1,
     },
     ally = {
-        CHAT = 1, RCHAT = 1, POS = 1, RMAP = 1, CALL = 1, CALL_END = 1,
+        CHAT = 1, RCHAT = 1, POS = 1, RMAP = 1, CALL = 1, CALL_END = 1, CALL_JOIN = 1, CALL_JOIN_NO = 1,
         HANDOVER = 1, HANDOVER_OK = 1, ANNOUNCE = 1, LIST = 1, DELIST = 1, SYNC_REQ = 1, APPLY = 1,
         APPLY_ACK = 1, APPLY_CANCEL = 1, DECIDE = 1, INVITE_REPLY = 1, ROLE_CHANGE = 1,
         INVITING = 1, INVITING_Q = 1, AVAIL = 1, AVAIL_OFF = 1,

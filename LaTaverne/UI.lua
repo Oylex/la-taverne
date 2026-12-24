@@ -2346,6 +2346,11 @@ function UI:OnLogin()
             UI:ShowAutoInvite()
         elseif kind == "call" then
             if ns.Calls then ns.Calls:ShowOnMap(data) end
+        elseif kind == "calljoin" then
+            local e = ns.Calls:Of(data)
+            if e then ns.CallJoin:Ask(e) else ns.Print(L["That zone call has ended."]) end
+        elseif kind == "callinvite" then
+            ns.CallJoin:Invite(data)
         elseif kind == "whisper" then
             ns.Recruit.Whisper(data) -- (an availability here's chat line, Calls.lua)
         elseif kind == "avail" then

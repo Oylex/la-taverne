@@ -663,6 +663,69 @@ S[#S + 1] = { name = "addon: a zone call between two guilds, then ended",
         return Errors(f, a, b)
     end }
 
+-- Join on a call: the caller's card, their click invites. Full, not the leader, an older version.
+S[#S + 1] = { name = "addon: joining someone from their zone call", once = true,
+    run = function(seed, opts)
+        local net, a, b = Two(seed, opts)
+        local c = Player(net, opts, "Cam Tester", "Alpha")
+        c:Login()
+        net:Run(60)
+        local f, invited = {}, {}
+        a.env.C_PartyInfo.InviteUnit = function(name) invited[#invited + 1] = name end
+        local J = a.ns.CallJoin
+        a:Slash("call fire")
+        net:Run(10)
+        local function Call(g) return g.ns.Calls:All()[1] end
+        local function Ask(g) g:Call(g.ns.CallJoin.Ask, g.ns.CallJoin, Call(g)) net:Run(5) end
+        local function Button(g) local text, can = g.ns.CallJoin:State(Call(g)) return tostring(text) .. (can and "" or ", greyed") end
+        Check(f, Button(b) == "Join" and Button(c) == "Join", "the button: " .. Button(b) .. " / " .. Button(c))
+        Check(f, J:State(a.ns.Calls:MineEntry()) == nil, "Join on my own call")
+        Ask(b)
+        Ask(c)
+        Check(f, Button(b) == "Asked, greyed", "asked, the button: " .. Button(b))
+        local card = J:Card()
+        Check(f, card and card:IsShown() and #J:Requests() == 2, "no card for the two requests: " .. #J:Requests())
+        if not card then return Errors(f, a, b, c) end
+        Check(f, card.text:GetText():find("Bob Tester", 1, true) and card.text:GetText():find("[BE]", 1, true), "the card says: " .. card.text:GetText())
+        Check(f, #invited == 0, "invited without a click")
+        a:Call(function() card.invite:Click() card.invite:Click() end)
+        Check(f, table.concat(invited, ",") == "Bob Tester", "Invite, clicked twice at once, invites: " .. table.concat(invited, ","))
+        net:Run(2)
+        a:Call(function() card.ignore:Click() end)
+        Check(f, #J:Requests() == 0 and not card:IsShown() and #invited == 1, "Ignore leaves the card, or invites")
+        -- Not the leader, then full: they're told, no card.
+        net:Run(70)
+        a:Party({ "Una Stranger" }, "Una Stranger")
+        Ask(b)
+        Check(f, #J:Requests() == 0, "not the leader, and asked")
+        Check(f, Button(b) == "Asked, greyed", "refused, the button: " .. Button(b))
+        net:Run(15)
+        Check(f, Button(b) == "Join", "they can't invite, and I can't ask again soon: " .. Button(b))
+        a:Party({ "Una Stranger", "Dos Stranger", "Tri Stranger", "Qua Stranger" })
+        Ask(b)
+        Check(f, #J:Requests() == 0, "a full party, and asked")
+        a:Party({})
+        -- In a party: greyed. The call over: its request goes.
+        c:Party({ "Una Stranger" })
+        Check(f, Button(c) == "Join, greyed", "in a party, the button: " .. Button(c))
+        c:Party({})
+        a:Slash("call cancel")
+        net:Run(35)
+        a:Slash("call help")
+        net:Run(10)
+        Ask(c)
+        Check(f, #J:Requests() == 1 and card:IsShown(), "no card for the new call")
+        a:Slash("call cancel")
+        net:Run(1)
+        Check(f, #J:Requests() == 0 and not card:IsShown(), "the call is over, and its card stays")
+        -- An older La Taverne: the whisper, nothing sent.
+        local told
+        b.ns.Recruit.Whisper = function(name, text) told = name .. ": " .. tostring(text) end
+        b:Call(function() b.ns.CallJoin:Ask({ name = "Old Tester", scope = "ally", id = 1 }) end)
+        Check(f, told and told:find("^Old Tester: Hi, could you invite me"), "an older version: " .. tostring(told))
+        return Errors(f, a, b, c)
+    end }
+
 -- An availability here for Quests also sends 1.9.0's quest partner call, for as long as it lasts.
 -- 1.9.0 (and 1.8.0) drop a call whose L (left) or A (age) is over 30 min.
 S[#S + 1] = { name = "addon: the copy of an availability here stays within the older versions' limits", once = true,

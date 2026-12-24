@@ -61,6 +61,7 @@ Minimap.lua
 WhatsNew.lua
 Tutorial.lua
 InviteCard.lua
+CallJoin.lua
 Dev.lua
 GuildExport.lua
 Tests.lua

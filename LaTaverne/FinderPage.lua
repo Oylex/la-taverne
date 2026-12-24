@@ -931,9 +931,11 @@ ns.RegisterOptions({ feature = "groupfinder", order = 10, build = function(S)
     Row(L["Requests to join my group"])
     Text(LINE_X, L["always"])
     Box(CARD_X, Tip(L["Popup"],
-        L["Who asks, their class, level and roles, and their note if they wrote one, with Accept, Decline and View (My group). Drag it where you like. It waits for the end of a fight, and for the end of a dungeon or raid when Quiet is on."]),
+        L["Who asks, their class, level and roles, and their note if they wrote one, with Accept, Decline and View (My group). Drag it where you like. It waits for the end of a fight, and for the end of a dungeon or raid when Quiet is on."],
+        L["Also when someone wants to join you from your zone call: that one shows in a fight too."]),
         function() return ns.db.requestCard ~= false end, function(on)
             ns.db.requestCard = on
+            ns.CallJoin.Update()
             if ns.InviteCard then ns.InviteCard:Update() end
         end)
     Box(SOUND_X, Tip(L["Sound"], L["Also when a player accepts your invitation. The chat line is always there."]),

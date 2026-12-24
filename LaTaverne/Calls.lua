@@ -12,7 +12,7 @@
 -- Quick call part, or /taverne call help|pvp|fire.
 -- Shown on the world map only: an icon per kind over the player's dot (or alone at the call's
 -- place when they don't share their position), the call and how long ago in its tooltip, a click
--- whispers them. Players in that zone also get one chat line (Options, Group finder: on by default),
+-- whispers them, a shift-click asks to join them (CallJoin.lua). Players in that zone also get one chat line (Options, Group finder: on by default),
 -- with the new group alert's sound (Options, Group finder). Never guild-wide in chat.
 --
 -- Available here: an availability (Players.lua) for an activity type whose zones hold the zone
@@ -121,7 +121,7 @@ local function Send(c)
     local last = byKey[c.kind].last
     local shortLeft = math.min(left, last)
     local payload = { k = c.kind, z = c.zone, id = c.id, left = shortLeft, age = math.max(0, math.min(age, last - shortLeft)),
-        L = left, A = math.max(0, math.min(age, LONGEST)), note = c.note } -- (not "n" or "g": Comm's own, for the alliance channel)
+        L = left, A = math.max(0, math.min(age, LONGEST)), note = c.note, j = 1 } -- (j: I take CALL_JOIN, CallJoin.lua; not "n" or "g": Comm's own, for the alliance channel)
     if m then payload.p = format("%d %d %d", m, math.floor(x * 10000 + 0.5), math.floor(y * 10000 + 0.5)) end
     -- (a copy for each: the guild channel, and the alliance channel when there is one)
     ns.Comm:Send("CALL", payload, "NORMAL")
@@ -320,7 +320,8 @@ local function Notice(e)
     local k = byKey[e.kind]
     local who = e.name .. (e.tag and (" [" .. e.tag .. "]") or "")
     ns.Print(format(L["Zone call in %s: %s %s by %s"], ns.ZoneLabel(e.zone) or "?", IconText(k), k.text, who)
-        .. (e.note and (": \"" .. e.note .. "\"") or "") .. " " .. CallLink(e.key))
+        .. (e.note and (": \"" .. e.note .. "\"") or "") .. " " .. CallLink(e.key)
+        .. " |Haddon:LaTaverne:calljoin:" .. e.key .. "|h|cff71d5ff[" .. L["Join"] .. "]|r|h")
     ns.Sound("group")
     return true
 end
@@ -345,7 +346,7 @@ local function OnCall(sender, p, isSelf, scope)
         key = key, name = sender, scope = scope,
         guild = scope == "ally" and type(p.g) == "string" and p.g:gsub("|", "||") or nil,
         tag = scope == "ally" and (ns.Alliance:GetTag(p.g) or "?") or nil,
-        kind = k.key, zone = p.z, id = p.id, m = m, x = x, y = y, note = CleanNote(p.note),
+        kind = k.key, zone = p.z, id = p.id, m = m, x = x, y = y, note = CleanNote(p.note), join = p.j == 1,
         start = now - age, ends = now + left, heard = now,
     }
     live[key] = e
@@ -573,6 +574,7 @@ local function ShowTooltip(pin)
         GameTooltip:AddLine(L["Click: open the Group finder."], 0.6, 0.6, 0.6)
     else
         GameTooltip:AddLine(L["Click: whisper them."], 0.6, 0.6, 0.6)
+        if ns.CallJoin:State(e) then GameTooltip:AddLine(L["Shift-click: ask to join them."], 0.6, 0.6, 0.6) end
     end
     GameTooltip:Show()
 end
@@ -650,7 +652,13 @@ function PinMixin:OnMouseLeave() GameTooltip:Hide() end
 function PinMixin:OnMouseClickAction(button)
     local e = self.entry
     if button ~= "LeftButton" or not e then return end
-    if e.mine then Calls:OpenPage() else ns.Recruit.Whisper(e.name) end
+    if e.mine then
+        Calls:OpenPage()
+    elseif not e.here and IsShiftKeyDown() then
+        ns.CallJoin:Ask(e)
+    else
+        ns.Recruit.Whisper(e.name)
+    end
 end
 
 function PinMixin:OnAcquired(entry, x, y)
@@ -817,6 +825,12 @@ function Calls:InZone(zone)
         if e.zone == zone and now < e.ends then out[#out + 1] = e end -- (ended: Prune drops it soon)
     end
     return out
+end
+
+-- That player's call (their name key), or nil: none, or ended.
+function Calls:Of(key)
+    local e = live[key]
+    return e and GetTime() < e.ends and not IsCopy(e) and e or nil
 end
 
 -- Every call on now (not mine): the Group finder's Calls elsewhere.

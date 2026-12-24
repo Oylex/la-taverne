@@ -76,26 +76,17 @@ local function View(id)
     ns.UI:ShowGroup(id)
 end
 
-local function SavePosition(f)
-    local point, _, relPoint, x, y = f:GetPoint(1)
-    if point then ns.db.inviteCardPos = { point = point, relPoint = relPoint, x = x, y = y } end
-end
-
 local WIDTH = 330
 
-local function CreateCard()
+-- A card's box: the lynx, its title, room for "+1 more", its text, its [x] (f.close). Dragged
+-- anywhere on it; its place saved in ns.db[posKey]. No keyboard: it never takes the keys.
+-- (CallJoin.lua's card too.)
+function InviteCard.NewBox(frameName, height, titleText, posKey)
     local K = ns.UIKit
-    local f = CreateFrame("Frame", "LaTaverneInviteCard", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-    f:SetSize(WIDTH, 84)
+    local f = CreateFrame("Frame", frameName, UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    f:SetSize(WIDTH, height)
     f:SetFrameStrata("HIGH")
     f:SetClampedToScreen(true)
-    local pos = ns.db.inviteCardPos
-    if type(pos) == "table" and pos.point then
-        f:SetPoint(pos.point, UIParent, pos.relPoint or pos.point, pos.x or 0, pos.y or 0)
-    else
-        f:SetPoint("TOP", UIParent, "TOP", 0, -150)
-    end
-    -- Dragged anywhere on it (not the buttons); no keyboard: it never takes the keys.
     f:SetMovable(true)
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
@@ -103,7 +94,8 @@ local function CreateCard()
         if not self.moving then return end
         self.moving = nil
         self:StopMovingOrSizing()
-        SavePosition(self)
+        local point, _, relPoint, x, y = self:GetPoint(1)
+        if point then ns.db[posKey] = { point = point, relPoint = relPoint, x = x, y = y } end
     end
     f:SetScript("OnDragStart", function(self)
         self.moving = true
@@ -119,26 +111,39 @@ local function CreateCard()
     lynx:SetPoint("TOPLEFT", 10, -10)
     lynx:SetTexture("Interface\\AddOns\\LaTaverne\\media\\lynx_icon")
 
-    local title = K.NewLabel(f, "La Taverne", "GameFontNormal")
+    local title = K.NewLabel(f, titleText, "GameFontNormal")
     title:SetPoint("TOPLEFT", lynx, "TOPRIGHT", 8, 0)
     f.more = K.NewLabel(f, nil, "GameFontDisableSmall")
     f.more:SetPoint("LEFT", title, "RIGHT", 8, 0)
 
-    local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-    close:SetSize(24, 24)
-    close:SetPoint("TOPRIGHT", -3, -3)
-    close:SetScript("OnClick", function()
-        local s = f.id and state[f.id]
-        if s then s.closed = true end
-        InviteCard:Update()
-    end)
-    K.WithTooltip(close, { L["Later"], L["The invitation stays in La Taverne, and the minimap button keeps glowing."] })
+    f.close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+    f.close:SetSize(24, 24)
+    f.close:SetPoint("TOPRIGHT", -3, -3)
 
     f.text = K.NewLabel(f, nil, "GameFontHighlight")
     f.text:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
     f.text:SetWidth(WIDTH - 10 - 32 - 8 - 28)
     f.text:SetJustifyH("LEFT")
     if f.text.SetWordWrap then f.text:SetWordWrap(true) end
+    f:Hide()
+    return f
+end
+
+local function CreateCard()
+    local K = ns.UIKit
+    local f = InviteCard.NewBox("LaTaverneInviteCard", 84, "La Taverne", "inviteCardPos")
+    local pos = ns.db.inviteCardPos
+    if type(pos) == "table" and pos.point then
+        f:SetPoint(pos.point, UIParent, pos.relPoint or pos.point, pos.x or 0, pos.y or 0)
+    else
+        f:SetPoint("TOP", UIParent, "TOP", 0, -150)
+    end
+    f.close:SetScript("OnClick", function()
+        local s = f.id and state[f.id]
+        if s then s.closed = true end
+        InviteCard:Update()
+    end)
+    K.WithTooltip(f.close, { L["Later"], L["The invitation stays in La Taverne, and the minimap button keeps glowing."] })
 
     local view = K.NewButton(f, L["View"], 90, 22)
     view:SetPoint("BOTTOMRIGHT", -10, 10)
@@ -153,11 +158,6 @@ local function CreateCard()
 end
 
 -- The request card ------------------------------------------------------------------------------
-
-local function SaveRequestPosition(f)
-    local point, _, relPoint, x, y = f:GetPoint(1)
-    if point then ns.db.requestCardPos = { point = point, relPoint = relPoint, x = x, y = y } end
-end
 
 -- Where it goes: where it was dragged; otherwise under the invitation card when that one shows.
 local function PlaceRequestCard(f)
@@ -189,52 +189,13 @@ end
 
 local function CreateRequestCard()
     local K = ns.UIKit
-    local f = CreateFrame("Frame", "LaTaverneRequestCard", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-    f:SetSize(WIDTH, 96)
-    f:SetFrameStrata("HIGH")
-    f:SetClampedToScreen(true)
-    f:SetMovable(true)
-    f:EnableMouse(true)
-    f:RegisterForDrag("LeftButton")
-    local function DragEnd(self)
-        if not self.moving then return end
-        self.moving = nil
-        self:StopMovingOrSizing()
-        SaveRequestPosition(self)
-    end
-    f:SetScript("OnDragStart", function(self)
-        self.moving = true
-        self:StartMoving()
-    end)
-    f:SetScript("OnDragStop", DragEnd)
-    f:SetScript("OnHide", DragEnd)
-    K.BoxBackdrop(f, { 0.05, 0.04, 0.03, 0.92 }, { 1, 0.82, 0, 0.9 })
-
-    local lynx = f:CreateTexture(nil, "ARTWORK")
-    lynx:SetSize(32, 32)
-    lynx:SetPoint("TOPLEFT", 10, -10)
-    lynx:SetTexture("Interface\\AddOns\\LaTaverne\\media\\lynx_icon")
-
-    local title = K.NewLabel(f, L["Join request"], "GameFontNormal")
-    title:SetPoint("TOPLEFT", lynx, "TOPRIGHT", 8, 0)
-    f.more = K.NewLabel(f, nil, "GameFontDisableSmall")
-    f.more:SetPoint("LEFT", title, "RIGHT", 8, 0)
-
-    local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-    close:SetSize(24, 24)
-    close:SetPoint("TOPRIGHT", -3, -3)
-    close:SetScript("OnClick", function()
+    local f = InviteCard.NewBox("LaTaverneRequestCard", 96, L["Join request"], "requestCardPos")
+    f.close:SetScript("OnClick", function()
         if not Settled(f) then return end
         reqClosed[f.request.key] = f.request.time or 0
         InviteCard:Update()
     end)
-    K.WithTooltip(close, { L["Later"], L["The request stays in My group, and the minimap button keeps glowing."] })
-
-    f.text = K.NewLabel(f, nil, "GameFontHighlight")
-    f.text:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    f.text:SetWidth(WIDTH - 10 - 32 - 8 - 28)
-    f.text:SetJustifyH("LEFT")
-    if f.text.SetWordWrap then f.text:SetWordWrap(true) end
+    K.WithTooltip(f.close, { L["Later"], L["The request stays in My group, and the minimap button keeps glowing."] })
 
     local view = K.NewButton(f, L["View"], 76, 22)
     view:SetPoint("BOTTOMRIGHT", -10, 10)

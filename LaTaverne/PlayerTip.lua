@@ -318,6 +318,14 @@ function PlayerTip.Menu(owner, name, info)
         Favorites.MenuButton(root, name, info)
         ns.Notes.MenuButton(root, name)
         if not ns.IsMe(name) then root:CreateButton(L["Whisper"], function() ns.UIKit.Whisper(name) end) end
+        -- (their zone call: into their party, CallJoin.lua)
+        local call = ns.FeatureOn("groupfinder") and ns.Calls:Of(ns.NameKey(name))
+        local text, can, why = ns.CallJoin:State(call or nil)
+        if text then
+            local item = root:CreateButton(can and L["Ask to join them"] or text, function() ns.CallJoin:Ask(call) end)
+            item:SetEnabled(can)
+            item:SetTooltip(function(tip) tip:AddLine(why, 1, 1, 1, true) end)
+        end
     end)
 end
 

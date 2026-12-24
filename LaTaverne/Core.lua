@@ -259,7 +259,7 @@ end
 ns.FEATURE_TYPES = {
     chat = { "GCHAT", "CHAT", "RCHAT" },
     map = { "POS", "RMAP", "OMLOC" },
-    groupfinder = { "CALL", "CALL_END", "HANDOVER", "HANDOVER_OK", "ANNOUNCE", "LIST", "DELIST", "SYNC_REQ",
+    groupfinder = { "CALL", "CALL_END", "CALL_JOIN", "CALL_JOIN_NO", "HANDOVER", "HANDOVER_OK", "ANNOUNCE", "LIST", "DELIST", "SYNC_REQ",
         "APPLY", "APPLY_ACK", "APPLY_CANCEL", "DECIDE", "INVITE_REPLY", "ROLE_CHANGE", "AVAIL", "AVAIL_OFF",
         "SCH", "SCH_SYNC", "SCH_SIGN", "SCH_ACK" },
     professions = { "PQ", "PA", "RQ", "RA" },
