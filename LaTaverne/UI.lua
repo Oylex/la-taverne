@@ -990,16 +990,18 @@ local function NewDungeonLine(row, left)
     row.name:SetWordWrap(false)
 end
 
--- A dungeon's tooltip: its name in the other languages switched on in Options, and a
--- battleground's size. Nothing when there's neither. head: the first line instead of the dungeon's name
+-- A dungeon's tooltip: its entrance (Stratholme), its name in the other languages switched on in
+-- Options, and a battleground's size. Nothing without any. head: the first line instead of the dungeon's name
 -- (a group's whole title, which can be cut on screen); then the tooltip always shows.
 local function DungeonTip(owner, d, head)
     if type(d) == "string" then d = ns.DungeonByKey(ns.DungeonKey(d)) end
     local others = d and ns.DungeonOtherNames(d) or {}
     -- A battleground: its size, and the group's (5 at most).
     local bg = d and d.bg and d.players
-    if not head and #others == 0 and not bg then return end
+    local entrance = ns.DungeonEntrance(d)
+    if not head and #others == 0 and not bg and not entrance then return end
     local lines = { head or ns.DungeonLabel(d) }
+    if entrance then lines[#lines + 1] = entrance end
     for _, line in ipairs(others) do lines[#lines + 1] = line end
     if bg then lines[#lines + 1] = format(L["%d against %d. The game queues a group of 5 at most."], d.players, d.players) end
     ShowTooltip(owner, lines)

@@ -2,11 +2,13 @@
 -- fr = French name when known; otherwise the English name is shown.
 -- size = 10 for 10-player dungeons (technically raids). Default is 5. raid = true: a raid (its size).
 -- bg = true: a battleground (a group of 5 at most: the most the game queues together).
+-- entrance = the entrance's name, for tooltips, when the dungeon is named after its wing instead.
 -- faction = "Horde" / "Alliance" for dungeons only one faction can reach: hidden from the other.
 local ADDON, ns = ...
 
 ns.Dungeons = {
-    -- Names and level ranges as the game's own dungeon finder shows them (frFR client, 2026-11).
+    -- Names and level ranges as the game's own dungeon finder shows them (frFR client, 2026-11),
+    -- except Stratholme: the names players use, the game's (its two gates) as the entrance.
     { key = "HOT",      min = 13, max = 20, en = "The Hall of Thanes",              fr = "La salle des Thanes" },
     { key = "RFC",      min = 13, max = 18, en = "Ragefire Chasm",                  fr = "Gouffre de Ragefeu", faction = "Horde" },
     { key = "ROL",      min = 15, max = 22, en = "Ruins of Lordaeron",              fr = "Ruines de Lordaeron" },
@@ -39,8 +41,10 @@ ns.Dungeons = {
     { key = "DMWEST",   min = 56, max = 60, en = "Dire Maul - West",                fr = "Haches-Tripes (ouest)" },
     { key = "SCHOLO",   min = 58, max = 60, en = "Scholomance",                     fr = "Scholomance" },
     { key = "SHAPER",   min = 58, max = 60, en = "Shaper's Terrace",                fr = "La terrasse du Façonneur" },
-    { key = "STRATLIVE",min = 58, max = 60, en = "Stratholme - Main Gate",          fr = "Stratholme (porte principale)" },
-    { key = "STRATUD",  min = 58, max = 60, en = "Stratholme - Service Entrance",   fr = "Stratholme (porte de service)" },
+    { key = "STRATLIVE",min = 58, max = 60, en = "Stratholme - Living",             fr = "Stratholme (vivants)",
+      entrance = { en = "Main Gate", fr = "porte principale" } },
+    { key = "STRATUD",  min = 58, max = 60, en = "Stratholme - Undead",             fr = "Stratholme (morts-vivants)",
+      entrance = { en = "Service Entrance", fr = "porte de service" } },
     { key = "UBRS",     min = 59, max = 60, en = "Upper Blackrock Spire",           fr = "Sommet du pic Rochenoire", size = 10 },
     -- Raids (raid = true): the Raid type of the create form, smallest first. Versions before them
     -- show an unknown key as "Other (see note)" with the title: a raid's group carries its name.
@@ -119,6 +123,12 @@ function ns.DungeonOtherNames(d)
         end
     end
     return out
+end
+
+-- Tooltip line for a dungeon's entrance, "Entrance: Main Gate"; nil for a dungeon without one.
+function ns.DungeonEntrance(d)
+    if not (d and d.entrance) then return nil end
+    return format(ns.L["%s: %s"], "|cff808080" .. ns.L["Entrance"] .. "|r", Name(d.entrance))
 end
 
 -- The dungeon entry for a key (nil when unknown).
