@@ -240,6 +240,10 @@ end
 local Favorites = {}
 ns.Favorites = Favorites
 
+-- Where the favorites and notes are: saved, or demo mode's made-up ones (Demo.lua), kept for the
+-- session only.
+local function Marks() return ns.demoMarks or ns.db end
+
 local STAR = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"
 
 function Favorites.Star(size)
@@ -249,7 +253,7 @@ end
 
 function Favorites.Is(name)
     local key = name and ns.NameKey(name)
-    return key ~= nil and ns.db.favorites ~= nil and ns.db.favorites[key] ~= nil
+    return key ~= nil and Marks().favorites ~= nil and Marks().favorites[key] ~= nil
 end
 
 -- What's known of them now, kept for when they're offline.
@@ -270,15 +274,15 @@ end
 function Favorites.Set(name, on, info)
     local key = name and ns.NameKey(name)
     if not key then return end
-    ns.db.favorites = ns.db.favorites or {}
+    Marks().favorites = Marks().favorites or {}
     if on then
         local rec = Info(name, info)
         rec.seen = GetServerTime()
-        ns.db.favorites[key] = rec
+        Marks().favorites[key] = rec
         ns.Print(format(L["%s is in your favorites."], name))
     else
-        ns.db.favorites[key] = nil
-        if not next(ns.db.favorites) then ns.db.favorites = nil end
+        Marks().favorites[key] = nil
+        if not next(Marks().favorites) then Marks().favorites = nil end
     end
     if ns.UI and ns.UI.Refresh then ns.UI:Refresh() end
 end
@@ -286,7 +290,7 @@ end
 -- A favorite seen online now (the Group finder's lists): its saved look kept up to date.
 function Favorites.Seen(name, class, level, tag)
     local key = name and ns.NameKey(name)
-    local rec = key and ns.db.favorites and ns.db.favorites[key]
+    local rec = key and Marks().favorites and Marks().favorites[key]
     if not rec then return end
     rec.name = name
     rec.class, rec.level, rec.tag = class or rec.class, tonumber(level) or rec.level, tag or rec.tag
@@ -296,7 +300,7 @@ end
 -- Every favorite: { name, class, level, tag, seen }, by name.
 function Favorites.All()
     local out = {}
-    for _, rec in pairs(ns.db.favorites or {}) do out[#out + 1] = rec end
+    for _, rec in pairs(Marks().favorites or {}) do out[#out + 1] = rec end
     table.sort(out, function(a, b) return (a.name or "") < (b.name or "") end)
     return out
 end
@@ -353,7 +357,7 @@ end
 
 function Notes.Get(name)
     local key = name and ns.NameKey(name)
-    local rec = key and ns.db.notes and ns.db.notes[key]
+    local rec = key and Marks().notes and Marks().notes[key]
     return rec and rec.text or nil
 end
 
@@ -362,11 +366,11 @@ function Notes.Set(name, text)
     if not key then return end
     text = strtrim(text or "")
     if text == "" then
-        if ns.db.notes then ns.db.notes[key] = nil end
-        if ns.db.notes and not next(ns.db.notes) then ns.db.notes = nil end
+        if Marks().notes then Marks().notes[key] = nil end
+        if Marks().notes and not next(Marks().notes) then Marks().notes = nil end
     else
-        ns.db.notes = ns.db.notes or {}
-        ns.db.notes[key] = { name = name, text = ns.CutLetters(text, NOTE_MAX), t = GetServerTime() }
+        Marks().notes = Marks().notes or {}
+        Marks().notes[key] = { name = name, text = ns.CutLetters(text, NOTE_MAX), t = GetServerTime() }
     end
     if ns.UI and ns.UI.Refresh then ns.UI:Refresh() end
 end

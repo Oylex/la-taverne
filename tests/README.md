@@ -13,6 +13,7 @@ plays that out of the game, in a few seconds.
 ```
 luajit tests/run.lua                         every scenario, seeds 1 to 3 (a few seconds)
 luajit tests/run.lua --seeds 20              more seeds, for a change to the election
+luajit tests/run.lua --seed 1 --part 2/4       a quarter of the scenarios: run the four at the same time
 luajit tests/run.lua --only "busy" -v        one scenario, with its figures
 luajit tests/run.lua --seed 7 --only "busy" --trace   every relay event, to see why
 ```

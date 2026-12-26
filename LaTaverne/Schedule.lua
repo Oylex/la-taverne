@@ -118,7 +118,7 @@ local function MyKey() return ns.NameKey(ns.FullName("player")) end
 -- real: the real guild's groups even in test mode (their reminders still show, as chat lines).
 local function World(real)
     local guild
-    if real then guild = GetGuildInfo("player") else guild = ns.Guild:GetName() end
+    if real then guild = GetGuildInfo("player") else guild = ns.Guild:SavedName() end
     if not guild or guild == "" then return nil end
     local key = (ns.Guild:IsSandbox() and not real and "test:" or "") .. guild:lower()
     ns.db.sched = ns.db.sched or {}

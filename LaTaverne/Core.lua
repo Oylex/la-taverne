@@ -101,7 +101,7 @@ end
 -- is trusted, it's only a name and a time. nil while my guild isn't known yet.
 ns.SEEN_KEEP = 14 * 24 * 3600
 function ns.SeenMemory(field)
-    local mine = ns.Guild:GetName()
+    local mine = ns.Guild:SavedName()
     if not mine or mine == "" then return nil end
     local key = (ns.Guild:IsSandbox() and "test:" or "") .. mine:lower()
     ns.db[field] = ns.db[field] or {}

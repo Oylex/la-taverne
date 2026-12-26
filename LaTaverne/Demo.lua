@@ -7,8 +7,8 @@ ns.PerfMark("Demo")
 -- the window just asks these made-up answers instead. For the session: a /reload ends it.
 -- Every page shows made-up data only (groups, activities, availability, the alliance and its
 -- relays, recruiting, professions answers, auto-invite, the setup, the map's dots and zone
--- calls): only my own character, guild name and the game's own things (my party, the guild's
--- ranks) are real. The Guild relay tab hides (a diagnostic page). Works with or without test mode (the test badge and
+-- calls, my guild's name, my favorites and notes): only my own character and the game's own
+-- things (my party, the guild's ranks) are real. The Guild relay tab hides (a diagnostic page). Works with or without test mode (the test badge and
 -- the Debug tab hide while it's on).
 
 local Demo = ns.NewModule("Demo")
@@ -40,6 +40,7 @@ local NAMES = {
     { "Ursule Perrot", "DRUID" }, { "Valentin Royer", "PALADIN" }, { "Yvette Dufour", "ROGUE" },
     { "Axel Morvan", "HUNTER" }, { "Berenice Colin", "WARLOCK" },
 }
+local MY_GUILD, MY_TAG = "Les Compagnons de l'Aube", "AUBE"
 local ALLY_GUILD, ALLY_TAG = "Les Veilleurs du Nord", "VEIL"
 local DEMO_KEY = "k7Rq2vXm9TbL4wNe" -- (made up: shown on the Setup page)
 
@@ -267,6 +268,18 @@ local function Build()
             end
         end
     end
+    -- Online but not available (Availability page, under the available players); the last one
+    -- without La Taverne.
+    local onlineOthers = {}
+    for i = 1, 4 do
+        local p = Person()
+        local e = { key = p.key, name = p.name, class = p.class, level = Level(math.random(-10, 0)),
+            tier = i <= 3 and "addon" or "none" }
+        onlineOthers[#onlineOthers + 1] = e
+        if e.tier == "addon" then
+            guildUsers[#guildUsers + 1] = { name = e.name, class = e.class, level = e.level, seen = now - i * 60, online = true }
+        end
+    end
     for i = 1, 3 do
         local p = Person(i == 3 and ALLY_TAG or nil)
         if p.tag then
@@ -277,14 +290,6 @@ local function Build()
                 seen = now - i * 5400, online = false }
         end
     end
-    -- Online but not available (Availability page, under the available players).
-    local onlineOthers = {}
-    for i = 1, 4 do
-        local p = Person()
-        onlineOthers[#onlineOthers + 1] = { key = p.key, name = p.name, class = p.class, level = Level(math.random(-10, 0)),
-            tier = i <= 3 and "addon" or "none" }
-    end
-
     -- Auto-invite queue: a guildmate, an allied player, and a guildmate nothing is known of.
     local queue, invitees = {}, {}
     local function Invitee(tag)
@@ -385,15 +390,28 @@ local function Build()
     local mySettings = { dungeons = { [dungeons[1]] = true, [dungeons[2] or dungeons[1]] = true },
         any = {}, zones = {}, duration = ns.Players.DEFAULT_DURATION, note = Note("Demo: free after dinner, happy to help with quests") }
 
-    local myGuild = ns.Guild:GetName()
-    if not myGuild or myGuild == "" then myGuild = "La Taverne" end
+    -- My favorites (one online, one available, an allied player, one offline) and notes on two.
+    local marks = { favorites = {}, notes = {} }
+    local function Favorite(u, note)
+        if not u then return end
+        local key = ns.NameKey(u.name)
+        marks.favorites[key] = { name = u.name, class = u.class, level = u.level, tag = u.tag, seen = u.seen or now }
+        if note then marks.notes[key] = { name = u.name, text = note, t = now - 86400 } end
+    end
+    local freeMate
+    for _, a in ipairs(available) do if not a.tag and not a.afk then freeMate = freeMate or a end end
+    Favorite(onlineOthers[1])
+    Favorite(freeMate, Note("Demo: patient, explains the fights"))
+    Favorite(allyUsers[1])
+    Favorite(guildUsers[#guildUsers], Note("Demo: crafts for everyone, bring the materials"))
+
     return {
         mine = mine, invitation = invitation, others = others, available = available,
         guildUsers = guildUsers, allyUsers = allyUsers, onlineOthers = onlineOthers, queue = queue, recent = recent, invitees = invitees,
         relayed = relayed, candidates = candidates, recruiters = recruiters, dots = dots, calls = calls,
         relays = { guild = guildRelay, ally = allyRelay }, mySettings = mySettings,
         planned = planned, signups = signups, plannedTags = plannedTags,
-        myGuild = myGuild, myTag = ns.Alliance:GetTag(myGuild) or "TAV", started = now,
+        myGuild = MY_GUILD, myTag = MY_TAG, marks = marks, started = now,
     }
 end
 
@@ -477,6 +495,9 @@ local function PatchAll()
         for _, u in ipairs(data.guildUsers) do
             out[#out + 1] = { name = u.name, class = u.class, level = u.level, online = u.online ~= false }
         end
+        for _, e in ipairs(data.onlineOthers) do -- (the one without La Taverne; the others are above)
+            if e.tier == "none" then out[#out + 1] = { name = e.name, class = e.class, level = e.level, online = true } end
+        end
         return out
     end)
     Patch(ns.Presence, "AskWho", Nothing)
@@ -503,6 +524,9 @@ local function PatchAll()
 
     -- Alliance: my guild and one allied guild, the channel ready.
     local guilds = { { name = data.myGuild, tag = data.myTag }, { name = ALLY_GUILD, tag = ALLY_TAG } }
+    -- (The real Guild Info isn't read again: it would be followed as the made-up guild's.)
+    Patch(A, "Refresh", Nothing)
+    Patch(A, "UpdateWatch", Nothing)
     Patch(A, "IsActive", function() return true end)
     Patch(A, "IsLoaded", function() return true end)
     Patch(A, "GetGuilds", function() return guilds end)
@@ -708,6 +732,7 @@ local function PatchAll()
     -- guildmates as members, allies as heard from. Real players as before.
     local byKey = {}
     for _, u in ipairs(data.guildUsers) do byKey[ns.NameKey(u.name)] = { u = u } end
+    for _, e in ipairs(data.onlineOthers) do byKey[e.key] = byKey[e.key] or { u = e } end
     for _, u in ipairs(data.allyUsers) do byKey[ns.NameKey(u.name)] = { u = u, ally = true } end
     for _, u in ipairs(data.invitees) do
         local key = ns.NameKey(u.name)
@@ -738,7 +763,11 @@ local function PatchAll()
         return realGuild(self, name)
     end)
 
-    -- The real guild's name shows, not test mode's (whose badge and Debug tab hide: ShowsSandbox).
+    -- My favorites and notes: the made-up ones, and those added meanwhile (never saved).
+    ns.demoMarks = data.marks
+
+    -- A made-up guild, not mine nor test mode's (whose badge and Debug tab hide: ShowsSandbox).
+    -- What's saved by guild asks Guild:SavedName instead.
     -- (IsSandbox stays: messages already waiting still go to the test channel, not the guild.)
     Patch(ns.Guild, "GetName", function() return data.myGuild end)
 end
@@ -758,10 +787,7 @@ function Demo:Start()
         ns.Print(L["Demo mode: first remove your group, leave the one you joined, stop your availability, auto-invite and zone call."])
         return
     end
-    local realSandbox = ns.Guild.IsSandbox
-    ns.Guild.IsSandbox = function() return false end -- (the real guild's name, in Build)
     local ok, built = pcall(Build)
-    ns.Guild.IsSandbox = realSandbox
     if not ok or type(built) ~= "table" then
         ns.Print(format(L["Demo mode couldn't start: %s"], tostring(built)))
         return

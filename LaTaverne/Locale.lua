@@ -545,6 +545,8 @@ if GetLocale() == "frFR" then
     L["Demo: one run, then the next if all goes well"] = "Un tour, puis un autre si tout va bien"
     L["Demo: looking for a guild that raids on weekends"] = "Je cherche une guilde qui raid le week-end"
     L["Demo: my friends are in your guild"] = "Mes amis sont dans votre guilde"
+    L["Demo: patient, explains the fights"] = "Patient, explique les combats"
+    L["Demo: crafts for everyone, bring the materials"] = "Fabrique pour tout le monde, apportez les matériaux"
     L["Demo mode: the buttons do nothing."] = "Mode démo : les boutons ne font rien."
     L["Ending your group, availability and auto-invite on the side you're leaving..."] = "Fin de votre groupe, de votre disponibilité et de l'invitation automatique du côté que vous quittez..."
     L["Done: everything went out. Reload to finish switching test mode."] = "C'est fait : tout est parti. Rechargez pour terminer le changement de mode test."

@@ -390,6 +390,7 @@ local function NewNs(c)
     ns.Comm = NewComm(c)
     ns.Guild = Strict("Guild", {
         GetName = function() return c.guild end,
+        SavedName = function() return c.guild end,
         IsMyGuild = function(_, name) return type(name) == "string" and Strtrim(name):lower() == c.guild:lower() end,
         IsSandbox = function() return false end,
         Restricted = function() return false end,

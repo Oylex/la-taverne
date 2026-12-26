@@ -1375,6 +1375,100 @@ S[#S + 1] = { name = "addon: auto-invite: players' names, tags and tooltips", on
         return Errors(f, me, mate, ally)
     end }
 
+-- Demo mode, for screenshots: no page shows my real guild, its players, my favorites or my notes,
+-- and nothing done meanwhile is saved.
+S[#S + 1] = { name = "addon: demo mode: nothing real on the pages, nothing saved", once = true,
+    run = function(seed, opts)
+        local f, net = {}, Game.Net(seed)
+        local me = Player(net, opts, "Ann Tester", "Alpha", { modules = { autoinvite = true } })
+        local mate, ally = Player(net, opts, "Cam Tester", "Alpha"), Player(net, opts, "Bob Tester", "Beta")
+        me:Login() mate:Login() ally:Login()
+        net:Run(60)
+        local ns = me.ns
+        local db = ns.db
+        me:Call(ns.Favorites.Set, "Cam Tester", true)
+        me:Call(ns.Favorites.Set, "Bob Tester", true)
+        me:Call(ns.Notes.Set, "Cam Tester", "My real note")
+        -- What's saved about players and guilds, as text.
+        local function Saved()
+            local out = {}
+            for _, field in ipairs({ "favorites", "notes" }) do
+                for key, rec in pairs(db[field] or {}) do out[#out + 1] = field .. " " .. key .. " " .. tostring(rec.text) end
+            end
+            for _, field in ipairs({ "guildSeen", "allySeen", "sched" }) do
+                for key in pairs(db[field] or {}) do out[#out + 1] = field .. " " .. key end
+            end
+            table.sort(out)
+            return table.concat(out, ", ")
+        end
+        local function Strings(value, word, seen)
+            if type(value) == "string" then return value:lower():find(word, 1, true) ~= nil end
+            if type(value) ~= "table" or seen[value] then return false end
+            seen[value] = true
+            for k, v in pairs(value) do if Strings(k, word, seen) or Strings(v, word, seen) then return true end end
+            return false
+        end
+        local before = Saved()
+        me:Call(ns.Demo.Start, ns.Demo)
+        Check(f, ns.demo, "demo mode didn't start")
+
+        local REAL, told, texts = { "Alpha", "Beta", "[AL]", "[BE]", "Cam Tester", "Bob Tester", "My real note", "secret12" }, {}, 0
+        local function Look(page)
+            local function Text(w)
+                local text = w.IsVisible and w:IsVisible() and w.GetText and w:GetText()
+                if type(text) ~= "string" then return end
+                texts = texts + 1
+                for _, word in ipairs(REAL) do
+                    if text:find(word, 1, true) and not told[page .. word] then
+                        told[page .. word] = true
+                        f[#f + 1] = "the page " .. page .. " shows " .. word .. ": " .. text
+                    end
+                end
+            end
+            for _, w in ipairs(me.frames) do
+                Text(w)
+                for _, child in ipairs({ w:GetChildren() }) do Text(child) end
+            end
+        end
+        for _, tab in ipairs(ns.tabs) do
+            for _, page in ipairs(tab.pages or {}) do
+                me:Call(ns.UI.ShowPage, ns.UI, page)
+                if page == "network" then
+                    local p = ns.UI:Panel("network")
+                    p.open.offline = true
+                    me:Call(p.Refresh, p)
+                end
+                net:Run(1)
+                Look(page)
+            end
+        end
+        Check(f, texts > 300, "only " .. texts .. " texts read")
+
+        -- The made-up favorites and notes.
+        local all, online = ns.Favorites.All(), 0
+        for _, rec in ipairs(all) do
+            local m = ns.Guild:GetMember(rec.name)
+            if m and m.online then online = online + 1 end
+        end
+        Check(f, #all == 4 and online == 2, #all .. " favorites, " .. online .. " guildmates online")
+
+        -- A favorite, a note, every button, and the guild's news coming in.
+        me:Call(ns.Favorites.Set, "Mira Vallon", true)
+        me:Call(ns.Notes.Set, "Mira Vallon", "Made up")
+        Check(f, ns.Favorites.Is("Mira Vallon") and ns.Notes.Get("Mira Vallon") == "Made up", "a favorite can't be added in demo mode")
+        me:Call(ns.UI.Toggle, ns.UI)
+        UseEverything(me)
+        me:Fire("GUILD_ROSTER_UPDATE", false)
+        me:Fire("PLAYER_GUILD_UPDATE", "player")
+        me:Call(ns.Recipes.SaveMine, ns.Recipes)
+        net:Run(60)
+        Check(f, Saved() == before, "saved before: " .. before .. "; after: " .. Saved())
+        for _, word in ipairs({ "compagnons", "veilleurs", "mira vallon" }) do
+            Check(f, not Strings(me.env.LaTaverneDB, word, {}), "saved from demo mode: " .. word)
+        end
+        return Errors(f, me, mate, ally)
+    end }
+
 -- Professions -------------------------------------------------------------------------------------
 
 -- Players with a small recipe list (Alchemy, IDs 1001 to 1010) already saved; knows: those a

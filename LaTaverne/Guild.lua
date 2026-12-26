@@ -95,6 +95,13 @@ function Guild:GetName()
     return (GetGuildInfo("player"))
 end
 
+-- The name things are saved under: my guild's own one, even in demo mode (whose made-up guild
+-- GetName gives: nothing may be saved as that guild's).
+function Guild:SavedName()
+    if self:IsSandbox() then return ns.db.dev.guildName end
+    return (GetGuildInfo("player"))
+end
+
 -- Game restrictions (combat, boss, Mythic+, PvP match, some maps): while one is on, the game
 -- blocks reading the Guild Info (ADDON_ACTION_BLOCKED) and the read comes back empty.
 function Guild:Restricted()

@@ -621,6 +621,10 @@ local function NewEnv(self)
             self.printed[#self.printed + 1] = table.concat(parts, " ")
         end,
         RunNextFrame = function(fn) net:After(0, fn, self) end,
+        GameTime_GetFormattedTime = function(hour, minute, wantAMPM) -- (the 12-hour clock, as GetCVarBool says)
+            local text = string.format("%d:%02d", (hour + 11) % 12 + 1, minute)
+            return wantAMPM and text .. (hour < 12 and " AM" or " PM") or text
+        end,
         date = function(f, t) return os.date(f or "%c", t or (SERVER_BASE + math.floor(net.now))) end,
         time = function(t) return t and os.time(t) or SERVER_BASE + math.floor(net.now) end,
         GetTime = function() return net.now end,

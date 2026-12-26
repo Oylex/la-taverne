@@ -459,7 +459,7 @@ function Recipes:SaveMine()
     if not ready then return false, "not ready" end
     -- In a guild whose name the game hasn't given yet (a slow login): saved a little later, not
     -- without its guild (an alt saved with no guild never answers).
-    local guild = ns.Guild:InGuild() and ns.Guild:GetName() or nil
+    local guild = ns.Guild:InGuild() and ns.Guild:SavedName() or nil
     if ns.Guild:InGuild() and not guild then
         ScheduleSave(10)
         return false, "no guild yet"
@@ -622,7 +622,7 @@ end
 -- Whose answers these are: my guild (test mode's apart). The saved variables are the account's:
 -- a character in another guild, not allied, must not see (nor drop) this guild's answers.
 local function CacheScope()
-    return (ns.Guild:IsSandbox() and "test:" or "") .. (ns.Guild:GetName() or "")
+    return (ns.Guild:IsSandbox() and "test:" or "") .. (ns.Guild:SavedName() or "")
 end
 
 -- Too many recipes and professions kept: the one searched longest ago goes.
