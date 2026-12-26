@@ -1761,6 +1761,21 @@ local function EnsureGroupRow(row)
     end
 end
 
+-- A row with nothing to click: its status alone, in the button's place (not above a button that
+-- isn't there).
+function Planned.JustSay(row, l, text)
+    row.button:Hide()
+    row.status:ClearAllPoints()
+    row.status:SetPoint("RIGHT", row.button, "RIGHT", 0, 0)
+    row.status:SetText(text)
+    -- Wider than the button ("Vous êtes dans ce groupe"): the spots move left to make room.
+    local width = math.ceil(row.status:GetStringWidth())
+    if width > row.button:GetWidth() then
+        row.rightMargin = width + 16 + 8
+        FillListingRow(row, l)
+    end
+end
+
 local function InitGroupRow(row, l, invite)
     EnsureGroupRow(row)
     local reply = ns.Groups:GetInviteReply(l.id)
@@ -1782,20 +1797,6 @@ local function InitGroupRow(row, l, invite)
     row.button:SetScript("OnClick", nil)
     row.decline:Hide()
 
-    -- The group I'm in: just said, in the button's place (the green My group button
-    -- at the top right of the list goes there).
-    local function JustSay(text)
-        row.button:Hide()
-        row.status:ClearAllPoints()
-        row.status:SetPoint("RIGHT", row.button, "RIGHT", 0, 0)
-        row.status:SetText(text)
-        -- Wider than the button ("Vous êtes dans ce groupe"): the spots move left to make room.
-        local width = math.ceil(row.status:GetStringWidth())
-        if width > row.button:GetWidth() then
-            row.rightMargin = width + 16 + 8
-            FillListingRow(row, l)
-        end
-    end
     if ns.Groups:IsMine(l) then
         -- (a shortcut to it, green like the My group button at the top)
         row.button:SetText("|cff20ff20" .. L["Your group"] .. "|r")
@@ -1805,8 +1806,7 @@ local function InitGroupRow(row, l, invite)
 
     if asInvite then
         if reply == "accepted" then
-            row.status:SetText("|cff20ff20" .. L["Accepted: the leader will invite you"] .. "|r")
-            row.button:Hide()
+            Planned.JustSay(row, l, "|cff20ff20" .. L["Accepted: the leader will invite you"] .. "|r")
             return
         end
         row.button:SetText(L["Accept"])
@@ -1834,7 +1834,8 @@ local function InitGroupRow(row, l, invite)
     end
 
     if ns.Groups:IsInvolved(l) then
-        JustSay("|cff20ff20" .. L["You're in this group"] .. "|r")
+        -- (the green My group button at the top right of the list goes there)
+        Planned.JustSay(row, l, "|cff20ff20" .. L["You're in this group"] .. "|r")
         return
     end
 
@@ -1860,9 +1861,9 @@ local function InitGroupRow(row, l, invite)
     local state = ns.Groups:GetState(l)
     row.button:SetText(L["Join"])
     if state == "running" or state == "full" then
-        -- Nothing to do with it: no greyed-out button, the state says it.
-        row.status:SetText("|cff808080" .. (state == "running" and L["In progress"] or L["Full"]) .. "|r")
-        row.button:Hide()
+        -- Nothing to do with it: no greyed-out button. (The state is after the title: only what
+        -- became of my request is said here.)
+        Planned.JustSay(row, l, row.status:GetText() or "")
     elseif JoinBlocked() and not CanRemoveMineFirst() then
         row.button:Disable()
         row.button.tooltip = { L["Join"], "|cffff4040" .. JoinBlocked() .. "|r" }
@@ -1945,8 +1946,7 @@ function Planned.InitPlannedRow(row, l, rec)
 
     if state == "leader" then
         if l.cancelled then
-            Say("|cffff4040" .. L["Cancelled"] .. "|r")
-            row.button:Hide()
+            Planned.JustSay(row, l, "|cffff4040" .. L["Cancelled"] .. "|r")
             return
         end
         if due then
@@ -1962,8 +1962,7 @@ function Planned.InitPlannedRow(row, l, rec)
         return
     end
     if l.cancelled then
-        Say("|cffff4040" .. L["Cancelled"] .. "|r")
-        row.button:Hide()
+        Planned.JustSay(row, l, "|cffff4040" .. L["Cancelled"] .. "|r")
         return
     end
     -- Its time has come and the leader hasn't started it: waiting, or (leader offline, or 5 min
@@ -2047,13 +2046,11 @@ function Planned.InitPlannedRow(row, l, rec)
         return
     end
     if state == "declined" then
-        Say("|cffff4040" .. L["Declined"] .. "|r")
-        row.button:Hide()
+        Planned.JustSay(row, l, "|cffff4040" .. L["Declined"] .. "|r")
         return
     end
     if state == "leaving" then
-        Say("|cff808080" .. L["Withdrawing..."] .. "|r")
-        row.button:Hide()
+        Planned.JustSay(row, l, "|cff808080" .. L["Withdrawing..."] .. "|r")
         return
     end
     -- Not signed up: with the roles ticked at the top of the list.

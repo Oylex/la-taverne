@@ -984,6 +984,21 @@ S[#S + 1] = { name = "addon: a group's bosses are counted, for everyone", once =
         net:Run(300)
         Boss(c, 2756, true)
         Expect("1/5", "the first boss again: a new run")
+        -- Its row while in progress: said once, after the title, and nothing in the missing button's place.
+        d.ns.Groups:GetListings()[1].started = true
+        d.ns.db.showBusy = true
+        d:Call(d.ns.UI.Toggle, d.ns.UI)
+        d:Call(d.ns.UI.ShowPage, d.ns.UI, "browse")
+        local shown = 0
+        for _, w in ipairs(d.frames) do
+            if w.leader and w.status and w.title and w:IsVisible() and w.leader:GetText():find("Cam Tester", 1, true) then
+                shown = shown + 1
+                Check(f, w.title:GetText():find(d.ns.L["In progress"], 1, true), "no state after the title: " .. w.title:GetText())
+                Check(f, not w.button:IsShown() and w.status:GetText() == "", "said twice: " .. w.status:GetText())
+            end
+        end
+        Check(f, shown == 1, shown .. " rows for the group in progress")
+        d:Call(d.ns.UI.Toggle, d.ns.UI)
         -- In the list and in its tooltip.
         local lines, tip = {}, d.env.GameTooltip
         tip.AddLine = function(_, text) lines[#lines + 1] = tostring(text) end
