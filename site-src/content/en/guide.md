@@ -53,9 +53,9 @@ Set a day and a time, players sign up even while you're offline, and one click i
 
 !shot 03-groups-later | Planning a group: Later, then the day and the time | The same form with Later chosen: once or every week, the day, the time, and a Plan group button
 
-!shot 04-groups-planned | Planned groups in the list | Five planned groups under the Planned heading, each with its date, leader, roles still needed and a Sign up, Withdraw or Manage button
+!shot 04-groups-planned | Planned groups in the list | Four planned groups under the Planned heading, each with its date, leader, roles still needed and a Sign up, Withdraw or Manage button
 
-!shot 05-planned-page | A weekly planned group's page: the days, the time, the co-leader and who is coming | A planned group's page: next date, co-leader menu, weekdays and time, roles still missing and the list of who is coming
+!shot 05-planned-page | A planned group's page: the day, the time, the co-leader and who signed up | A planned group's page: its date, the co-leader menu, a new day or time, the roles still missing, then the players coming, the backups and those to answer, with Accept, Backup and Decline
 
 ### Browse and join {#join data-menu="1"}
 
@@ -144,7 +144,7 @@ See where your guildmates, allies and group are on the world map.
 - To show or hide the dots: the lynx tab on the world map, or **Options > Map**.
 - Zoomed out to Azeroth, the dots of both continents show together.
 
-!shot 14-map-dots | The map: guildmates as dots, and the calls around them | Silverpine Forest map with class-colored player dots; four carry a colored ring and an icon: a hard quest, an attack, a campfire, and a player available for quests
+!shot 14-map-dots | The map: guildmates and allies as dots, and the calls around them | Silverpine Forest map with class-colored player dots; four carry a colored ring and an icon: a hard quest, an attack, a campfire, and a player available for quests
 
 ### Zone calls {#zone-calls data-menu="1"}
 

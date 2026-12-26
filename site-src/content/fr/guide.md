@@ -51,9 +51,9 @@ Choisissez un jour et une heure, les joueurs s'inscrivent même quand vous êtes
 
 !shot 03-groups-later | Planifier un groupe : Plus tard, puis le jour et l'heure | Le même formulaire avec Plus tard : une fois ou chaque semaine, le jour, l'heure, et un bouton Planifier le groupe
 
-!shot 04-groups-planned | Les groupes planifiés dans la liste | Cinq groupes sous le titre Planifiés, chacun avec sa date, son chef, les rôles qui manquent et un bouton S'inscrire, Se retirer ou Gérer
+!shot 04-groups-planned | Les groupes planifiés dans la liste | Quatre groupes sous le titre Planifiés, chacun avec sa date, son chef, les rôles qui manquent et un bouton S'inscrire, Se retirer ou Gérer
 
-!shot 05-planned-page | La page d'un groupe planifié chaque semaine : les jours, l'heure, le co-chef et ceux qui viennent | Page d'un groupe planifié : prochaine date, choix du co-chef, jours et heure, rôles qui manquent et liste de ceux qui viennent
+!shot 05-planned-page | La page d'un groupe planifié : le jour, l'heure, le co-chef et les inscrits | Page d'un groupe planifié : sa date, le choix du co-chef, un nouveau jour ou une nouvelle heure, les rôles qui manquent, puis ceux qui viennent, les réserves et ceux à qui répondre, avec Accepter, Réserve et Refuser
 
 ### Parcourir et rejoindre {#join data-menu="1"}
 
@@ -142,7 +142,7 @@ Voyez où sont votre guilde, les alliés et votre groupe sur la carte du monde.
 - Pour afficher ou cacher les points : l'onglet lynx sur la carte du monde, ou **Options > Carte**.
 - En vue d'Azeroth, les points des deux continents s'affichent ensemble.
 
-!shot 14-map-dots | La carte : les membres de la guilde en points, et les appels autour d'eux | Carte de la Forêt des Pins argentés avec les joueurs en points de la couleur de leur classe ; quatre ont un cercle de couleur et une icône : quête difficile, attaque, feu de camp et joueur disponible pour des quêtes
+!shot 14-map-dots | La carte : la guilde et les alliés en points, et les appels autour d'eux | Carte de la Forêt des Pins argentés avec les joueurs en points de la couleur de leur classe ; quatre ont un cercle de couleur et une icône : quête difficile, attaque, feu de camp et joueur disponible pour des quêtes
 
 ### Appels de zone {#zone-calls data-menu="1"}
 

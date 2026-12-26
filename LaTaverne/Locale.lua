@@ -542,6 +542,7 @@ if GetLocale() == "frFR" then
     L["Demo: elite quest chain"] = "Suite de quêtes élites"
     L["Demo: everyone welcome"] = "Tout le monde est bienvenu"
     L["Demo: tomorrow evening, quests shared"] = "Demain soir, quêtes partagées"
+    L["Demo: every week, same team"] = "Chaque semaine, même équipe"
     L["Demo: one run, then the next if all goes well"] = "Un tour, puis un autre si tout va bien"
     L["Demo: looking for a guild that raids on weekends"] = "Je cherche une guilde qui raid le week-end"
     L["Demo: my friends are in your guild"] = "Mes amis sont dans votre guilde"

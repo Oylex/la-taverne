@@ -45,7 +45,9 @@ S[#S + 1] = { name = "files: every text has its French, with the same %s and %d"
                 for line in (Read(opts.addonDir .. "/" .. file) .. "\n"):gmatch("(.-)\n") do
                     n = n + 1
                     if not line:match("^%s*%-%-") then
-                        for literal in line:gsub('\\"', "\1"):gmatch('%f[%w_]L%[("[^"]*")%]') do
+                        -- (Note("Demo: ..."): demo mode's made-up notes, looked up in L by Note)
+                        local text = line:gsub('\\"', "\1"):gsub('%f[%w_]Note%(("Demo: [^"]*")%)', "L[%1]")
+                        for literal in text:gmatch('%f[%w_]L%[("[^"]*")%]') do
                             local key = loadstring("return " .. literal:gsub("\1", '\\"'))()
                             if not seen[key] then
                                 seen[key] = true
