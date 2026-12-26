@@ -12,6 +12,9 @@ gets a linked thumbnail), and its two captions in one centered paragraph without
 `diff README.md CURSEFORGE.md` must show only those lines. In the French text of these two files (not Locale.lua), the space before : ; ! ?
 is a non-breaking space (U+00A0), so the sign never wraps alone onto the next line.
 
+The web guide (lataverne.oylex.com): its text is in `site-src/`, the pages in `site/fr/` and `site/en/` are
+generated from it (`site-src/README.md`). A change players can see goes there too, in both languages.
+
 ## Before opening a pull request
 
 Both checks must pass. GitHub runs them on every push and pull request too.
@@ -30,6 +33,9 @@ Both checks must pass. GitHub runs them on every push and pull request too.
    file's main chunk: the whole file doesn't load). The simulator is needed for any change
    to `Relay.lua` or `Schedule.lua`, and to what they call in `Comm.lua`. For a change to the election, run more
    seeds (`--seeds 20`). How it works: `tests/README.md`.
+
+A change to a message between players: also `tests/mixed_versions.lua`, this version against real older
+ones (how: its first lines).
 
 Neither replaces trying the change in game (`/console scriptErrors 1`, then `/taverne errors`).
 

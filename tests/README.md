@@ -90,6 +90,13 @@ real game has. A name missing there is missing in the fake game too, so a misspe
 `sim/files.lua` (`--only files:`): every `L["..."]` has its French in `Locale.lua` with the same `%s`
 and `%d`, no text is translated twice differently, and `README.md` and `CURSEFORGE.md` say the same.
 
+## With older versions
+
+`mixed_versions.lua` plays this version against real older ones in the same fake game: groups,
+sign-ups, availability, calls and chat both ways, one relay per guild, and the old version's saved
+data opened by this one. For any change to a message between players. `run.lua` and GitHub don't run
+it: it needs the old versions taken out of git first (how: the top of the file).
+
 ## Known limitations
 
 A `KNOWN` scenario shows something the relay doesn't handle yet. It's printed and never fails the

@@ -1444,6 +1444,10 @@ S[#S + 1] = { name = "addon: demo mode: nothing real on the pages, nothing saved
         end
         Check(f, texts > 300, "only " .. texts .. " texts read")
 
+        for _, l in ipairs(ns.Groups:GetListings()) do
+            Check(f, not ns.IsBattleground(l.dungeon), "a made-up dungeon group is for a battleground: " .. l.dungeon)
+        end
+
         -- The made-up favorites and notes.
         local all, online = ns.Favorites.All(), 0
         for _, rec in ipairs(all) do

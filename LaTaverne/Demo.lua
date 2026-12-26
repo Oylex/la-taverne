@@ -73,7 +73,7 @@ local function NearDungeons(count)
     local level = UnitLevel("player") or 60
     local list = {}
     for _, d in ipairs(ns.Dungeons) do
-        if d.min and d.max and not d.test and ns.DungeonShown(d) and ns.DungeonSize(d.key) == 5 then
+        if d.min and d.max and not d.test and not d.raid and not d.bg and ns.DungeonShown(d) and ns.DungeonSize(d.key) == 5 then
             list[#list + 1] = d
         end
     end

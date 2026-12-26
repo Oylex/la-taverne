@@ -19,6 +19,7 @@ ignore:
   - CLAUDE.md
   - tests
   - site
+  - site-src
   - LICENSE
 
 # Release notes for CurseForge and GitHub: the notes of the version being tagged.
