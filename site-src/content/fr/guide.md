@@ -34,7 +34,7 @@ Choisissez ce que vous voulez faire et les rôles qu'il vous faut ; les joueurs 
 - **Champs de bataille :** Goulet des Chanteguerres, Bassin Arathi, Îles des Sombrelances et Vallée d'Alterac, publiés ou planifiés comme un donjon, dès leur premier niveau, à 5 joueurs au maximum (le plus que le jeu met en file ensemble).
 - **Activités :** les groupes qui ne sont pas des donjons (quêtes, boss mondiaux, farm, JcJ, autre). Donnez-lui un titre, une zone si vous voulez, et une taille de 2 à 40 (au-delà de 5, un raid).
 
-!shot 02-groups-create | Créer un groupe : le donjon, les rôles recherchés, une note et les options | Formulaire Créer un groupe : type, donjon avec 22 candidats potentiels en ligne, mon rôle, les rôles recherchés, une note, deux options cochées et les membres du groupe
+!shot 02-groups-create | Créer un groupe : le donjon, les rôles recherchés, une note et les options | Formulaire Créer un groupe : type, maintenant ou plus tard, donjon, mon rôle, les rôles recherchés, une note, deux options et les membres du groupe
 
 ### Groupes planifiés {#planned data-menu="1"}
 
@@ -49,7 +49,7 @@ Choisissez un jour et une heure, les joueurs s'inscrivent même quand vous êtes
 - Chacun reçoit un **rappel 10 minutes avant**. Au début, un clic invite tous les joueurs acceptés (un **co-chef** que vous choisissez peut le faire si vous êtes absent, ou un joueur peut **prendre la tête**). Les joueurs peuvent dire qu'ils seront en retard ou ne peuvent pas venir.
 - Vous êtes prévenu dans le chat quand quelque chose change pour vous, et ce qui a changé pendant votre absence s'affiche dans une petite fenêtre à la connexion.
 
-!shot 03-groups-later | Planifier un groupe : Plus tard, le jour, l'heure et les jours de la semaine | Le même formulaire avec Plus tard : chaque semaine le mardi et le samedi à 19:45, et un bouton Planifier le groupe
+!shot 03-groups-later | Planifier un groupe : Plus tard, puis le jour et l'heure | Le même formulaire avec Plus tard : une fois ou chaque semaine, le jour, l'heure, et un bouton Planifier le groupe
 
 !shot 04-groups-planned | Les groupes planifiés dans la liste | Cinq groupes sous le titre Planifiés, chacun avec sa date, son chef, les rôles qui manquent et un bouton S'inscrire, Se retirer ou Gérer
 
@@ -105,7 +105,7 @@ Dites que vous êtes libre, et laissez les chefs venir à vous.
 - Un `/reload` garde votre disponibilité ; une déconnexion y met fin. Peu avant la fin, une fenêtre propose **+15 min**, **+1 h** ou **Arrêter**.
 - **Déjà en groupe ?** Le bouton propose plutôt de publier un groupe pour le vôtre.
 
-!shot 10-availability-form | Le formulaire Je suis disponible | Formulaire Je suis disponible : rôles, donjons cochés dans une liste, durée de 15 minutes à sans limite, note et aperçu de ce que verront les chefs
+!shot 10-availability-form | Le formulaire Je suis disponible | Formulaire Je suis disponible : rôles, liste des donjons avec leurs niveaux, durée de 15 minutes à sans limite, note et aperçu de ce que verront les chefs
 
 ## Chat de guilde partagé {#chat}
 
@@ -142,7 +142,7 @@ Voyez où sont votre guilde, les alliés et votre groupe sur la carte du monde.
 - Pour afficher ou cacher les points : l'onglet lynx sur la carte du monde, ou **Options > Carte**.
 - En vue d'Azeroth, les points des deux continents s'affichent ensemble.
 
-!shot 14-map-dots | La carte : points de la guilde (anneau vert), des alliés (bleu) et de votre groupe (doré) | Carte des Paluns avec les joueurs en points de la couleur de leur classe, certains cerclés avec une icône d'appel de zone
+!shot 14-map-dots | La carte : les membres de la guilde en points, et les appels autour d'eux | Carte de la Forêt des Pins argentés avec les joueurs en points de la couleur de leur classe ; quatre ont un cercle de couleur et une icône : quête difficile, attaque, feu de camp et joueur disponible pour des quêtes
 
 ### Appels de zone {#zone-calls data-menu="1"}
 
@@ -180,7 +180,7 @@ Trouvez qui peut fabriquer un objet, et chuchotez-lui avec l'objet prêt.
 
 !shot 18-professions-answers | Une recette : ses composants, et qui peut la faire | Recettes à gauche ; à droite, la recette choisie, ses composants et les joueurs qui peuvent la faire, chacun avec une bulle pour chuchoter
 
-!shot 19-professions-search | Chercher dans toutes les recettes | Le mot bronz tapé dans la recherche, avec dessous les recettes trouvées dans plusieurs métiers
+!shot 19-professions-search | Chercher dans toutes les recettes, avec vos dernières recherches à côté | Le mot fiery tapé dans la recherche, avec dessous les recettes trouvées dans plusieurs métiers, et les dernières recherches à droite
 
 ## Invitation automatique {#auto-invite}
 
@@ -246,7 +246,7 @@ Une liste à gauche, une page à la fois à droite.
 
 Le bouton de la minicarte ouvre La Taverne ; un clic droit donne un menu rapide (publier un groupe, je suis disponible, appels rapides...). Les raccourcis se règlent dans les Options du jeu > Raccourcis > AddOns.
 
-!shot-small 27a-minimap-tooltip | L'infobulle du bouton de la minicarte | Infobulle du bouton de la minicarte : votre groupe et ses demandes, votre disponibilité, l'invitation automatique, le recrutement, les invitations et les groupes ouverts
+!shot-small 27a-minimap-tooltip | L'infobulle du bouton de la minicarte | Infobulle du bouton de la minicarte : votre groupe et ses demandes, les invitations, les groupes ouverts, le recrutement, l'invitation automatique et le canal de l'alliance
 
 !shot-small 27b-minimap-quick | Le menu du bouton de la minicarte | Menu du clic droit : recherche de groupe, mon groupe, je suis disponible, les trois appels rapides, métiers, recrutement, invitation automatique et options
 

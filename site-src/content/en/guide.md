@@ -36,7 +36,7 @@ Pick what you want to run and which roles you need; players ask to join, and La 
 - **Battlegrounds:** Warsong Gulch, Arathi Basin, Darkspear Islands and Alterac Valley, posted or planned like a dungeon, from their first level, by 5 players at most (the most the game queues together).
 - **Activities:** groups that aren't dungeons (quests, world bosses, farming, PvP, other). Give it a title, a zone if you like, and a size from 2 to 40 (above 5, a raid).
 
-!shot 02-groups-create | Create a group: the dungeon, the roles you need, a note and the options | Create a group form: kind, dungeon with 22 potential candidates online, my role, the roles looked for, a note, two ticked options and the party members
+!shot 02-groups-create | Create a group: the dungeon, the roles you need, a note and the options | Create a group form: type, now or later, the dungeon, my role, the roles looked for, a note, two options and the party's members
 
 ### Planned groups {#planned data-menu="1"}
 
@@ -51,7 +51,7 @@ Set a day and a time, players sign up even while you're offline, and one click i
 - Everyone in it gets a **reminder 10 minutes before**. At the start, one click invites everyone accepted (a **co-leader** you name can do it if you're away, or a player can **take the lead**). Players can say they'll be late or can't come.
 - You're told in chat when something changes for you, and what changed while you were offline shows in a small window when you log in.
 
-!shot 03-groups-later | Planning a group: Later, the day, the time and the weekdays | The same form with Later chosen: every week on Tuesday and Saturday at 19:45, and a Plan group button
+!shot 03-groups-later | Planning a group: Later, then the day and the time | The same form with Later chosen: once or every week, the day, the time, and a Plan group button
 
 !shot 04-groups-planned | Planned groups in the list | Five planned groups under the Planned heading, each with its date, leader, roles still needed and a Sign up, Withdraw or Manage button
 
@@ -107,7 +107,7 @@ Say you're free, and let the leaders come to you.
 - A `/reload` keeps it; a logout ends it. Shortly before it ends, a window offers **+15 min**, **+1 h** or **Stop**.
 - **Already in a party?** The button offers to post a group for your party instead.
 
-!shot 10-availability-form | The I'm available form | I'm available form: roles, dungeons ticked in a list, a duration from 15 minutes to no limit, a note and a preview of what leaders see
+!shot 10-availability-form | The I'm available form | I'm available form: roles, the list of dungeons with their levels, a duration from 15 minutes to no limit, a note and a preview of what leaders see
 
 ## Shared guild chat {#chat}
 
@@ -144,7 +144,7 @@ See where your guildmates, allies and group are on the world map.
 - To show or hide the dots: the lynx tab on the world map, or **Options > Map**.
 - Zoomed out to Azeroth, the dots of both continents show together.
 
-!shot 14-map-dots | The map: guild dots (green ring), allies (blue) and your group (gold) | Wetlands map with class-colored player dots, some ringed and carrying a zone call icon
+!shot 14-map-dots | The map: guildmates as dots, and the calls around them | Silverpine Forest map with class-colored player dots; four carry a colored ring and an icon: a hard quest, an attack, a campfire, and a player available for quests
 
 ### Zone calls {#zone-calls data-menu="1"}
 
@@ -182,7 +182,7 @@ Find who can craft something, and whisper them with the item ready.
 
 !shot 18-professions-answers | A recipe: its reagents, and who can make it | Recipes on the left; on the right the chosen recipe with its reagents and the players who can make it, each with a whisper bubble
 
-!shot 19-professions-search | Searching every recipe | The word bronz typed in the search box, with matching recipes from several professions below
+!shot 19-professions-search | Searching every recipe, with your last searches beside it | The word fiery typed in the search box, with matching recipes from several professions below, and the last searches on the right
 
 ## Auto-invite {#auto-invite}
 
@@ -248,7 +248,7 @@ A list on the left, one page at a time on the right.
 
 The minimap button opens La Taverne; right-click it for a quick menu (post a group, I'm available, quick calls...). Key bindings are in the game's Options > Key Bindings > AddOns.
 
-!shot-small 27a-minimap-tooltip | The minimap button's tooltip | Minimap button tooltip: your group and its requests, your availability, auto-invite, recruiting, invitations and open groups
+!shot-small 27a-minimap-tooltip | The minimap button's tooltip | Minimap button tooltip: your group and its requests, invitations, open groups, recruiting, auto-invite and the alliance channel
 
 !shot-small 27b-minimap-quick | The minimap button's menu | Right-click menu: Group finder, My group, I'm available, the three quick calls, professions, recruiting, auto-invite and options
 

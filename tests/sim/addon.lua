@@ -1424,8 +1424,14 @@ S[#S + 1] = { name = "addon: demo mode: nothing real on the pages, nothing saved
             return false
         end
         local before = Saved()
+        local dots, real = { guild = 0, ally = 0 }, ns.AllyMap.DemoDots
+        ns.AllyMap.DemoDots = function(self, list)
+            for _, d in ipairs(list) do dots[d.scope] = dots[d.scope] + 1 end
+            return real(self, list)
+        end
         me:Call(ns.Demo.Start, ns.Demo)
         Check(f, ns.demo, "demo mode didn't start")
+        Check(f, dots.guild > 0 and dots.ally > 0, "on the map: " .. dots.guild .. " guildmates, " .. dots.ally .. " allies")
 
         local REAL, told, texts = { "Alpha", "Beta", "[AL]", "[BE]", "Cam Tester", "Bob Tester", "My real note", "secret12" }, {}, 0
         local function Look(page)

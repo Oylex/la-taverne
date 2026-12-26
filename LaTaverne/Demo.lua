@@ -356,7 +356,8 @@ local function Build()
             dots[#dots + 1] = { key = ns.NameKey(u.name), name = u.name, scope = scope, m = dotZone, x = spot[1], y = spot[2],
                 c = u.class, l = u.level, guild = scope == "ally" and ALLY_GUILD or nil, tag = scope == "ally" and ALLY_TAG or nil }
         end
-        for i, u in ipairs(guildUsers) do if u.online and i % 2 == 0 then Dot(u, "guild") end end
+        -- (7 at most: the last spots are the allies')
+        for i, u in ipairs(guildUsers) do if u.online and i % 2 == 0 and n < 7 then Dot(u, "guild") end end
         for i, u in ipairs(allyUsers) do if u.online and i % 2 == 1 then Dot(u, "ally") end end
     end
 
