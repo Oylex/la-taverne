@@ -1947,7 +1947,8 @@ if GetLocale() == "frFR" then
 
     -- What's new 2.0.0 (draft, plan 22)
     L["Favorites"] = "Favoris"
-    L["Right-click a player to add them to your favorites: a star after their name, first in the Alliance tab, and in the Group finder while they're online."] = "Clic droit sur un joueur pour l'ajouter à vos favoris : une étoile après son nom, en premier dans l'onglet Alliance, et dans la Recherche de groupe quand il est en ligne."
+    L["Favorites and notes"] = "Favoris et notes"
+    L["Right-click a player to add them to your favorites (a star after their name, first in the Alliance tab, and in the Group finder while they're online) or to write a note about them. Only you see both."] = "Clic droit sur un joueur pour l'ajouter à vos favoris (une étoile après son nom, en premier dans l'onglet Alliance, et dans la Recherche de groupe quand il est en ligne) ou écrire une note sur lui. Vous seul voyez les deux."
     L["Options: turn each part of La Taverne on or off, and set it up on its own page. Auto-invite is off unless you showed its tab."] = "Options : activez ou désactivez chaque partie de La Taverne, et réglez-la sur sa page. L'invitation automatique est désactivée, sauf si vous aviez affiché son onglet."
 
     -- Alliance tab: every player in one list (2.0.0)
