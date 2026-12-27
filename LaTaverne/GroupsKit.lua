@@ -2927,12 +2927,6 @@ function InitPlayerRow(row, e)
     local a = e.avail
     local tag = e.tag or (a and a.tag)
     local afk = a and a.afk and (" |cffff9900" .. L["(AFK)"] .. "|r") or ""
-    -- Their La Taverne version: shown only when it's older than mine; always in the tooltip.
-    local ver = ns.Comm:GetVersion(e.name)
-    local verText = ""
-    if ver and ns.version ~= "?" and ns.CompareVersions(ver, ns.version) < 0 then
-        verText = "  |cffff9900" .. L["(old version)"] .. "|r"
-    end
     -- An allied player: "not checked yet" or "disputed" after the name, the reason in the tooltip.
     local vouchMark = tag and ns.Vouch and ns.Vouch:Mark(e.name) or ""
     -- Also looking for a quest partner (a zone call): its icon after the name, the call in the
@@ -2940,11 +2934,12 @@ function InitPlayerRow(row, e)
     local pc = e.partnerCall
     local pk = pc and ns.Calls.Kind(pc.kind)
     local callMark = pk and (" |T" .. pk.icon .. ":14:14|t") or ""
+    -- (their La Taverne version: in the tooltip and on the Alliance tab, not here)
     -- A favorite: the star after the name. Offline (a favorite, from what was last seen): greyed.
     local star = ns.PlayerTip.Marks(e.name)
     local offline = e.tier == "offline"
     row.name:SetText((offline and ("|cff9d9d9d" .. e.name .. "|r" .. (tag and ("  |cff8fb8e8[" .. tag .. "]|r") or ""))
-        or NameText(e.name, e.class, tag)) .. star .. callMark .. vouchMark .. afk .. verText
+        or NameText(e.name, e.class, tag)) .. star .. callMark .. vouchMark .. afk
         .. (e.mine and ("  |cff40ff40" .. L["(you)"] .. "|r") or ""))
     local nameInfo = { class = e.class, level = e.level or (a and a.level), tag = tag, afk = a and a.afk,
         offline = offline or nil, seen = offline and e.seen or nil }
