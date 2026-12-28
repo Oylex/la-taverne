@@ -73,8 +73,11 @@ local WITNESSES = 2               -- players who saw it from the leader, to conf
 local WIRE_DEPTH = 6              -- tables in tables, at most, in a version's data as it comes
 local WIRE_MAX = 32768            -- bytes, about, of a version's data as it comes
 local RAW_EXTRA = 2048            -- bytes, about, a newer version's fields may add to what I keep
-local ANSWER_MIN, ANSWER_MAX = 1, 5     -- delay before answering a sync (s)
-local HEARD_FOR = 15              -- answers heard this recently count against answering again (s)
+local ANSWER_MIN, ANSWER_WINDOW = 1, 6  -- delay before answering a sync (s): AnswerDelay
+local ANSWER_CROWD = 100          -- players who may answer at once, about: the more, the later most of them wait
+local ANSWER_LEADER = 3           -- the leader is online: the others leave them this long to answer first (s)
+local ANSWER_SECOND_HAND = 2      -- my copy didn't come from the leader: those whose did go first (s)
+local HEARD_FOR = 15              -- versions heard this recently count for the number of my next one (s)
 local LEADER_RECHECK = 180        -- sign-ups not acknowledged: tried again this often while the leader is online
 local REMIND_BEFORE = 600         -- the first reminder, this long before the start (s)
 local START_WINDOW = 1800         -- not started this long after its start: the date is over (s)
@@ -563,7 +566,17 @@ end
 -- player: an answer comes on the guild and the alliance channels both. The leader's own counts as
 -- enough: nobody needs to answer after it. Times are server time: rec.heard is saved, and the
 -- game's GetTime starts again from the PC's boot.
+-- answered: the same, for this session's sync answers: who sent which version of a group last, and
+-- when (GetTime). An answer only helps the askers who were there to hear it: what counts is what was
+-- heard since the last of them asked (AnsweredSince), however long my own answer waits.
+local answered = {} -- [id] = { key = "rev:hash", who = { [player] = { at, weight } } }
 local function Heard(rec, rev, hash, weight, sender)
+    local a = answered[rec.id]
+    if not a or a.key ~= rev .. ":" .. hash then
+        a = { key = rev .. ":" .. hash, who = {} }
+        answered[rec.id] = a
+    end
+    a.who[sender and ns.NameKey(sender) or "?"] = { at = GetTime(), weight = weight or 1 }
     rec.heard = rec.heard or {}
     local k = rev .. ":" .. hash
     local h = rec.heard[k]
@@ -583,11 +596,15 @@ local function Heard(rec, rev, hash, weight, sender)
     rec.heard[k] = h
 end
 
-local function HeardEnough(rec, v, need)
-    local h = rec.heard and rec.heard[v.rev .. ":" .. v.hash]
-    if not h then return false end
-    local age = GetServerTime() - h.at
-    return age >= 0 and age <= HEARD_FOR and h.n >= need
+local function AnsweredSince(id, v, since)
+    local a = answered[id]
+    local n = 0
+    if a and a.key == v.rev .. ":" .. v.hash then
+        for _, e in pairs(a.who) do
+            if e.at >= since then n = n + e.weight end
+        end
+    end
+    return n >= WITNESSES
 end
 
 -- What I'd show: the version a player sees (confirmed if there is one).
@@ -1760,11 +1777,22 @@ end
 local syncHeard = {}
 local SYNC_SAME = 10 -- (s)
 -- Several players logging in at once each ask: everyone hears an answer, so one answer covers
--- every asker still waiting for it. answering[id] = the version an answer is waiting to send. A
--- group sent less than SYNC_GAP ago: the answer waits for the gap (never dropped: the asker may
+-- every asker still waiting for it. answering[id] = { v = the version an answer is waiting to send,
+-- since = when the last of its askers asked }. A group sent less than SYNC_GAP ago: the answer waits for the gap (never dropped: the asker may
 -- have joined after it). Several groups to answer: SYNC_SPREAD apart, not in the same second
 -- (the alliance channel refuses messages past a few a second: code 8).
 local answering = {}
+-- How long I wait before answering for a version. An answer takes a moment to be heard: with
+-- delays spread evenly, dozens of a big guild's players answered in that moment. So few draw a short
+-- delay and most a long one (a truncated exponential, as reliable multicast does): the first answers
+-- come alone, and the others hear them and stay quiet.
+local function AnswerDelay(v, leading)
+    if leading then return 0.3 + math.random() * 0.7 end
+    local late = 1 + math.log(math.max(math.random(), 1 / ANSWER_CROWD)) / math.log(ANSWER_CROWD) -- 0 to 1
+    return ANSWER_MIN + ANSWER_WINDOW * late
+        + ((Online(v.d.leader) or Online(v.d.co)) and ANSWER_LEADER or 0)
+        + (v.fl and 0 or ANSWER_SECOND_HAND)
+end
 local SYNC_GAP, SYNC_SPREAD = 10, 1.5 -- (s)
 local function OnSync(sender, p, isSelf)
     if isSelf or type(p) ~= "table" then return end
@@ -1777,7 +1805,8 @@ local function OnSync(sender, p, isSelf)
     if not w then return end
     local have = ParseHave(p.have)
     ResendTo(ns.NameKey(sender))
-    local spread = 0
+    local me = ns.FullName("player")
+    local list = {}
     for id, rec in pairs(w.recs) do
         local v = rec.cur
         local theirs = have[id]
@@ -1785,23 +1814,33 @@ local function OnSync(sender, p, isSelf)
         -- confirmed and its hash the higher: it wins everywhere)
         if v and (not theirs or theirs.rev < v.rev
             or (theirs.rev == v.rev and v.conf and theirs.hash < v.hash)) then
-            local leading = Leads(v.d, ns.FullName("player"))
-            if answering[id] ~= v then
-                answering[id] = v
-                -- The leader answers first; others wait, and stay quiet once two answers came.
-                local delay = leading and (0.3 + math.random() * 0.7) or (ANSWER_MIN + math.random() * (ANSWER_MAX - ANSWER_MIN))
-                delay = delay + spread
-                spread = spread + SYNC_SPREAD
-                if sentAt[id] then delay = math.max(delay, sentAt[id] + SYNC_GAP - GetTime()) end
-                C_Timer.After(delay, function()
-                    if answering[id] == v then answering[id] = nil end
-                    local now = w.recs[id]
-                    if not now or now.cur ~= v then return end
-                    if not leading and HeardEnough(now, v, WITNESSES) then return end
-                    SendVersion(now, v)
-                end)
+            if answering[id] and answering[id].v == v then
+                answering[id].since = t
+            else
+                list[#list + 1] = { id = id, v = v, leading = Leads(v.d, me), order = math.random() }
             end
         end
+    end
+    -- The groups I lead first (the others wait for me), the rest in any order: not everyone's
+    -- answers for the same group at the same time.
+    table.sort(list, function(a, b)
+        if a.leading ~= b.leading then return a.leading and true or false end
+        return a.order < b.order
+    end)
+    for i, e in ipairs(list) do
+        local id, v = e.id, e.v
+        local wait = { v = v, since = t }
+        answering[id] = wait
+        -- The leader answers first; others wait, and stay quiet once two answers came.
+        local delay = AnswerDelay(v, e.leading) + (i - 1) * SYNC_SPREAD
+        if sentAt[id] then delay = math.max(delay, sentAt[id] + SYNC_GAP - GetTime()) end
+        C_Timer.After(delay, function()
+            if answering[id] == wait then answering[id] = nil end
+            local now = w.recs[id]
+            if not now or now.cur ~= v then return end
+            if not e.leading and AnsweredSince(id, v, wait.since) then return end
+            SendVersion(now, v)
+        end)
     end
 end
 

@@ -542,6 +542,47 @@ S[#S + 1] = { name = "sched: several logins at once, no burst of answers",
         return fails
     end }
 
+S[#S + 1] = { name = "sched: a big guild, a login that lacks a day of groups gets few answers", once = true,
+    about = "70 players in two guilds hold 12 groups (half of their leaders offline). One who lacks "
+        .. "them all logs in: about two answers a group, not one from everyone who hasn't heard the "
+        .. "others yet, and not all in the same second; all confirmed before the catch-up ends",
+    run = function(seed, opts)
+        local w = World.new({ addonDir = opts.addonDir, seed = seed, trace = opts.trace,
+            modules = { "Schedule.lua" }, persist = true })
+        w:AddGuild("Alpha", "A")
+        w:AddGuild("Beta", "B")
+        local p = {}
+        for i = 1, 50 do p[i] = w:AddPlayer("Alpha", "Alpha" .. i) end
+        for i = 51, 70 do p[i] = w:AddPlayer("Beta", "Beta" .. i) end
+        for i, c in ipairs(p) do if i ~= 50 then c:Login(1) end end
+        w:Run(100)
+        local ids = {}
+        for i = 1, 12 do ids[i] = Post(p[i], 20 + i) w:Run(3) end
+        for i = 1, 6 do p[i]:Logout() end
+        w:Run(60)
+        local times = {}
+        local send = w.SendGuild
+        w.SendGuild = function(self, from, msgType, payload)
+            if msgType == "SCH" then times[#times + 1] = self.now end
+            return send(self, from, msgType, payload)
+        end
+        p[50]:Login(2)
+        w:Run(80)
+        local fails, most = {}, 0
+        for i, t in ipairs(times) do
+            local n = 0
+            for j = i, #times do if times[j] < t + 1 then n = n + 1 end end
+            most = math.max(most, n)
+        end
+        if #times > 28 then fails[#fails + 1] = #times .. " answers for 12 groups (28 at most)" end
+        if most > 12 then fails[#fails + 1] = most .. " answers in the same second (12 at most)" end
+        for _, id in ipairs(ids) do
+            local v = Cur(p[50], id)
+            if not (v and v.conf) then fails[#fails + 1] = "a group is missing or not confirmed" end
+        end
+        return fails
+    end }
+
 S[#S + 1] = { name = "sched: messages lost, a relog catches up",
     about = "10 % of deliveries lost: a player may miss a change (no timer re-sends it), and gets it "
         .. "back at their next login (two syncs: 10 s and 2 min after it)",
