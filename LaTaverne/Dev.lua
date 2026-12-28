@@ -42,7 +42,7 @@ end
 -- ended first, on the side I'm leaving, so that side stops showing them. The reload clears
 -- the rest: other players' groups and dots, the queues, the channels.
 local function EndForSwitch()
-    if ns.Groups:GetMine() then ns.Groups:Delist() end
+    if ns.Groups:GetMine() then ns.Groups:Delist("test mode switched") end
     ns.Players:Stop()
     ns.Invites:Stop()
     if ns.AllyMap.StopSharing then ns.AllyMap:StopSharing() end

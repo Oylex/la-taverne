@@ -1666,7 +1666,7 @@ local function SendRemovingMine(l, question, problem, send)
                 if CanRemoveMineFirst() then
                     -- (another group than the one I was asked about: not that one)
                     if ns.Groups:GetMine().id ~= mineId then return ns.Print(L["Remove your group first."]) end
-                    ns.Groups:Delist()
+                    ns.Groups:Delist("to join another group")
                 end
                 send()
             end },

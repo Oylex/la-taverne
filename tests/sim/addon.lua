@@ -749,6 +749,48 @@ S[#S + 1] = { name = "addon: my group stays when I leave its zone, and expires a
         return Errors(f, a, b)
     end }
 
+-- The same through the real create form, looking at the button at the top of the Group finder.
+S[#S + 1] = { name = "addon: an activity posted from the form: My group, in its zone and out, then an empty form", once = true,
+    run = function(seed, opts)
+        local net, a, b = Two(seed, opts)
+        local f, G, UI = {}, a.ns.Groups, a.ns.UI
+        a:Call(UI.Toggle, UI)
+        a:Call(UI.ShowPage, UI, "mygroup")
+        local form = UI:Panel("mygroup").form
+        form.activity, form.activityKey, form.myRole = true, "QUEST", "TANK"
+        form.title:SetText("Pont")
+        a:Call(form.Refresh, form)
+        local function Button(text)
+            for _, w in ipairs(a.frames) do
+                if w:IsVisible() and w:GetScript("OnClick") and w.GetText and w:GetText() and w:GetText():find(text, 1, true) then return w end
+            end
+        end
+        local post = Button("Post group")
+        Check(f, post and post:IsEnabled(), "no Post button to click: " .. tostring(post and post.why))
+        if post then a:Call(post.Click, post) end
+        net:Run(10)
+        local mine = G:GetMine()
+        Check(f, mine and mine.zone and mine.title == "Pont", "not posted with its zone")
+        local function Shown(when)
+            a:Call(UI.ShowPage, UI, "browse")
+            net:Run(1)
+            Check(f, G:GetMine() == mine and Button("My group") and not Button("Create a group"), when .. ": no My group button")
+            Check(f, #b.ns.Groups:GetListings() == 1, when .. ": the ally doesn't see it")
+        end
+        Shown("in its zone")
+        a.env.C_Map.GetBestMapForUnit = function() return 1436 end
+        a:Fire("ZONE_CHANGED_NEW_AREA")
+        net:Run(900)
+        Check(f, a.ns.MyZone() ~= mine.zone, "still in its zone")
+        Shown("15 minutes out of its zone")
+        a:Call(G.Delist, G)
+        a:Call(UI.ShowPage, UI, "mygroup")
+        Check(f, form.title:GetText() == "" and not form.activity, "the form still has the last group's fields")
+        local text = G:ListingText()
+        Check(f, text:find("QUEST  posted", 1, true) and text:find("QUEST  removed: by me", 1, true), "the debug report says: " .. text)
+        return Errors(f, a, b)
+    end }
+
 -- Join on a call: the caller's card, their click invites. Full, not the leader, an older version.
 S[#S + 1] = { name = "addon: joining someone from their zone call", once = true,
     run = function(seed, opts)

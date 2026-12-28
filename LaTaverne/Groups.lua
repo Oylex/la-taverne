@@ -243,6 +243,16 @@ function Groups:GetMine()
     return CharDB().listing
 end
 
+-- What happened to my last groups (posted, removed and why), saved per character, for the debug
+-- report: a group gone for no reason the player saw can be explained afterwards.
+local HISTORY_MAX = 12
+local function NoteMine(l, what)
+    local db = CharDB()
+    db.groupLog = db.groupLog or {}
+    table.insert(db.groupLog, { t = GetServerTime(), g = tostring(l.dungeon), w = what })
+    while #db.groupLog > HISTORY_MAX do table.remove(db.groupLog, 1) end
+end
+
 -- A group removed on its own (2 hours without starting, alone too long, in progress too long): its settings, kept so the
 -- create form opens filled in with them (UI), once. Per character, for half a day.
 local REPOST_KEEP = 12 * 60 * 60
@@ -1219,14 +1229,19 @@ end
 -- For /taverne debug: my group and whether it goes out.
 function Groups:ListingText()
     local l = self:GetMine()
-    if not l then return "My group: none" end
+    local history = {}
+    for _, e in ipairs(CharDB().groupLog or {}) do
+        history[#history + 1] = "\n    " .. date("%m-%d %H:%M:%S", e.t) .. "  " .. e.g .. "  " .. e.w
+    end
+    history = #history > 0 and ("\n  My last groups:" .. table.concat(history)) or ""
+    if not l then return "My group: none" .. history end
     local now = GetTime()
     return format("My group: %s, %s, %d members; listing last really sent %s; watched since %s; %s",
         tostring(l.dungeon), l.started and "in progress" or (self:IsOpen(l) and "open" or "closed"),
         (function() local n = 0 for _ in pairs(l.members or {}) do n = n + 1 end return n end)(),
         (listSent and listSent.id == l.id) and format("%d s ago", now - listSent.at) or "never",
         listWatch and format("%d s", now - listWatch.since) or "-",
-        listAlert and "sent as ALERT (was stuck)" or "normal priority")
+        listAlert and "sent as ALERT (was stuck)" or "normal priority") .. history
 end
 
 -- Every 15 s (the expiry ticker): my group's listing hasn't really gone out for STUCK_AFTER.
@@ -1401,7 +1416,7 @@ function Groups:SyncParty(quiet)
     local l = self:GetMine()
     if not l then return end
     if JoinedOtherParty(l) then
-        self:Delist()
+        self:Delist("I joined another party")
         ns.Print(L["You joined another party: your group was removed from La Taverne."])
         return
     end
@@ -1440,7 +1455,7 @@ end
 function Groups:Create(dungeon, roles, invites, note, composition, options)
     options = options or {}
     if not self:CanPost() then return end
-    if self:GetMine() then self:Delist() end
+    if self:GetMine() then self:Delist("another one posted") end
     -- A new group (posted, or handed to me): a removed group's settings aren't wanted any more.
     CharDB().repost = nil
     if ns.UI then ns.UI.repost = nil end
@@ -1489,6 +1504,7 @@ function Groups:Create(dungeon, roles, invites, note, composition, options)
         if not listing.members[entry.key] then listing.pending[entry.key] = entry end
     end
     CharDB().listing = listing
+    NoteMine(listing, options.handover and "handed to me" or "posted")
     UpdateState(listing)
     self:Broadcast()
     -- The game's group finder sound when I list a group (not when the lead is handed to me).
@@ -1501,9 +1517,11 @@ function Groups:Create(dungeon, roles, invites, note, composition, options)
     return true
 end
 
-function Groups:Delist()
+-- why: for the history in the debug report (in English).
+function Groups:Delist(why)
     local l = self:GetMine()
     if not l then return end
+    NoteMine(l, "removed: " .. (type(why) == "string" and why or "by me"))
     ns.Comm:Send("DELIST", { id = l.id })
     if l.allySent and ns.Alliance:IsActive() then ns.Comm:SendAlly("DELIST", { id = l.id }) end
     CharDB().listing = nil
@@ -1595,7 +1613,7 @@ OnBoth("HANDOVER_OK", function(sender, p, isSelf)
     if isSelf or not ns.IsMe(p.to) or not l or p.id ~= l.id then return end
     if not handover or handover.id ~= l.id or handover.to ~= ns.NameKey(sender) then return end
     handover = nil
-    Groups:Delist()
+    Groups:Delist("handed to the new leader")
     ns.Print(format(L["Your group passed to %s, the new party leader."], sender))
 end)
 
@@ -2119,7 +2137,7 @@ function Groups:OnLogin()
         if mine and (not mine.pending or (not mine.started and GetServerTime() - mine.created > MAX_AGE)) then
             -- Expired (a group in progress lasts as long as the party), or saved by an older
             -- version of the addon.
-            Groups:Delist()
+            Groups:Delist("expired, at login")
             ns.Print(L["Your group was up for 2 hours without starting: it was removed from La Taverne."])
         elseif mine then
             mine.size = ns.IsActivity(mine.dungeon) and ValidSize(mine.size) or ns.DungeonSize(mine.dungeon)
@@ -2165,7 +2183,7 @@ function Groups:OnLogin()
         local mine = Groups:GetMine()
         if mine and not mine.started and now - mine.created > MAX_AGE then
             KeepForRepost(mine)
-            Groups:Delist()
+            Groups:Delist("2 hours without starting")
             ns.Print("|cffff9900" .. L["Your group was up for 2 hours without starting: it was removed from La Taverne."] .. "|r "
                 .. L["If you still need players, open La Taverne: the form is filled in."])
             return
@@ -2187,7 +2205,7 @@ function Groups:OnLogin()
             end
             if mine.aloneSince and now - mine.aloneSince >= ALONE_MAX then
                 KeepForRepost(mine)
-                Groups:Delist()
+                Groups:Delist("everyone left the party")
                 ns.Print(L["Everyone left your party: your group was removed from La Taverne."] .. " "
                     .. L["If you still need players, open La Taverne: the form is filled in."])
                 return
@@ -2200,7 +2218,7 @@ function Groups:OnLogin()
             end
             if running >= RUNNING_MAX then
                 KeepForRepost(mine)
-                Groups:Delist()
+                Groups:Delist("in progress for 3 hours")
                 ns.Print(L["Your group was in progress for 3 hours: it was removed from La Taverne."] .. " "
                     .. L["If you still need players, open La Taverne: the form is filled in."])
                 return

@@ -1081,10 +1081,8 @@ local function BuildCreateForm(parent)
         -- My group says it went out (see BuildManageView).
         -- (no "posted" line: the group shows on My group at once)
 
-        wipe(f.extra)
-        f.error = nil
-        note:SetText("")
-        note:ClearFocus()
+        -- (emptied: its fields still there once the group is gone would look like editing it)
+        f:Reset()
     end
     post:SetScript("OnClick", function() OnPost() end)
 
@@ -1625,7 +1623,7 @@ function Planned.CheckPlanClash()
                     l.leader, G:Title(l)),
                 buttons = {
                     { text = L["Remove mine"], onClick = function()
-                        G:Delist()
+                        G:Delist("the planned group's other leader started it too")
                         UI:ShowGroup(theirs)
                     end },
                     { text = L["Keep both"] },
