@@ -23,6 +23,9 @@
 --   JOIN      looking -> the alliance for the allied guilds, the guild channel for their own guild:
 --             to (a list of guilds), note, class, level
 --   JOIN_OFF  looking -> that channel               not anymore (for those guilds)
+--   RCT_HOW   anyone -> alliance and own guild      just explained in guild chat how to find a recruiter
+--             (SayHow): nobody can again for HOW_AGAIN. RCT and JOIN repeat when (how, a server
+--             time) while that lasts, for those who logged in since.
 -- Each one again every HEARTBEAT while on; someone silent for EXPIRE is gone.
 local ADDON, ns = ...
 ns.PerfMark("Recruit")
@@ -35,6 +38,7 @@ local EXPIRE = 150
 local NOTE_MAX = 80
 local ASK_DELAY = 8            -- seconds after the alliance channel is ready: the login question
 local ANNOUNCE_AGAIN = 10 * 60 -- the same recruiter (or candidate) shows up again: popup only after this long
+local HOW_AGAIN = 10 * 60      -- the how-to in guild chat: once per this long for the whole alliance
 local LOGIN_HOLD = 15          -- Yes to the login question: the others hear it this long after (time to settle in)
 
 local recruiters = {} -- others: [key] = { key, name, guild, tag, inst, class, level, seen }
@@ -76,6 +80,7 @@ end
 local function ClassLevel(p)
     local _, class = UnitClass("player")
     p.class, p.level = class, UnitLevel("player")
+    p.how = Recruit:HowWait() > 0 and ns.db.recruitHowAt or nil
     return p
 end
 
@@ -288,6 +293,54 @@ function Recruit:StopJoin(reason)
     ns.Alliance:UpdateWatch()
     if reason then ns.Print(reason) end
     Changed()
+end
+
+-- The how-to -----------------------------------------------------------------------------------
+-- "Is a recruiter online?", asked in guild chat, often by someone without La Taverne: a button
+-- writes where to look, as a real guild chat line of mine (the shared guild chat takes it to the
+-- allied guilds). ns.db.recruitHowAt: when it was last said in the alliance (server time).
+
+function Recruit.HowText()
+    return L["To find a recruiter: get the La Taverne addon (CurseForge or WowUp), type /taverne and open the Recruiting tab (the letter). You'll see who's online and can whisper them."]
+end
+
+-- Seconds before anyone may say it again (0: now).
+function Recruit:HowWait()
+    local at = tonumber(ns.db.recruitHowAt)
+    if not at then return 0 end
+    return math.max(0, math.min(HOW_AGAIN, at + HOW_AGAIN - GetServerTime()))
+end
+
+local howWaiting = false -- the page shows it greyed (Tick brings it back)
+local function NoteHow(at)
+    at = math.min(tonumber(at) or 0, GetServerTime())
+    if at <= (tonumber(ns.db.recruitHowAt) or 0) or GetServerTime() - at >= HOW_AGAIN then return end
+    ns.db.recruitHowAt = at
+    howWaiting = true
+    Changed()
+end
+
+-- Why it can't be said now, nil when it can.
+function Recruit:HowBlocked()
+    local wait = self:HowWait()
+    if wait > 0 then
+        return format(L["Already explained in the alliance: again in %d min."], math.ceil(wait / 60))
+    end
+    local lockdown = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
+    if lockdown and select(2, pcall(lockdown)) == true then return L["Not during a boss fight."] end
+end
+
+function Recruit:SayHow()
+    if not ns.Alliance:IsActive() or self:HowBlocked() then return false end
+    if ns.Guild:IsSandbox() then
+        ns.AllyChat:SendTestGuildChat(self.HowText())
+    else
+        SendChatMessage(self.HowText(), "GUILD")
+    end
+    ns.Comm:Send("RCT_HOW", {})
+    ns.Comm:SendAlly("RCT_HOW", {})
+    NoteHow(GetServerTime())
+    return true
 end
 
 -- Others ------------------------------------------------------------------------------------
@@ -564,9 +617,12 @@ local function OnCandidateOff(sender, _, isSelf, scope)
 end
 
 for msgType, fn in pairs({ RCT = OnRecruiter, RCT_OFF = OnRecruiterOff, JOIN = OnCandidate, JOIN_OFF = OnCandidateOff }) do
-    when.On(msgType, function(sender, p, isSelf) fn(sender, p, isSelf, "guild") end)
-    when.OnAlly(msgType, function(sender, p, isSelf) fn(sender, p, isSelf, "ally") end)
+    when.On(msgType, function(sender, p, isSelf) if p.how then NoteHow(p.how) end fn(sender, p, isSelf, "guild") end)
+    when.OnAlly(msgType, function(sender, p, isSelf) if p.how then NoteHow(p.how) end fn(sender, p, isSelf, "ally") end)
 end
+local function OnHow(_, _, isSelf) if not isSelf then NoteHow(GetServerTime()) end end
+when.On("RCT_HOW", OnHow)
+when.OnAlly("RCT_HOW", OnHow)
 
 -- Timers and events -------------------------------------------------------------------------
 
@@ -603,6 +659,10 @@ local function Tick()
         end
         cannotTicks = 0
     end
+    if howWaiting and Recruit:HowWait() == 0 then
+        howWaiting = false
+        removed = true
+    end
     if removed then Changed() end
     ShowPending()
 end
@@ -621,6 +681,7 @@ local function CheckJoined()
 end
 
 function Recruit:OnLogin()
+    howWaiting = self:HowWait() > 0
     C_Timer.NewTicker(5, Tick)
     C_Timer.NewTicker(HEARTBEAT, function()
         if Recruit:IsRecruiting() or Recruit:IsJoinSent() then Recruit:Broadcast() end

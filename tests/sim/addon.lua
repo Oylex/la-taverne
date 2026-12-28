@@ -663,6 +663,45 @@ S[#S + 1] = { name = "addon: a zone call between two guilds, then ended",
         return Errors(f, a, b)
     end }
 
+-- "How to find a recruiter" in guild chat: one line, then nobody in the alliance can for 10 min,
+-- someone who logs in meanwhile included (a recruiter's messages say when).
+S[#S + 1] = { name = "addon: how to find a recruiter, in guild chat once per 10 min for the alliance",
+    run = function(seed, opts)
+        local net, a, b = Two(seed, opts)
+        local f = {}
+        local function Said(g)
+            local n, last = 0, nil
+            for _, s in ipairs(g.said) do if s[2] == "GUILD" then n, last = n + 1, s[1] end end
+            return n, last
+        end
+        local function Say(g) return g:Call(g.ns.Recruit.SayHow, g.ns.Recruit) end
+        b:Slash("recruit on")
+        net:Run(5)
+        a:Call(a.ns.UI.Toggle, a.ns.UI)
+        a:Call(a.ns.UI.ShowPage, a.ns.UI, "recruiting")
+        local how = a.ns.UI:Panel("recruiting").how
+        Check(f, how:IsShown() and how:IsEnabled(), "no button to click")
+        a:Call(how.Click, how)
+        a:Call(how.Click, how)
+        local n, text = Said(a)
+        Check(f, n == 1 and text and #text <= 255 and text:find("/taverne", 1, true), "clicked twice, said " .. n .. " times: " .. tostring(text))
+        Check(f, not how:IsEnabled(), "still clickable after the line")
+        net:Run(10)
+        Say(b)
+        Check(f, Said(b) == 0, "the allied guild says it again at once")
+        -- (later than the message itself: only the recruiter's repeats can tell)
+        local c = Player(net, opts, "Cam Tester", "Alpha")
+        c:Login()
+        net:Run(150)
+        Say(c)
+        Check(f, Said(c) == 0, "someone who logged in after says it again")
+        net:Run(460)
+        Check(f, how:IsEnabled(), "10 minutes later, still greyed")
+        Say(b)
+        Check(f, Said(b) == 1, "10 minutes later, the allied guild can't say it")
+        return Errors(f, a, b, c)
+    end }
+
 -- Join on a call: the caller's card, their click invites. Full, not the leader, an older version.
 S[#S + 1] = { name = "addon: joining someone from their zone call", once = true,
     run = function(seed, opts)

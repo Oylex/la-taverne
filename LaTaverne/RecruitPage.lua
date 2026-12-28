@@ -200,6 +200,10 @@ Fill = function()
     local K, R, A, p = Kit(), ns.Recruit, ns.Alliance, panel
     local y = -40
 
+    -- The how-to in guild chat: in an alliance only (without one, no tab to send anyone to).
+    p.how:SetShown(A:IsActive())
+    p.how:SetEnabled(R:HowBlocked() == nil)
+
     -- Recruiting for my guild: only for those who may invite, in an alliance (the others never
     -- see it: the page title's (i) says who can).
     local can = R:CanRecruitHere()
@@ -349,7 +353,21 @@ function ns.BuildRecruitPanel()
         L["Move a character from one guild of the alliance to another, without waiting for a recruiter by luck."],
         L["Members who may invite to the guild say they're available to recruit, until they log out. Players looking for a recruiter of a guild (an allied one, or their own) see them, are told when one becomes available, and whisper them."],
         L["Only members who may invite to the guild can recruit."],
-        L["Nothing is written in chat. Only the guilds you tick show your request, on their recruiters' page."] })
+        L["Your request isn't written in chat. Only the guilds you tick show your request, on their recruiters' page."] })
+
+    -- Someone asks in guild chat whether a recruiter is online: where to look, in one click. Its
+    -- tooltip shows the line first.
+    p.how = K.NewButton(p, L["Explain in guild chat"], 200, 22)
+    p.how:SetPoint("TOPRIGHT", -8, -8)
+    p.how:SetScript("OnClick", function() ns.Recruit:SayHow() Fill() end)
+    p.how:SetScript("OnEnter", function(self)
+        K.ShowTooltip(self, { L["Explain in guild chat"],
+            L["Someone asks if a recruiter is online? This writes in guild chat, for you, how to find one. Your allied guilds see it too."],
+            "\"" .. ns.Recruit.HowText() .. "\"",
+            ns.Recruit:HowBlocked() or L["Once every 10 minutes for the whole alliance."] })
+    end)
+    p.how:SetScript("OnLeave", GameTooltip_Hide)
+    if p.how.SetMotionScriptsWhileDisabled then p.how:SetMotionScriptsWhileDisabled(true) end
 
     -- Recruiting for my guild (placed by Fill): the header, its switch on the header's line, the
     -- candidates.
