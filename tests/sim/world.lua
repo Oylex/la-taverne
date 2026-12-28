@@ -268,14 +268,26 @@ local function NewComm(c)
         return true
     end
 
-    function comm:SendAlly(msgType, payload)
+    comm.CHANNEL_THROTTLE = 8
+    -- (faults.allyRefused: until then, the busy channel refuses the relayed lines, and their resend)
+    function comm:SendAlly(msgType, payload, _, _, _, _, onSent)
         if not c.allyReady then return false end
+        if msgType == "RCHAT" and (c.faults.allyRefused or 0) > w.now then
+            comm.lastSend = { parts = 1, bytes = 100 }
+            if onSent then
+                w:After(0.1, function() onSent(false, 8) end, c)
+                w:After(2.1, function() onSent("resent") end, c)
+                w:After(2.2, function() onSent(false, 8) end, c)
+            end
+            return true
+        end
         payload = payload or {}
         payload.g, payload.ver = c.guild, "sim"
         serial = serial + 1
         payload.n = math.random(1, 1000000) * 1000 + serial % 1000
         comm.lastSend = { parts = 1, bytes = 100 }
         w:SendAlly(c, msgType, payload)
+        if onSent then onSent(true) end
         return true
     end
 

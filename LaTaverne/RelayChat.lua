@@ -26,6 +26,8 @@ local BUFFER_AGE, BUFFER_MAX = 60, 40             -- guild lines kept
 local BUFFER_AGE_FIGHT, BUFFER_MAX_FIGHT = 180, 100 -- in or just after my fight: lines wait longer
 local COPY_WINDOW = 10        -- two copies of one line: their times differ by this much at most
 local EARLY_COPY_KEEP = 30    -- a copy heard before the guild line itself: kept this long
+local REFUSED_WAIT = 2        -- the game refused a line and its resend: sent again this much later
+local REFUSED_MAX = 3         -- ... this many times at most (then the others' gap fill)
 local BURST, REFILL = 8, 1    -- my own budget on the relay prefix: 8 at once, then 1 a second
 
 -- buffer: my guild's lines, oldest first (not mine: AllyChat.lua sends those):
@@ -51,6 +53,8 @@ local function Near(e, akey, t)
 end
 
 local function CountCovered(e)
+    if e.counted then return end -- (a refused line, sent again)
+    e.counted = true
     if e.by == "author" then
         stats.byAuthor = stats.byAuthor + 1
     elseif not e.runs then
@@ -74,7 +78,10 @@ local function Cover(author, text, t, by)
         end
     end
     for _, e in ipairs(buffer) do
-        if Matches(e, akey, key, t) then return end -- a second copy of a covered line
+        if Matches(e, akey, key, t) then -- a second copy of a covered line
+            e.others = true
+            return
+        end
     end
     -- No line with this text (yet): kept. Its own line usually comes a moment later
     -- (TakeEarlyCopy); a copy still unmatched after that covers another line (UseLeftovers).
@@ -148,7 +155,7 @@ end
 local function QueueDue()
     local now = GetTime()
     for _, e in ipairs(buffer) do
-        if not e.covered and not e.queued and e.due <= now then
+        if not e.covered and not e.queued and e.due <= now and (e.again or 0) <= now then
             e.queued = true
             queue[#queue + 1] = e
         end
@@ -170,12 +177,31 @@ local function Cost(e)
     return #e.text > 90 and 2 or 1
 end
 
+-- The game refused my line for good (the alliance channel busy: a login's burst of answers there), and
+-- nobody else passed it on meanwhile: still owed, I send it again a moment later. (Taken as sent, the
+-- allied guilds only got it once another player saw it missing: GAP_FILL, or never.)
+local function GiveBack(e)
+    if not jobs.chat.holding or e.by ~= "me" or e.others then return end
+    e.refused = (e.refused or 0) + 1
+    if e.refused > REFUSED_MAX then return end
+    e.covered, e.by = nil, nil
+    e.again = GetTime() + REFUSED_WAIT
+end
+
 -- One line to the allied guilds. waiting: lines still in my queue after it (q). gapFill: I'm
 -- not the holder, it missed this one.
 local function SendLine(e, waiting, gapFill)
     local payload = { a = e.author, m = e.text, c = e.class, id = e.guid, t = e.t, q = waiting or 0, rp = RP,
         gf = gapFill and 1 or nil }
-    if not ns.Comm:SendAlly("RCHAT", payload, "ALERT", true, PREFIX, true) then return false end
+    local resent = false
+    local function OnSent(ok, code)
+        if ok == "resent" then
+            resent = true
+        elseif not ok and (resent or code ~= ns.Comm.CHANNEL_THROTTLE) then
+            GiveBack(e)
+        end
+    end
+    if not ns.Comm:SendAlly("RCHAT", payload, "ALERT", true, PREFIX, true, OnSent) then return false end
     Measure("RCHAT", "chat", ns.Comm.lastSend.parts, ns.Comm.lastSend.bytes)
     local now = GetTime()
     if not e.covered then

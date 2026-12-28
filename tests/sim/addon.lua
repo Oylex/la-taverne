@@ -1205,24 +1205,25 @@ end)
 ChatCase("two filtered lines close together, each once", "**** one / **** two", function(Author, Relay, Wait)
     Relay("**** one", 0) Relay("**** two", 2) Wait(60) Author("darn two", 2) Author("darn one", 0)
 end)
-S[#S + 1] = { name = "addon: allied chat, a late line says when it was typed, not within the same minute", once = true,
+S[#S + 1] = { name = "addon: allied chat, a line over a minute late says when it was typed", once = true,
     run = function(seed, opts)
         local f = {}
         local _, a, b, r = Lines(seed, opts, function() end)
-        -- Sent at this second of a minute, typed 30 s before: has it the "typed at" note?
-        local function Noted(second)
+        -- Sent at this second of a minute, typed so long before: has it the "typed at" note?
+        local function Noted(second, late)
             local now = a.env.GetServerTime()
             a.net:Run((second - now) % 60 + 60)
             now = a.env.GetServerTime()
             local log = a.ns.db.allyLog
-            local text, from = "line at " .. second, #log
-            r.ns.Comm:SendAlly("RCHAT", { a = b.name, m = text, t = now - 30, c = "WARRIOR", rp = a.ns.Relay.RP })
+            local text, from = "line at " .. second .. ", " .. late .. " s late", #log
+            r.ns.Comm:SendAlly("RCHAT", { a = b.name, m = text, t = now - late, c = "WARRIOR", rp = a.ns.Relay.RP })
             a.net:Run(2)
             Check(f, #log == from + 1, text .. ": not shown once")
             return #log > from and log[#log].m:find("|cff808080", 1, true) ~= nil
         end
-        Check(f, not Noted(45), "a line typed in the same minute has the note")
-        Check(f, Noted(10), "a line typed the minute before has no note")
+        Check(f, not Noted(45, 30), "a line typed in the same minute has the note")
+        Check(f, not Noted(10, 30), "a line typed 30 s ago, the minute before, has the note")
+        Check(f, Noted(10, 75), "a line typed 75 s ago has no note")
         return Errors(f, a, b, r)
     end }
 ChatCase("the same line typed twice shows twice", "+1 / +1", function(Author, Relay, Wait)

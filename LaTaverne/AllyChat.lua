@@ -19,7 +19,8 @@ local L = ns.L
 
 local LOG_MAX = 200
 local LOG_AGE = 48 * 3600
-local LATE = 20 -- seconds: a line arriving this long after it was typed says when it was typed
+local LATE = 20 -- seconds: a line arriving this long after it was typed is late
+local SAY_LATE = 60 -- seconds: this late, it says when it was typed (less tells nothing worth reading)
 local INVITE_LATE = 60 -- seconds: a keyword typed longer ago than this isn't read by auto-invite
 local TAG_COLOR = "|cff8fb8e8"
 
@@ -519,9 +520,8 @@ local function Receive(author, payload, tag, relayed)
     local shown = SafeText(text)
     -- Held on the way (the sender was in a fight, where the game holds addon messages): say
     -- when it was typed. t: when they typed it (server time, same clock for everyone).
-    -- Not when that's still the minute it shows in: the same time as now would tell nothing.
     local typed, now = tonumber(payload.t), GetServerTime()
-    if typed and now - typed >= LATE and date("%H:%M", typed) ~= date("%H:%M", now) then
+    if typed and now - typed >= SAY_LATE then
         local note = payload.f and L["(typed at %s, in combat)"] or L["(typed at %s)"]
         shown = shown .. " |cff808080" .. note:format(date("%H:%M", typed)) .. "|r"
     end

@@ -1323,6 +1323,7 @@ end
 -- asked for it (a chat line). Receivers drop it if the first one came through (same message
 -- number). Comm.stats.resent counts them.
 local CHANNEL_THROTTLE = 8
+Comm.CHANNEL_THROTTLE = CHANNEL_THROTTLE
 local RESEND_DELAY = 2
 local SendOnChannel
 
@@ -1433,7 +1434,9 @@ local allySerial = 0
 -- Send to the allied guilds. Payload always gets the sender's guild name.
 -- noQueue: as for Comm:Send. prefix: Comm.RELAY_PREFIX or Comm.MAP_PREFIX for the relay,
 -- Comm.RECIPE_PREFIX for the recipes, nil otherwise. retry: send it once more if the game's channel throttle refuses it (chat lines).
-function Comm:SendAlly(msgType, payload, priority, noQueue, prefix, retry)
+-- onSent(ok, code): what the game did with it: true (took it all), false and why (refused a part;
+-- with retry, a refusal by the channel throttle is followed by "resent", then the resend's own).
+function Comm:SendAlly(msgType, payload, priority, noQueue, prefix, retry, onSent)
     if ns.reloadPending then return false end
     -- Watching with a borrowed setup: never a word on the alliance channel (nor queued for later).
     -- (In the alliance now, before the borrowed setup is dropped: mine counts.)
@@ -1449,7 +1452,10 @@ function Comm:SendAlly(msgType, payload, priority, noQueue, prefix, retry)
     -- kind: what the part watchers are told, with the payload's op when it has one ("RLY hold").
     local kind = type(payload.op) == "string" and (msgType .. " " .. payload.op) or msgType
     local e = NoteOut("ally", msgType, #text)
-    local opts = { kind = kind, retry = retry, onDone = e and function(ok, code) NoteDone(e, ok, code) end or nil }
+    local opts = { kind = kind, retry = retry, onDone = (e or onSent) and function(ok, code)
+        NoteDone(e, ok, code)
+        if onSent then onSent(ok, code) end
+    end or nil }
     if SendAllyText(text, priority, prefix, opts) then
         Trace("out", "ally", msgType, nil, #text, "sent", payload)
         return true
