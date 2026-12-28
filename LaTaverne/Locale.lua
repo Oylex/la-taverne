@@ -1948,6 +1948,8 @@ if GetLocale() == "frFR" then
     L["%s is in your favorites."] = "%s est dans vos favoris."
     L["Right-click: favorite, note, whisper."] = "Clic droit : favori, note, chuchoter."
     L["Favorites online (%d)"] = "Favoris en ligne (%d)"
+    L["Also in your zone (%d)"] = "Aussi dans votre zone (%d)"
+    L["in your zone"] = "dans votre zone"
     L["Last seen %s"] = "Vu %s"
 
     -- Allied lines that arrive late (feedback 2026-12-19)

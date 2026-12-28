@@ -18,7 +18,8 @@ Le premier onglet : les groupes qui cherchent des joueurs, les joueurs qui cherc
 - **Les rôles que vous pouvez jouer :** cochez-les une fois, ils servent quand vous rejoignez un groupe.
 - **Les filtres :** donjons, raids, champs de bataille ou activités, puis **Besoin d'un de mes rôles**, **À mon niveau** et **Dans ma zone** (seulement ce qui est dans la zone où vous êtes).
 - **La liste :** vos invitations, **En ce moment dans** votre zone (les appels et les joueurs disponibles sur place), **Groupes qui cherchent des joueurs**, puis **Joueurs qui cherchent un groupe**.
-- **Repliés dessous :** les groupes planifiés, les groupes en cours ou complets, et les appels ailleurs. Vos [favoris](#favorites) en ligne viennent en dernier.
+- **Repliés dessous :** les groupes planifiés, les groupes en cours ou complets, et les appels ailleurs. Ensuite vos [favoris](#favorites) en ligne, ceux de votre zone en premier.
+- **Aussi dans votre zone**, replié tout à la fin : les autres joueurs autour de vous qui partagent leur position sur la carte, pour leur chuchoter. Sans partage de votre position, vous n'êtes dans la liste de personne.
 - Survolez une ligne pour tout savoir.
 
 !shot 01-finder | La Recherche de groupe : groupes, joueurs disponibles et appels dans une seule liste | Fenêtre de La Taverne, onglet Recherche de groupe : les boutons et les appels rapides ronds en haut, les rôles et les filtres, puis la liste

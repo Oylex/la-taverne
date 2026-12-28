@@ -2939,7 +2939,8 @@ function InitPlayerRow(row, e)
     local star = ns.PlayerTip.Marks(e.name)
     local offline = e.tier == "offline"
     row.name:SetText((offline and ("|cff9d9d9d" .. e.name .. "|r" .. (tag and ("  |cff8fb8e8[" .. tag .. "]|r") or ""))
-        or NameText(e.name, e.class, tag)) .. star .. callMark .. vouchMark .. afk
+        or NameText(e.name, e.class, tag, nil, e.tier == "near" and tonumber(e.level) or nil)) .. star .. callMark .. vouchMark .. afk
+        .. (e.inZone and ("  |cff9fdf7f" .. L["in your zone"] .. "|r") or "")
         .. (e.mine and ("  |cff40ff40" .. L["(you)"] .. "|r") or ""))
     local nameInfo = { class = e.class, level = e.level or (a and a.level), tag = tag, afk = a and a.afk,
         offline = offline or nil, seen = offline and e.seen or nil }
@@ -2977,7 +2978,8 @@ function InitPlayerRow(row, e)
     -- (AFK, or without La Taverne: the whole line faded, so they read apart at a glance)
     row.player:SetAlpha((a and a.afk) and 0.5 or (e.tier == "none" and 0.6) or 1)
     -- (mine, on the Group finder: as the others see me, without buttons)
-    row.invite:SetShown(e.tier ~= "none" and not offline and not e.mine)
+    -- (near: only standing in my zone, they asked for nothing: Whisper alone)
+    row.invite:SetShown(e.tier ~= "none" and e.tier ~= "near" and not offline and not e.mine)
     row.whisper:SetShown(not offline and not e.mine)
     -- (offline: when last seen, in the invite button's place)
     row.noAddon:SetText(offline and (e.seen and format(L["Last seen %s"], ns.UIKit.Ago(e.seen)) or L["offline"])

@@ -773,6 +773,72 @@ S[#S + 1] = { name = "addon: joining another party removes my group and keeps it
         return Errors(f, a, b)
     end }
 
+-- "Also in your zone": who shares their place there, folded at the end; favorites in their own part.
+S[#S + 1] = { name = "addon: the Group finder ends with who else is in my zone, favorites apart", once = true,
+    run = function(seed, opts)
+        local f, net = {}, Game.Net(seed)
+        local a, b = Player(net, opts, "Ann Tester", "Alpha"), Player(net, opts, "Bob Tester", "Beta")
+        local c, d = Player(net, opts, "Cam Tester", "Alpha"), Player(net, opts, "Abe Tester", "Alpha")
+        for _, g in ipairs({ a, b, c, d }) do g:Login() end
+        net:Run(90)
+        local ns, UI = a.ns, a.ns.UI
+        a:Call(UI.Toggle, UI)
+        a:Call(UI.ShowPage, UI, "browse")
+        local p = UI:Panel("browse")
+        -- The list as one text: "Title: name, name | Title: ..."
+        local function List()
+            local out = {}
+            local _, list = a:Call(p.Build, p)
+            for _, e in ipairs(list) do
+                out[#out + 1] = e.separator and ("|" .. e.text .. ":") or (e.name .. (e.inZone and "*" or "") .. (e.tier == "near" and "~" or ""))
+            end
+            return table.concat(out, " ")
+        end
+        local function Has(text, what) local l = List() Check(f, l:find(text, 1, true), what .. ": " .. l) end
+        local function Not(text, what) local l = List() Check(f, not l:find(text, 1, true), what .. ": " .. l) end
+        Has("|Also in your zone (3):", "three players around me")
+        Not("Bob Tester", "it isn't folded")
+        ns.db.showNear = true
+        Has("|Also in your zone (3): Abe Tester~ Bob Tester~ Cam Tester~", "opened")
+        a:Call(p.Refresh, p)
+        local invites = 0
+        for _, w in ipairs(a.frames) do
+            if w:IsVisible() and w.GetText and w:GetText() == "Invite" then invites = invites + 1 end
+        end
+        Check(f, invites == 0, "an Invite button on players who asked for nothing")
+
+        -- Favorites: in their part, the one in my zone first, and not twice.
+        a:Call(ns.Favorites.Set, "Cam Tester", true)
+        a:Call(ns.Favorites.Set, "Abe Tester", true)
+        d.env.C_Map.GetBestMapForUnit = function() return 1436 end
+        d:Fire("ZONE_CHANGED_NEW_AREA")
+        net:Run(90)
+        -- (the page itself, not built again here)
+        Check(f, p.nearSig and not p.nearSig:lower():find("abe", 1, true), "the page didn't follow who left: " .. tostring(p.nearSig))
+        Has("|Favorites online (2): Cam Tester* Abe Tester |Also in your zone (1): Bob Tester~", "favorites")
+        ns.Groups:GetFilters().zone = true
+        Has("|Favorites online (1): Cam Tester* |Also in your zone (1): Bob Tester~", "only in my zone")
+        ns.Groups:GetFilters().zone = nil
+
+        -- Available: listed above, so not here; then sharing turned off: in no list.
+        b:Call(b.ns.Players.Apply, b.ns.Players, { roles = { TANK = true }, dungeons = {}, any = { dungeons = true }, zones = {} }, true)
+        net:Run(10)
+        Has("|Players looking for a group (1): Bob Tester", "available")
+        Not("Also in your zone", "listed twice")
+        b:Call(b.ns.Players.Stop, b.ns.Players)
+        net:Run(10)
+        Has("|Also in your zone (1): Bob Tester~", "no longer available")
+        b.ns.db.allyMap.share = false
+        b:Call(b.ns.AllyMap.SettingsChanged, b.ns.AllyMap)
+        net:Run(30)
+        Not("Bob Tester", "sharing is off")
+        a:Party({ "Cam Tester" }, "Ann Tester")
+        a:Call(ns.Favorites.Set, "Cam Tester", false)
+        net:Run(5)
+        Not("Cam Tester", "in my party")
+        return Errors(f, a, b, c, d)
+    end }
+
 -- The same through the real create form, looking at the button at the top of the Group finder.
 S[#S + 1] = { name = "addon: an activity posted from the form: My group, in its zone and out, then an empty form", once = true,
     run = function(seed, opts)

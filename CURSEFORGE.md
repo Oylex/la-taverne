@@ -48,7 +48,8 @@ The first tab. At the top: **Create a group** and **I'm available** (they turn g
 
 - **Right now in** your zone: calls and players available there.
 - **Groups looking for players**, then **Players looking for a group**.
-- Folded: planned groups, groups in progress or full, calls elsewhere. Your favorites online come last.
+- Folded: planned groups, groups in progress or full, calls elsewhere. Then your favorites online, those in your zone first.
+- **Also in your zone**, folded at the very end: the other players around you who share their position on the map.
 
 The filters: dungeons, raids, battlegrounds or activities, then **Needs one of my roles**, **At my level** and **In my zone** (only what's in the zone you're in).
 
@@ -266,7 +267,8 @@ Le premier onglet. En haut : **Créer un groupe** et **Je suis disponible** (il
 
 - **En ce moment dans** votre zone : les appels et les joueurs disponibles sur place.
 - **Groupes qui cherchent des joueurs**, puis **Joueurs qui cherchent un groupe**.
-- Repliés : les groupes planifiés, les groupes en cours ou complets, les appels ailleurs. Vos favoris en ligne viennent en dernier.
+- Repliés : les groupes planifiés, les groupes en cours ou complets, les appels ailleurs. Ensuite vos favoris en ligne, ceux de votre zone en premier.
+- **Aussi dans votre zone**, replié tout à la fin : les autres joueurs autour de vous qui partagent leur position sur la carte.
 
 Les filtres : donjons, raids, champs de bataille ou activités, puis **Besoin d'un de mes rôles**, **À mon niveau** et **Dans ma zone** (seulement ce qui est dans la zone où vous êtes).
 

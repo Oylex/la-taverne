@@ -738,6 +738,7 @@ end
 
 -- For the zone calls' pins (Calls.lua): placed and lifted as the dots are.
 AllyMap.PinPosition, AllyMap.Lift = PinPosition, Lift
+AllyMap.InMyGroup = InMyGroup -- (a dot's player: in my party or raid)
 
 -- Where a player's dot is, while it's fresh: m, x, y, class; nil otherwise (Calls.lua: a call
 -- shows over its player's dot, which moves more often than the call is sent).
@@ -989,8 +990,8 @@ end
 -- cave's own map read as its zone), nil when they don't share it (sharing off, in an instance,
 -- nothing heard lately). For the Professions answers.
 local ZONE_TYPE = Enum and Enum.UIMapType and Enum.UIMapType.Zone or 3
--- The players sharing their place who stand in that zone (uiMapID), fresh (the Zone tab,
--- ZonePage.lua): { name, scope, tag, c (class), l (level) }.
+-- The players sharing their place who stand in that zone (uiMapID), fresh (the Group finder's
+-- "Also in your zone", the create form): { key, name, scope, tag, c (class), l (level) }.
 function AllyMap:InZone(zone)
     local out = {}
     if not zone then return out end

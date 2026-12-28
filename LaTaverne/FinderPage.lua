@@ -14,7 +14,8 @@ ns.PerfMark("FinderPage")
 --     my level, in my zone (strict: only what names the zone I'm in).
 --   - The list, top to bottom: invitations; Right now, here ("All" only: calls in my zone, players available
 --     who named it); groups looking for players; players looking for a group; folded: planned
---     groups, in progress or full, calls elsewhere ("All" only), others online.
+--     groups, in progress or full, calls elsewhere, my favorites online (those in my zone first),
+--     the other players in my zone, by the place they share on the map ("All" only).
 -- Each row is the one its old page had (GroupsKit.lua's group and player rows, ZonePage.lua's call
 -- rows), with its own buttons. Nothing new on the wire: the same data, the same messages.
 
@@ -104,6 +105,25 @@ function FinderPage.NamesMyZone(a)
         if ns.Groups.IsMyZone(id) then return true end
     end
     return false
+end
+
+-- The players in that zone, by the place they share on the map (nobody else: the guild roster's
+-- zones aren't used, so not sharing keeps out of the list), and what tells that list from another.
+local function PlayersNear(zone)
+    if not zone then return {}, "" end
+    local near, keys = ns.AllyMap:InZone(zone), {}
+    for i, e in ipairs(near) do keys[i] = e.key end
+    table.sort(keys)
+    return near, zone .. ":" .. table.concat(keys, ",")
+end
+
+-- One of them as a player's row.
+local function NearRow(e)
+    local member = ns.Guild:GetMember(e.name)
+    local looks = not member and ns.Vouch:Looks(e.name) or nil
+    return { board = "player", kind = "player", tier = "near", key = e.key, name = e.name, tag = e.tag,
+        class = (member and member.class) or e.c or (looks and looks.class),
+        level = (member and member.level) or e.l or (looks and looks.level) }
 end
 
 -- Create a group and I'm available, the top bar's two buttons: what each is, for its tooltip.
@@ -566,14 +586,24 @@ local function BuildFinderPanel()
         local listed = {} -- name key -> the available player's entry (a quest partner call joins it)
         local favOnline = {}
         local Fav = ns.Favorites
+        local near, nearSig = PlayersNear(not inside and zone or nil)
+        self.nearSig = nearSig
+        local isNear, favListed = {}, {}
+        for _, e in ipairs(near) do isNear[e.key] = true end
         do
             for _, e in ipairs(P:GetOnline()) do
                 e.kind, e.board, e.partnerCall = "player", "player", nil
                 local fav = Fav.Is(e.name)
-                if fav then Fav.Seen(e.name, e.class, e.level, e.tag) end
+                if fav then
+                    Fav.Seen(e.name, e.class, e.level, e.tag)
+                    e.inZone = isNear[e.key]
+                end
                 -- (not available: only my favorites, the others are on the Alliance tab)
                 if e.tier ~= "available" then
-                    if kind == "all" and not zoneOn and fav then favOnline[#favOnline + 1] = e end
+                    if kind == "all" and fav and (not zoneOn or e.inZone) then
+                        favOnline[#favOnline + 1] = e
+                        favListed[e.key] = true
+                    end
                 elseif not PlayerPasses(e.avail) then
                     filtered = filtered + 1
                 elseif kind == "all" and zone and not inside and FinderPage.NamesMyZone(e.avail) then
@@ -641,6 +671,39 @@ local function BuildFinderPanel()
             table.sort(callsElsewhere, function(a, b) return (a.where or "") .. a.name < (b.where or "") .. b.name end)
         end
 
+        -- Also in my zone: whoever isn't listed above, in my group or ignored. They asked for
+        -- nothing: a name and Whisper. A favorite goes with the favorites, those in my zone first.
+        local others = {}
+        if kind == "all" and #near > 0 then
+            local above = {}
+            for key in pairs(listed) do above[key] = true end
+            for _, e in ipairs(callsHere) do above[ns.NameKey(e.name)] = true end
+            for _, groups in ipairs({ active, busy }) do
+                for _, e in ipairs(groups) do above[ns.NameKey(e.listing.leader)] = true end
+            end
+            for _, l in ipairs(invitations) do above[ns.NameKey(l.leader)] = true end
+            for _, e in ipairs(near) do
+                if above[e.key] or favListed[e.key] or ns.IsMe(e.name) or ns.AllyMap.InMyGroup(e)
+                    or ns.IsIgnored(e.name) or ns.Vouch:IsDenied(e.name) then
+                    -- (not here)
+                elseif Fav.Is(e.name) then
+                    -- (without La Taverne: only the map knows they're online)
+                    local row = NearRow(e)
+                    row.tier, row.inZone = "none", true
+                    favOnline[#favOnline + 1] = row
+                else
+                    others[#others + 1] = NearRow(e)
+                end
+            end
+            table.sort(others, function(a, b) return a.name < b.name end)
+            local first, rest = {}, {}
+            for _, e in ipairs(favOnline) do
+                if e.inZone then first[#first + 1] = e else rest[#rest + 1] = e end
+            end
+            for _, e in ipairs(rest) do first[#first + 1] = e end
+            favOnline = first
+        end
+
         -- 1. Invitations.
         if #invitations > 0 then
             list[#list + 1] = Separator(L["You're invited"])
@@ -663,7 +726,7 @@ local function BuildFinderPanel()
             list[#list + 1] = Separator(format(L["Players looking for a group (%d)"], #players))
             for _, e in ipairs(players) do list[#list + 1] = e end
         end
-        -- 5. Folded: planned, in progress or full, calls elsewhere, others online.
+        -- 5. Folded: planned, in progress or full, calls elsewhere, others in my zone.
         if #planned > 0 then
             -- Open when opened (kept), when it holds the group to show, or while one starts
             -- within the hour (folding it by hand then wins, until another one is that close).
@@ -720,6 +783,16 @@ local function BuildFinderPanel()
             end)
             if open then
                 for _, e in ipairs(favOnline) do list[#list + 1] = e end
+            end
+        end
+        if #others > 0 then
+            local open = ns.db.showNear == true
+            list[#list + 1] = Separator(format(L["Also in your zone (%d)"], #others), open, function()
+                ns.db.showNear = not open or nil
+                p:Refresh()
+            end)
+            if open then
+                for _, e in ipairs(others) do list[#list + 1] = e end
             end
         end
         self.callRows = #callsHere > 0 or (#callsElsewhere > 0 and p.unfolded.calls == true)
@@ -779,12 +852,13 @@ end
 ns.BuildFinderPanel = BuildFinderPanel
 
 -- Calls (every 2 s and on each call heard, ZonePage.Refresh): the list, while it shows, when it
--- lists calls ("5 min ago" moves) or their number changed (one came or went). Otherwise the
--- groups' and players' own changes refresh it (UI:Refresh).
+-- lists calls ("5 min ago" moves), their number changed (one came or went), or someone came into
+-- my zone or left it. Otherwise the groups' and players' own changes refresh it (UI:Refresh).
 function FinderPage.Refresh()
     if not (panel and panel:IsVisible()) then return end
     local n = #ns.Calls:All() + (ns.Calls:Mine() and 1 or 0)
-    if panel.callRows or n ~= panel.callCount then panel:Refresh() else panel:RefreshQuick() end
+    local _, nearSig = PlayersNear(ns.MyZone())
+    if panel.callRows or n ~= panel.callCount or nearSig ~= panel.nearSig then panel:Refresh() else panel:RefreshQuick() end
 end
 
 -- Its side tab (UI.lua's window). The Group finder, My group, a planned group and the

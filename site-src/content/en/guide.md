@@ -20,7 +20,8 @@ The first tab: the groups looking for players, the players looking for a group a
 - **The roles you can play:** tick them once, they're used when you join a group.
 - **The filters:** dungeons, raids, battlegrounds or activities, then **Needs one of my roles**, **At my level** and **In my zone** (only what's in the zone you're in).
 - **The list:** your invitations, **Right now in** your zone (calls and players available there), **Groups looking for players**, then **Players looking for a group**.
-- **Folded below:** planned groups, groups in progress or full, and calls elsewhere. Your [favorites](#favorites) online come last.
+- **Folded below:** planned groups, groups in progress or full, and calls elsewhere. Then your [favorites](#favorites) online, those in your zone first.
+- **Also in your zone**, folded at the very end: the other players around you who share their position on the map, to whisper them. Turn sharing off and you're not in anyone's list.
 - Hover a row for everything about it.
 
 !shot 01-finder | The Group finder: groups, available players and calls in one list | La Taverne window, Group finder tab: the buttons and round quick calls on top, the roles and filters, then the list
