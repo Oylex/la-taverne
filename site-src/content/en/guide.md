@@ -81,6 +81,7 @@ Once your group is posted, this page is where you answer requests and fill the l
 - **Announce in chat** sends a La Taverne message about your group ("... is looking for 1 Tank: ...") to the players who run La Taverne, with a link to it. Nothing goes in guild chat. Not in the group's first 5 minutes, then once every 5 minutes.
 - Passing the party lead hands your group over to the new leader if they run La Taverne.
 - A group in progress is removed on its own when everyone has left (after 5 minutes alone) or after 3 hours, with a warning first. The next time you open La Taverne, the form is filled in to post it again in one click.
+- If you join another party while your group is posted, your group is removed. Once you leave that party, open La Taverne: the form is filled in to post it again.
 
 !shot 06-my-group | My group: members, join requests, and the available players who fit | My group page: roles filled, note, three members, two join requests with Accept and Decline, and available players with Invite
 

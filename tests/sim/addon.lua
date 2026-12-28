@@ -749,6 +749,30 @@ S[#S + 1] = { name = "addon: my group stays when I leave its zone, and expires a
         return Errors(f, a, b)
     end }
 
+-- Invited to a party that has nothing to do with my group: removed, said, and its settings wait for
+-- the end of that party (the form can't post while I'm in it).
+S[#S + 1] = { name = "addon: joining another party removes my group and keeps its settings until I leave it", once = true,
+    run = function(seed, opts)
+        local net, a, b = Two(seed, opts)
+        local f, G, UI = {}, a.ns.Groups, a.ns.UI
+        a:Call(G.Create, G, "QUEST", { [a.ns.NameKey(a.name)] = "TANK" }, nil, "Une note", nil,
+            { size = 5, zone = a.ns.MyZone(), title = "Pont" })
+        net:Run(20)
+        Check(f, G:GetMine(), "no group to try with")
+        a:Party({ "Una Stranger" }, "Una Stranger")
+        net:Run(10)
+        Check(f, G:GetMine() == nil and #b.ns.Groups:GetListings() == 0, "my group is still listed")
+        a:Call(UI.Toggle, UI)
+        a:Call(UI.ShowPage, UI, "browse")
+        Check(f, not G:HasRepost() and a.ns.db.chars[a.name].repost, "its settings are used up in the other party")
+        a:Party({}, nil)
+        net:Run(10)
+        a:Call(UI.ShowPage, UI, "browse")
+        local form = UI:Panel("mygroup").form
+        Check(f, form:IsVisible() and form.title:GetText() == "Pont", "the form isn't filled in once I left it")
+        return Errors(f, a, b)
+    end }
+
 -- The same through the real create form, looking at the button at the top of the Group finder.
 S[#S + 1] = { name = "addon: an activity posted from the form: My group, in its zone and out, then an empty form", once = true,
     run = function(seed, opts)

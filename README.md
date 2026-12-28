@@ -84,6 +84,7 @@ The filters: dungeons, raids, battlegrounds or activities, then **Needs one of m
 - **Announce in chat** sends a La Taverne message about your group to the players who run La Taverne, with a link to it. Nothing goes in guild chat. Not in the group's first 5 minutes, then once every 5 minutes.
 - Passing the party lead hands your group over to the new leader if they run La Taverne.
 - A group in progress is removed on its own when everyone has left (after 5 minutes alone) or after 3 hours, with a warning first. The form is then filled in to post it again in one click.
+- If you join another party while your group is posted, your group is removed. Once you leave that party, open La Taverne: the form is filled in to post it again.
 
 #### Alerts
 
@@ -301,6 +302,7 @@ Les filtres : donjons, raids, champs de bataille ou activités, puis **Besoin d
 - **Annoncer dans le chat** envoie un message de La Taverne sur votre groupe aux joueurs qui utilisent La Taverne, avec un lien vers le groupe. Rien ne va dans le chat de guilde. Pas dans les 5 premières minutes du groupe, puis une fois toutes les 5 minutes.
 - En passant le chef du groupe, votre groupe passe au nouveau chef s'il utilise La Taverne.
 - Un groupe en cours est retiré de lui-même quand tout le monde est parti (après 5 minutes seul) ou après 3 heures, avec un avertissement avant. Le formulaire est alors déjà rempli pour le republier en un clic.
+- Si vous rejoignez un autre groupe pendant que le vôtre est affiché, le vôtre est retiré. Une fois sorti de cet autre groupe, ouvrez La Taverne : le formulaire est déjà rempli pour le republier.
 
 #### Alertes
 

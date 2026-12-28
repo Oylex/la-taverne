@@ -253,7 +253,7 @@ local function NoteMine(l, what)
     while #db.groupLog > HISTORY_MAX do table.remove(db.groupLog, 1) end
 end
 
--- A group removed on its own (2 hours without starting, alone too long, in progress too long): its settings, kept so the
+-- A group removed on its own (2 hours without starting, another party joined, alone too long, in progress too long): its settings, kept so the
 -- create form opens filled in with them (UI), once. Per character, for half a day.
 local REPOST_KEEP = 12 * 60 * 60
 
@@ -273,7 +273,8 @@ end
 function Groups:HasRepost()
     local r = CharDB().repost
     if r and GetServerTime() - (r.time or 0) > REPOST_KEEP then CharDB().repost = nil r = nil end
-    return r ~= nil and not self:GetMine() and not self:GetJoined()
+    -- (in someone else's party I can't post: kept until I leave it)
+    return r ~= nil and not self:GetMine() and not self:GetJoined() and self:IsLeading()
 end
 
 -- The kept settings, once (nil when none).
@@ -1416,8 +1417,10 @@ function Groups:SyncParty(quiet)
     local l = self:GetMine()
     if not l then return end
     if JoinedOtherParty(l) then
+        KeepForRepost(l)
         self:Delist("I joined another party")
-        ns.Print(L["You joined another party: your group was removed from La Taverne."])
+        ns.Print("|cffff9900" .. L["You joined another party: your group was removed from La Taverne."] .. "|r "
+            .. L["To post it again, leave that party and open La Taverne: the form is filled in."])
         return
     end
     local current = CurrentParty()

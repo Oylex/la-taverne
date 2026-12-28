@@ -79,6 +79,7 @@ Une fois votre groupe publié, c'est ici que vous répondez aux demandes et remp
 - **Annoncer dans le chat** envoie un message de La Taverne sur votre groupe (« ... cherche 1 Tank : ... ») aux joueurs qui utilisent La Taverne, avec un lien vers le groupe. Rien ne va dans le chat de guilde. Pas dans les 5 premières minutes du groupe, puis une fois toutes les 5 minutes.
 - En passant le chef du groupe, votre groupe passe au nouveau chef s'il utilise La Taverne.
 - Un groupe en cours est retiré de lui-même quand tout le monde est parti (après 5 minutes seul) ou après 3 heures, avec un avertissement avant. À la prochaine ouverture, le formulaire est déjà rempli pour le republier en un clic.
+- Si vous rejoignez un autre groupe pendant que le vôtre est affiché, le vôtre est retiré. Une fois sorti de cet autre groupe, ouvrez La Taverne : le formulaire est déjà rempli pour le republier.
 
 !shot 06-my-group | Mon groupe : les membres, les demandes, et les joueurs disponibles qui conviennent | Page Mon groupe : rôles remplis, note, trois membres, deux demandes avec Accepter et Refuser, et des joueurs disponibles à inviter
 

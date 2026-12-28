@@ -1107,6 +1107,7 @@ if GetLocale() == "frFR" then
     L["If you still need players, open La Taverne: the form is filled in."] = "Si vous cherchez encore des joueurs, ouvrez La Taverne : le formulaire est déjà rempli."
     L["Your group was up for 2 hours without starting: it was removed from La Taverne."] = "Votre groupe était affiché depuis 2 heures sans démarrer : il a été retiré de La Taverne."
     L["You joined another party: your group was removed from La Taverne."] = "Vous avez rejoint un autre groupe : votre groupe a été retiré de La Taverne."
+    L["To post it again, leave that party and open La Taverne: the form is filled in."] = "Pour le republier, quittez cet autre groupe et ouvrez La Taverne : le formulaire est déjà rempli."
     L["%s invites you to %s. Open La Taverne to answer."] = "%s vous invite à %s. Ouvrez La Taverne pour répondre."
     L["%s accepted your invitation as %s."] = "%s a accepté votre invitation en tant que %s."
     L["%s declined your invitation."] = "%s a refusé votre invitation."
