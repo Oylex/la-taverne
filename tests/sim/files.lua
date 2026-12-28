@@ -63,10 +63,6 @@ S[#S + 1] = { name = "files: every text has its French, with the same %s and %d"
                 f[#f + 1] = "Locale.lua: \"" .. key .. "\" has " .. Formats(key) .. ", its French " .. Formats(text)
             end
         end
-        -- A guild chat line: the game takes 255 bytes at most.
-        for key, text in pairs(fr) do
-            if type(text) == "string" and key:find("^To find a recruiter:") and #text > 255 then f[#f + 1] = "too long for the chat: " .. text end
-        end
         table.sort(f)
         return f
     end }

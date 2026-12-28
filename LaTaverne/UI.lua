@@ -651,7 +651,7 @@ local function BuildOfficerPanel()
             end
             if not found then guilds[#guilds + 1] = { name = gu.name, tag = gu.tag } end
         end
-        return table.concat(ns.Alliance.BuildLines(guilds, draft.key), "\n")
+        return table.concat(ns.Alliance.BuildLines(guilds, draft.key, draft.lang), "\n")
     end
 
     -- The shared key (small, last before saving: the one officers come back for)
@@ -669,17 +669,33 @@ local function BuildOfficerPanel()
     local keyHint = NewInfoIcon(p, {})
     keyHint:SetPoint("LEFT", step2, "RIGHT", 6, 0)
 
+    -- The alliance's language (LT:l): of what La Taverne writes in guild chat for a player.
+    local langLabel = NewLabel(p, L["Alliance language"])
+    langLabel:SetPoint("TOPLEFT", below, "TOPLEFT", 16, -110)
+    NewInfoIcon(p, { L["Alliance language"],
+        L["The language of what La Taverne writes in guild chat (Recruiting tab, Explain in guild chat), whatever each player's game is in. The rest of La Taverne stays in each player's own."],
+        L["The same for every guild of the alliance: Export sends it."] }):SetPoint("LEFT", langLabel, "RIGHT", 6, 0)
+    local langChoice = ns.UIKit.NewChoice(p, 160, {
+        { text = "Français", value = "fr" },
+        { text = "English", value = "en" },
+    }, function() return draft and draft.lang or "fr" end, function(lang)
+        draft.lang = ns.Alliance.ParseLanguage(lang)
+        Say(nil)
+        Changed()
+    end)
+    langChoice:SetPoint("TOPLEFT", below, "TOPLEFT", 280, -104)
+
     -- Guild relay (Relay.lua): what one La Taverne player of the guild passes on to the allied
     -- guilds for the members without it. My guild's own line (LT:r), like auto-invite's: Export
     -- doesn't send it. A box per job (guild chat for now); all ticked: no line ----------------
     local relayHeader = NewSectionHeader(p, L["Guild relay"])
-    relayHeader:SetPoint("TOPLEFT", below, "TOPLEFT", 8, -116)
+    relayHeader:SetPoint("TOPLEFT", below, "TOPLEFT", 8, -152)
     NewInfoIcon(p, { L["Guild relay"],
         L["Members who don't run La Taverne can't share their guild chat with the allied guilds themselves. One La Taverne player of your guild passes it on for them (the relay), picked on its own among those online."],
         L["Map positions: the places your members without La Taverne share through OpenMap (its option Share where you are), passed on to the allied guilds' maps. Your own guild already sees them through OpenMap."],
         L["Saved in the Guild Info, for your guild only: Export doesn't send it."],
         L["Each player can also stop relaying, in Options."] }):SetPoint("LEFT", relayHeader, "RIGHT", 6, 0)
-    NewLabel(p, L["For members without La Taverne"]):SetPoint("TOPLEFT", below, "TOPLEFT", 16, -150)
+    NewLabel(p, L["For members without La Taverne"]):SetPoint("TOPLEFT", below, "TOPLEFT", 16, -186)
     -- (Checked in RefreshDraft from relayDraft: the rule being edited.)
     local relayChecks = {}
     for i, job in ipairs(ns.Relay:GetKnownJobs()) do
@@ -687,20 +703,20 @@ local function BuildOfficerPanel()
             relayDraft = ns.Alliance.RelayRuleWith(relayDraft, job, self:GetChecked(), ns.Relay:GetKnownJobs())
             Changed(true)
         end)
-        cb:SetPoint("TOPLEFT", below, "TOPLEFT", 276 + (i - 1) * 180, -144)
+        cb:SetPoint("TOPLEFT", below, "TOPLEFT", 276 + (i - 1) * 180, -180)
         cb.job = job
         relayChecks[i] = cb
     end
 
     -- Save them to the Guild Info, with a preview of La Taverne's lines ---------------------
     local saveHeader = NewSectionHeader(p, L["Save to your Guild Info"])
-    saveHeader:SetPoint("TOPLEFT", below, "TOPLEFT", 8, -186)
+    saveHeader:SetPoint("TOPLEFT", below, "TOPLEFT", 8, -222)
     local previewLabel = NewLabel(p, "", "GameFontDisableSmall")
-    previewLabel:SetPoint("TOPLEFT", below, "TOPLEFT", 26, -214)
+    previewLabel:SetPoint("TOPLEFT", below, "TOPLEFT", 26, -250)
     previewLabel:SetPoint("RIGHT", -8, 0)
     previewLabel:SetJustifyH("LEFT")
     local preview = CreateFrame("Frame", nil, p, "BackdropTemplate")
-    preview:SetPoint("TOPLEFT", below, "TOPLEFT", 24, -230)
+    preview:SetPoint("TOPLEFT", below, "TOPLEFT", 24, -266)
     preview:SetPoint("RIGHT", -8, 0)
     preview:SetHeight(76)
     BoxBackdrop(preview, { 0, 0, 0, 0.35 }, { 0.4, 0.4, 0.4, 1 })
@@ -741,7 +757,7 @@ local function BuildOfficerPanel()
     saveButton:SetScript("OnClick", function()
         local problem = Problem()
         if problem then Say(problem, true) return end
-        local ok, err, paste = ns.Alliance:Save(draft.guilds, draft.key, rule:GetRule(), relayDraft)
+        local ok, err, paste = ns.Alliance:Save(draft.guilds, draft.key, rule:GetRule(), relayDraft, draft.lang)
         if not ok then
             Say(err, true)
         elseif paste then
@@ -749,7 +765,7 @@ local function BuildOfficerPanel()
             -- The page stays unsaved until the Guild Info is read back with the new lines.
             -- Test mode: the same window, pasted in the test guild window's Guild Info instead.
             imported = false
-            pending = LinesSig(ns.Alliance.InfoLines(draft.guilds, draft.key, rule:GetRule(), relayDraft))
+            pending = LinesSig(ns.Alliance.InfoLines(draft.guilds, draft.key, rule:GetRule(), relayDraft, draft.lang))
             Say(nil)
             ns.TextDialog({
                 kind = "guildinfo", -- closed on its own once the Guild Info has the lines
@@ -785,7 +801,7 @@ local function BuildOfficerPanel()
                 .. "\n\n" .. "1. " .. L["Copy it: Ctrl+C (it's already selected)."]
                 .. "\n" .. "2. " .. L["They open La Taverne, Configuration tab, Import..., paste it and click Import."]
                 .. "\n" .. "3. " .. L["They check it, then Save (and paste into their Guild Info)."],
-            text = table.concat(ns.Alliance.BuildLines(draft.guilds, draft.key), "\n"),
+            text = table.concat(ns.Alliance.BuildLines(draft.guilds, draft.key, draft.lang), "\n"),
             selectAll = true,
         })
     end)
@@ -812,7 +828,7 @@ local function BuildOfficerPanel()
                     Say(L["No La Taverne lines (LT:) found in the text."], true)
                     return
                 end
-                local fresh = { guilds = {}, key = parsed.key or draft.key }
+                local fresh = { guilds = {}, key = parsed.key or draft.key, lang = parsed.lang }
                 local mineEntry
                 for _, entry in pairs(parsed.guilds) do
                     local item = { name = entry.name, tag = entry.tag, mine = ns.Guild:IsMyGuild(entry.name) }
@@ -874,10 +890,11 @@ local function BuildOfficerPanel()
             keyHint.lines = { L["Shared key"], L["Every guild of the Guild Alliance uses the same key. La Taverne makes one for you."] }
         end
 
+        if langChoice.GenerateMenu then langChoice:GenerateMenu() end
         for _, cb in ipairs(relayChecks) do cb:SetChecked(ns.Alliance.RelayRuleAllows(relayDraft, cb.job)) end
 
         -- Every line La Taverne writes, the auto-invite and relay ones included; the box fits them.
-        local lines = ns.Alliance.InfoLines(draft.guilds, draft.key, rule:GetRule(), relayDraft)
+        local lines = ns.Alliance.InfoLines(draft.guilds, draft.key, rule:GetRule(), relayDraft, draft.lang)
         -- Each line in its section's color: my guild's own (auto-invite, relay) gold, alliance
         -- blue (like the tags).
         local shown = {}
@@ -906,7 +923,7 @@ local function BuildOfficerPanel()
         exportButton:SetEnabled(not allyDirty and not imported and ns.Alliance:IsActive()
             and ns.Alliance:GetKey() == draft.key)
         -- The whole height, for the scroll: the steps down to the two lines under Save.
-        self:SetHeight(34 + rule:GetHeight() + 30 + 84 + list:GetHeight() + 230 + preview:GetHeight() + 10 + 24 + 8 + 44)
+        self:SetHeight(34 + rule:GetHeight() + 30 + 84 + list:GetHeight() + 266 + preview:GetHeight() + 10 + 24 + 8 + 44)
     end
 
     function p:Refresh()
@@ -914,7 +931,7 @@ local function BuildOfficerPanel()
         if pending then
             local now = ns.Alliance:GetDraft()
             if LinesSig(ns.Alliance.InfoLines(now.guilds, ns.Alliance:GetKey(), ns.Alliance:GetAutoInvite(),
-                    ns.Alliance:GetRelayRule())) == pending then
+                    ns.Alliance:GetRelayRule(), now.lang)) == pending then
                 pending, dirty, allyDirty = nil, false, false
                 Say(L["Saved: the Guild Info has the new lines."])
                 ns.CloseTextDialog("guildinfo")

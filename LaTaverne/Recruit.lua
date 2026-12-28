@@ -300,8 +300,15 @@ end
 -- writes where to look, as a real guild chat line of mine (the shared guild chat takes it to the
 -- allied guilds). ns.db.recruitHowAt: when it was last said in the alliance (server time).
 
+-- In the alliance's language (Alliance:GetLanguage), not this game's: both here, not in Locale.lua.
+-- The game takes 255 bytes at most (an accent is 2).
+Recruit.HOW_TEXT = {
+    fr = "Pour trouver un recruteur : installez l'addon La Taverne (CurseForge ou WowUp), tapez /taverne et ouvrez l'onglet Recrutement (la lettre). Vous y verrez qui est en ligne et pourrez leur écrire.",
+    en = "To find a recruiter: get the La Taverne addon (CurseForge or WowUp), type /taverne and open the Recruiting tab (the letter). You'll see who's online and can whisper them.",
+}
+
 function Recruit.HowText()
-    return L["To find a recruiter: get the La Taverne addon (CurseForge or WowUp), type /taverne and open the Recruiting tab (the letter). You'll see who's online and can whisper them."]
+    return Recruit.HOW_TEXT[ns.Alliance:GetLanguage()]
 end
 
 -- Seconds before anyone may say it again (0: now).

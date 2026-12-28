@@ -3,6 +3,9 @@
 -- The same lines go in the Guild Info of every guild of the alliance:
 --   LT:g:Exact Guild Name:TAG     one line per guild, ours included (TAG = short marker shown in chat)
 --   LT:k:key                      shared secret, letters and digits
+--   LT:l:en                       the alliance's language: the lines La Taverne writes in guild chat
+--                                 (Recruit.lua) are in it, whatever each game's own. fr or en.
+--                                 No line: French.
 --   LT:t:key                      test mode only: the test guild's own hidden channel (each test
 --                                 guild picks its key, so testers elsewhere never share a channel)
 --   LT:ai:0,1,3   or   LT:ai:off  who may use auto-invite: these ranks (0 = guild master), or
@@ -131,6 +134,11 @@ function Alliance.RelayLine(rule)
     return "LT:r:" .. table.concat(list, ",")
 end
 
+-- "en" -> "en"; anything else: nil (French, no line).
+function Alliance.ParseLanguage(lang)
+    return type(lang) == "string" and lang:lower() == "en" and "en" or nil
+end
+
 function Alliance.Parse(text)
     local result = { guilds = {}, key = nil, testKey = nil, count = 0 }
     if type(text) ~= "string" then return result end
@@ -147,6 +155,8 @@ function Alliance.Parse(text)
         else
             local key = line:match("^[Ll][Tt]:[Kk]:(%w+)$")
             if key and #key >= 4 then result.key = key end
+            local lang = line:match("^[Ll][Tt]:[Ll]:(%a+)$")
+            if lang then result.lang = Alliance.ParseLanguage(lang) end
             local testKey = line:match("^[Ll][Tt]:[Tt]:(%w+)$")
             if testKey and #testKey >= 4 then result.testKey = testKey end
             local rule = line:match("^[Ll][Tt]:[Aa][Ii]:(.+)$")
@@ -172,25 +182,27 @@ function Alliance.NewKey()
     return key
 end
 
--- Setup lines for a list of { name, tag } and a key (what Export sends to the allied guilds).
-function Alliance.BuildLines(guilds, key)
+-- Setup lines for a list of { name, tag }, a key and the alliance's language (what Export sends to
+-- the allied guilds).
+function Alliance.BuildLines(guilds, key, lang)
     local lines = {}
     for _, entry in ipairs(guilds) do
         lines[#lines + 1] = "LT:g:" .. entry.name .. ":" .. entry.tag
     end
     if key then lines[#lines + 1] = "LT:k:" .. key end
+    if Alliance.ParseLanguage(lang) then lines[#lines + 1] = "LT:l:" .. Alliance.ParseLanguage(lang) end
     return lines
 end
 
 -- All of La Taverne's lines for my Guild Info: the alliance's (only with an allied guild: a
 -- guild alone needs none, not even a key), then who may use auto-invite (see GetAutoInvite),
 -- then what the guild relay may pass on (relayRule, see GetRelayRule).
-function Alliance.InfoLines(guilds, key, rule, relayRule)
+function Alliance.InfoLines(guilds, key, rule, relayRule, lang)
     local others = 0
     for _, entry in ipairs(guilds) do
         if not ns.Guild:IsMyGuild(entry.name) then others = others + 1 end
     end
-    local lines = others > 0 and Alliance.BuildLines(guilds, key) or {}
+    local lines = others > 0 and Alliance.BuildLines(guilds, key, lang) or {}
     local ai = Alliance.AutoInviteLine(rule)
     if ai then lines[#lines + 1] = ai end
     local relay = Alliance.RelayLine(relayRule)
@@ -198,13 +210,13 @@ function Alliance.InfoLines(guilds, key, rule, relayRule)
     return lines
 end
 
--- The Guild Info text with our lines (LT:g, LT:k, LT:ai, LT:r) replaced by new ones; everything
+-- The Guild Info text with our lines (LT:g, LT:k, LT:l, LT:ai, LT:r) replaced by new ones; everything
 -- else is kept. oneLine: the test Guild Info, whose lines may be written on one line with ";"
 -- between them (/taverne dev info), like Parse reads it. Not the real one: its own text may
 -- hold a ";".
 local function Ours(line)
     line = strtrim(line)
-    return line:match("^[Ll][Tt]:[GgKk]:") ~= nil or line:match("^[Ll][Tt]:[Aa][Ii]:") ~= nil
+    return line:match("^[Ll][Tt]:[GgKkLl]:") ~= nil or line:match("^[Ll][Tt]:[Aa][Ii]:") ~= nil
         or line:match("^[Ll][Tt]:[Rr]:") ~= nil
 end
 
@@ -244,13 +256,13 @@ function Alliance.ValidTag(tag)
     return type(tag) == "string" and #strtrim(tag) >= 1 and #strtrim(tag) <= 6 and not tag:find("[:;\n|%s]")
 end
 
--- Save the setup: the alliance (guilds, key), who may use auto-invite (rule) and what the guild
+-- Save the setup: the alliance (guilds, key, lang), who may use auto-invite (rule) and what the guild
 -- relay may pass on (relayRule). The game forbids addons to change the Guild Info
 -- (SetGuildInfoText is protected), so this returns the whole new Guild Info text for the officer
 -- to paste: ok, error text, text to paste. Test mode does the same with the test Guild Info
 -- (pasted in the test guild window), so the officer's steps can be tried.
-function Alliance:Save(guilds, key, rule, relayRule)
-    local lines = Alliance.InfoLines(guilds, key, rule, relayRule)
+function Alliance:Save(guilds, key, rule, relayRule, lang)
+    local lines = Alliance.InfoLines(guilds, key, rule, relayRule, lang)
     if ns.Guild:IsSandbox() then
         local text = Alliance.ReplaceLines(ns.db.dev.infoText or "", lines, true)
         if #text > Alliance.INFO_MAX then
@@ -298,10 +310,15 @@ function Alliance:IsInfoKnown()
     return infoKnown
 end
 
--- Current setup as an editable copy: { guilds = { {name, tag, mine} }, key }. In the Guild
+-- The alliance's language (LT:l): "en", or "fr" (also with no line).
+function Alliance:GetLanguage()
+    return config.lang or "fr"
+end
+
+-- Current setup as an editable copy: { guilds = { {name, tag, mine} }, key, lang }. In the Guild
 -- Info's order (saving it again keeps the officers' order; my guild first only when it's new).
 function Alliance:GetDraft()
-    local draft = { guilds = {}, key = config.key }
+    local draft = { guilds = {}, key = config.key, lang = config.lang }
     local myName = ns.Guild:GetName()
     local hasMine = false
     for _, entry in ipairs(self:GetGuildsInOrder()) do
@@ -390,7 +407,7 @@ function Alliance.WithNewTestKey(text)
     return table.concat(kept, "\n")
 end
 
-local ownLinesSig = "nil|nil"
+local ownLinesSig = "nil|nil|nil"
 -- Turning the alliance off waits for a second read: a read that comes back without it (an empty
 -- Guild Info during a loading screen, the guild for a moment not known) isn't the officers
 -- removing it. OFF_CONFIRM seconds later, still off: then it's off.
@@ -446,7 +463,7 @@ function Alliance:RefreshSetup()
             -- Nothing read yet since login: use the setup saved last time, if it's the same guild.
             local saved = SavedSetup().alliance
             if configSig ~= "" or not saved or not saved.guild or saved.guild ~= ns.Guild:GetName() then return end
-            config = { guilds = saved.guilds or {}, key = saved.key, autoInvite = saved.autoInvite, relay = saved.relay }
+            config = { guilds = saved.guilds or {}, key = saved.key, autoInvite = saved.autoInvite, relay = saved.relay, lang = saved.lang }
             infoKnown = true
         end
     end
@@ -468,15 +485,15 @@ function Alliance:RefreshSetup()
         if ns.Guild:InGuild() and not ns.Guild:IsSandbox() then
             -- (at, realm, faction: for my other characters watching with it, below)
             SavedSetup().alliance = { guild = ns.Guild:GetName(), guilds = config.guilds, key = config.key,
-                autoInvite = config.autoInvite, relay = config.relay, at = GetServerTime(),
+                autoInvite = config.autoInvite, relay = config.relay, lang = config.lang, at = GetServerTime(),
                 realm = GetRealmName and GetRealmName() or nil,
                 faction = UnitFactionGroup and UnitFactionGroup("player") or nil }
         end
     end
 
-    -- My guild's own lines changed (who may use auto-invite, what the relay may pass on): tell
+    -- My guild's own lines (who may use auto-invite, what the relay may pass on) or the language changed: tell
     -- the window and auto-invite (not the channel's business; Relay.lua checks every second).
-    local ownSig = tostring(Alliance.AutoInviteLine(config.autoInvite)) .. "|" .. tostring(Alliance.RelayLine(config.relay))
+    local ownSig = tostring(Alliance.AutoInviteLine(config.autoInvite)) .. "|" .. tostring(Alliance.RelayLine(config.relay)) .. "|" .. tostring(config.lang)
     if ownSig ~= ownLinesSig then
         ownLinesSig = ownSig
         Alliance:Changed()
@@ -690,7 +707,7 @@ function Alliance.StatusLines(L)
     for _, entry in ipairs(guilds) do
         L("guild", "[" .. entry.name .. "]", "tag", "[" .. entry.tag .. "]", ns.Guild:IsMyGuild(entry.name) and "(mine)" or "")
     end
-    L("key", config.key and "set" or "missing", "active", Alliance:IsActive() and "yes" or "no")
+    L("key", config.key and "set" or "missing", "active", Alliance:IsActive() and "yes" or "no", "language", Alliance:GetLanguage())
     if borrowed or stale then
         local s = borrowed or stale
         L("watching (recruiting)", borrowed and "setup of" or "setup too old:", s.by,

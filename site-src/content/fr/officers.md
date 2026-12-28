@@ -47,6 +47,8 @@ Dans **Configuration**, partie **Alliance de guildes** :
 - **Créez la clé** (le bouton devient ensuite **Changer la clé**). C'est le mot de passe du canal caché par lequel les guildes communiquent.
 - **Gardez-la pour les officiers** : ne la mettez pas dans un message public ou sur Discord en clair. Les membres n'ont pas besoin de la connaître : leur addon la lit dans les infos de guilde.
 
+- **Langue de l'alliance**, juste en dessous : français ou anglais, pour ce que La Taverne écrit dans le chat de guilde (le bouton **Expliquer dans le chat** de l'onglet Recrutement). Français si vous n'y touchez pas.
+
 ### 3. Enregistrer et coller dans les infos de guilde {#link-3 data-menu="1"}
 
 - Cliquez sur **Enregistrer**. Le jeu ne permet pas aux addons de modifier les infos de guilde : La Taverne affiche donc **le nouveau texte complet** à copier, c'est-à-dire votre texte actuel avec les lignes `LT:` ajoutées ou mises à jour.
@@ -63,9 +65,11 @@ LT:g:Autre Guilde:AG
 LT:k:la-clé-de-l'alliance
 ```
 
+Une alliance en anglais a aussi la ligne `LT:l:en`. Pas de ligne : français.
+
 ### 4. Exporter vers les autres guildes {#link-4 data-menu="1"}
 
-- Cliquez sur **Exporter** : La Taverne affiche un texte avec les guildes, les tags et la clé.
+- Cliquez sur **Exporter** : La Taverne affiche un texte avec les guildes, les tags, la clé et la langue.
 - Envoyez-le **en privé** à un officier de chaque guilde alliée (chuchotement, message privé Discord).
 
 !shot 25-setup-export | La fenêtre Exporter | Fenêtre d'export : les étapes pour l'autre officier et le texte sélectionné avec les guildes, les tags et la clé

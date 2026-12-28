@@ -49,6 +49,8 @@ In **Setup**, under **Guild Alliance**:
 - **Create the key** (the button then becomes **Change the key**). It's the password of the hidden channel the guilds talk over.
 - **Keep it among officers**: don't post it in a public message or in plain text on Discord. Members don't need to know it: their addon reads it from the Guild Info.
 
+- **Alliance language**, just below: French or English, for what La Taverne writes in guild chat (the **Explain in guild chat** button of the Recruiting tab). French if you don't touch it.
+
 ### 3. Save and paste into the Guild Info {#link-3 data-menu="1"}
 
 - Click **Save**. The game doesn't let addons change the Guild Info, so La Taverne shows **the whole new text** to copy: your current text with the `LT:` lines added or updated.
@@ -65,9 +67,11 @@ LT:g:Other Guild:OG
 LT:k:the-alliance-key
 ```
 
+An alliance in English also has the line `LT:l:en`. No line means French.
+
 ### 4. Export to the other guilds {#link-4 data-menu="1"}
 
-- Click **Export**: La Taverne shows a text with the guilds, the tags and the key.
+- Click **Export**: La Taverne shows a text with the guilds, the tags, the key and the language.
 - Send it **privately** to an officer of each allied guild (whisper, Discord direct message).
 
 !shot 25-setup-export | The Export window | Export window: the steps for the other officer and the selected text with the guilds, tags and key

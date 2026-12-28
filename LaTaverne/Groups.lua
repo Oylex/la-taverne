@@ -243,7 +243,7 @@ function Groups:GetMine()
     return CharDB().listing
 end
 
--- A group removed on its own (alone too long, in progress too long): its settings, kept so the
+-- A group removed on its own (2 hours without starting, alone too long, in progress too long): its settings, kept so the
 -- create form opens filled in with them (UI), once. Per character, for half a day.
 local REPOST_KEEP = 12 * 60 * 60
 
@@ -2120,6 +2120,7 @@ function Groups:OnLogin()
             -- Expired (a group in progress lasts as long as the party), or saved by an older
             -- version of the addon.
             Groups:Delist()
+            ns.Print(L["Your group was up for 2 hours without starting: it was removed from La Taverne."])
         elseif mine then
             mine.size = ns.IsActivity(mine.dungeon) and ValidSize(mine.size) or ns.DungeonSize(mine.dungeon)
             mine.composition = Groups:ValidComposition(mine.size, mine.composition)
@@ -2163,8 +2164,10 @@ function Groups:OnLogin()
         end
         local mine = Groups:GetMine()
         if mine and not mine.started and now - mine.created > MAX_AGE then
+            KeepForRepost(mine)
             Groups:Delist()
-            ns.Print(L["Your group listing expired."])
+            ns.Print("|cffff9900" .. L["Your group was up for 2 hours without starting: it was removed from La Taverne."] .. "|r "
+                .. L["If you still need players, open La Taverne: the form is filled in."])
             return
         end
         -- In progress and not looking for anyone: alone too long, or started too long ago.

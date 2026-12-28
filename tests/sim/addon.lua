@@ -570,6 +570,14 @@ S[#S + 1] = { name = "addon: the relay rule survives the Guild Info", once = tru
         end
         local read = A.Parse(INFO .. "\r\nLT:g:Beta:XX\nWelcome!")
         Check(f, read.count == 2 and read.guilds.beta.tag == "BE" and read.key == "secret12", "the guild lines are misread")
+        -- The alliance's language: French without its line, English with it, exported, replaced.
+        Check(f, read.lang == nil and A:GetLanguage() == "fr", "no language line isn't French")
+        for line, lang in pairs({ ["LT:l:en"] = "en", ["lt:l:EN"] = "en", ["LT:l:fr"] = false, ["LT:l:xx"] = false }) do
+            Check(f, (A.Parse(INFO .. "\n" .. line).lang or false) == lang, line .. " is misread")
+        end
+        local lines = A.BuildLines({ { name = "Alpha", tag = "AL" } }, "secret12", "en")
+        Check(f, lines[3] == "LT:l:en" and #A.BuildLines({}, "secret12", "fr") == 1, "the language's line is written wrong")
+        Check(f, A.ReplaceLines("Welcome!\nLT:l:en", {}) == "Welcome!", "the old language line stays")
         return Errors(f, me)
     end }
 
@@ -685,6 +693,8 @@ S[#S + 1] = { name = "addon: how to find a recruiter, in guild chat once per 10 
         a:Call(how.Click, how)
         local n, text = Said(a)
         Check(f, n == 1 and text and #text <= 255 and text:find("/taverne", 1, true), "clicked twice, said " .. n .. " times: " .. tostring(text))
+        Check(f, text == a.ns.Recruit.HOW_TEXT.fr, "no language in the Guild Info, not in French: " .. tostring(text))
+        for lang, line in pairs(a.ns.Recruit.HOW_TEXT) do Check(f, #line <= 255, lang .. ": too long for the chat, " .. #line) end
         Check(f, not how:IsEnabled(), "still clickable after the line")
         net:Run(10)
         Say(b)
@@ -700,6 +710,43 @@ S[#S + 1] = { name = "addon: how to find a recruiter, in guild chat once per 10 
         Say(b)
         Check(f, Said(b) == 1, "10 minutes later, the allied guild can't say it")
         return Errors(f, a, b, c)
+    end }
+
+-- The alliance's language, set in the Guild Info while playing.
+S[#S + 1] = { name = "addon: an alliance in English explains in English", once = true,
+    run = function(seed, opts)
+        local net = Game.Net(seed)
+        local g = Player(net, opts, "Ann Tester", "Alpha", { info = INFO .. "\nLT:l:en" })
+        g:Login()
+        net:Run(60)
+        local f = {}
+        Check(f, g.ns.Alliance:GetLanguage() == "en", "LT:l:en, and it's " .. g.ns.Alliance:GetLanguage())
+        g:Call(g.ns.Recruit.SayHow, g.ns.Recruit)
+        local said = g.said[#g.said]
+        Check(f, said and said[1] == g.ns.Recruit.HOW_TEXT.en, "said: " .. tostring(said and said[1]))
+        return Errors(f, g)
+    end }
+
+-- My activity group with a zone: leaving the zone doesn't remove it. 2 hours without starting does:
+-- said, and the create form comes back filled in, as for the other groups removed on their own.
+S[#S + 1] = { name = "addon: my group stays when I leave its zone, and expires after 2 hours", once = true,
+    run = function(seed, opts)
+        local net, a, b = Two(seed, opts)
+        local f, G = {}, a.ns.Groups
+        a:Call(G.Create, G, "QUEST", { [a.ns.NameKey(a.name)] = "TANK" }, nil, "Élite près du pont", nil,
+            { size = 5, zone = a.ns.MyZone(), title = "Pont" })
+        net:Run(20)
+        local mine = G:GetMine()
+        Check(f, mine and mine.zone, "no group with a zone to try with")
+        a.ns.MyZone = function() return nil end
+        a:Fire("ZONE_CHANGED_NEW_AREA")
+        net:Run(3600)
+        Check(f, G:GetMine() == mine and #b.ns.Groups:GetListings() == 1, "out of its zone, the group is gone")
+        net:Run(3700)
+        Check(f, G:GetMine() == nil and #b.ns.Groups:GetListings() == 0, "still listed after 2 hours")
+        local r = G:TakeRepost()
+        Check(f, r and r.dungeon == "QUEST" and r.note == "Élite près du pont" and r.zone == mine.zone, "its settings aren't kept for the form")
+        return Errors(f, a, b)
     end }
 
 -- Join on a call: the caller's card, their click invites. Full, not the leader, an older version.
