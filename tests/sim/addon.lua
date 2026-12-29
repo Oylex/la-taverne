@@ -833,11 +833,12 @@ S[#S + 1] = { name = "addon: someone looking for a recruiter in guild chat: one 
             "Any recruiter online?", "is there a recruiter on", "can someone invite my alt", "invite my alt pls", "could I get a ginvite please",
             "my alt needs an invite to the guild", "Looking for a recruiter", "test de dem,ande de recruteur de alt", "demande de recruteur", "recruteur alt",
             "can I get a invite for my alt?", "my alt needs a invite to the guild", "can my alt get invited?",
-            "est-ce que je peux inviter mon alt ?", "je peux inviter mon alt ?", "comment je peux inviter mon alt", "recruteur", "où trouver un recruteur", "recruiter for an alt", "faudrait inviter mon alt", "who can invite my toon?" }) do
+            "est-ce que je peux inviter mon alt ?", "je peux inviter mon alt ?", "comment je peux inviter mon alt", "can someone invite my alt thanks", "qqn peut inviter mon alt merci", "any recruiter here", "recruteur", "où trouver un recruteur", "recruiter for an alt", "faudrait inviter mon alt", "who can invite my toon?" }) do
             Check(f, R.IsAsking(text), "not taken for the question: " .. text)
         end
         for _, text in ipairs({ "Je suis recruteur, chuchotez-moi", "je peux inviter vos alts", "j'ai invité mon alt hier", "merci au recruteur",
-            "le recruteur m'a invité", "le recruteur a invité mon alt", "the recruiter invited my alt", "le recruteur a invite mon alt", "le recruteur est parti manger",
+            "le recruteur m'a invité", "le recruteur a invité mon alt", "the recruiter invited my alt", "Thanks for the invite on my alt!", "merci pour l'invite de mon alt",
+            "merci recruteur", "recruiter here", "if you need a recruiter, whisper me", "si vous cherchez un recruteur, je suis là", "le recruteur a invite mon alt", "le recruteur est parti manger",
             "gg au nouveau recruteur de la guilde", "inv mon alt dans le groupe svp", "invite my alt to the group please", "qui veut faire un donjon ?",
             "I can invite your alts", "I'm a recruiter, whisper me", "gg pour ton alt", "+1", "inv svp", "invite pls", "mon alt est rendu 40",
             "quelqu'un pour Stratholme?", "can someone make me a bag?", "is your alt online?", R.HOW_TEXT.fr, R.HOW_TEXT.en }) do
@@ -874,19 +875,38 @@ S[#S + 1] = { name = "addon: someone looking for a recruiter in guild chat: one 
         a:Call(R.OnChat, R, b.name, "un recruteur svp")
         net:Run(1)
         Check(f, Notices() == 2, "no line for an ally's question")
-        -- The one asking has a La Taverne that shows them the page itself: nothing for the others.
-        net:Run(130)
-        for _, v in ipairs({ "2.0.0-alpha3", "2.0.0", "2.1.0" }) do
-            version = v
-            Line("Any recruiter online?")
-            Check(f, Notices() == 2, "a link though the one asking has " .. v)
-            Check(f, tostring(a.printed[#a.printed]):find("shows them the Recruiting page", 1, true), "nothing said when the one asking has " .. v)
-            net:Run(130)
-        end
-        version = "1.9.0"
-        Line("Any recruiter online?")
-        Check(f, Notices() == 3, "no line though the one asking has 1.9.0")
         a.ns.Comm.GetVersion = known
+        -- The one asking has a La Taverne that shows them the page: said, without a link; and the
+        -- next one, who hasn't, still gets the link.
+        local function Helped()
+            local n = 0
+            for _, line in ipairs(a.printed) do if tostring(line):find("shows them the Recruiting page", 1, true) then n = n + 1 end end
+            return n
+        end
+        local function Asks()
+            b:Call(b.ns.Recruit.OnChat, b.ns.Recruit, b.name, "un recruteur svp")
+            a:Call(R.OnChat, R, b.name, "un recruteur svp")
+            net:Run(4)
+        end
+        net:Run(130)
+        Asks()
+        Check(f, Helped() == 1 and Notices() == 2, "helped by their own La Taverne: " .. Helped() .. " lines, " .. Notices() - 2 .. " links")
+        Line("Any recruiter online?")
+        Check(f, Notices() == 3, "no link for someone else who asks right after")
+        -- They turned it off: they're shown nothing, so the others can explain.
+        net:Run(130)
+        b.ns.db.recruitNotice = false
+        Asks()
+        Check(f, Helped() == 1 and Notices() == 4, "shown nothing, and the others think they were")
+        b.ns.db.recruitNotice = nil
+        -- Someone who isn't in the guild they say stops nobody.
+        local denied = a.ns.Vouch.IsDenied
+        a.ns.Vouch.IsDenied = function() return true end
+        b:Call(b.ns.Comm.SendAlly, b.ns.Comm, "RCT_ASK", { op = "done", at = b.env.GetServerTime() })
+        net:Run(3)
+        Check(f, R:HowWait() == 0, "someone denied blocks the how-to")
+        a.ns.Vouch.IsDenied = denied
+        net:Run(130)
         -- Test mode: a made-up member asks, and my own La Taverne reacts; no wait between two.
         a.ns.db.dev.sandbox = true
         local before = Notices()

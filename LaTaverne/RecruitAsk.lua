@@ -13,7 +13,8 @@
 --   RCT_ASK   anyone -> alliance (own guild included, there only): op = "claim" (the turn, please;
 --             c: which try of mine), "held" (I have it), "free" (I'm not writing it after all,
 --             c: that try), "done" (it was written lately, at: when; for someone who asks for the
---             turn because they missed it: from who wrote it at once, else from one who knows)
+--             turn because they missed it: from who wrote it at once, else from one who knows),
+--             "page" (I asked in chat, and my La Taverne shows me the Recruiting page)
 local ADDON, ns = ...
 ns.PerfMark("RecruitAsk")
 local Recruit = ns.Recruit
@@ -25,7 +26,8 @@ local WRITE_FOR = 45    -- the window closes after this long: well before the ot
 local ECHO_WAIT = 8     -- my own request not back by then: the channel doesn't work now
 local SETTLE = 3        -- after it came back first: time for an objection
 local NOTICE_AGAIN = 120 -- one line about a question per this long
-local TELLS_ITSELF = "2.0.0-alpha3" -- since then, who asks gets the link to the Recruiting page (OwnQuestion)
+local TELLS_ITSELF = "2.0.0-alpha2" -- since then, who asks may be shown the Recruiting page, and says so ("page")
+local TELL_WAIT = 2.5   -- time for that to come
 local LONGEST = 160     -- a longer line isn't that question
 
 -- The question -------------------------------------------------------------------------------
@@ -49,7 +51,11 @@ local ASK = Set("? any qui who qqn qqun quelqu anyone someone somebody cherche b
     .. "demande demander recherche cherchent trouver trouve find ou where faut faudra aide help get")
 -- Offers, thanks and stories, not questions.
 local NOT = { "suis recruteur", "suis recruteuse", "am a recruiter", "m a recruiter", "je peux inviter", "je peux recruter",
-    "i can invite", "i can recruit", "ai invite", "a invite", "ont invite", "invited", "ete invite", "est invite", "merci au", "merci aux", "thanks to" }
+    "i can invite", "i can recruit", "ai invite", "a invite", "ont invite", "invited", "ete invite", "est invite", "merci au", "merci aux", "thanks to",
+    "if you need", "if anyone needs", "if someone needs", "si vous cherchez", "si tu cherches", "si vous avez besoin", "si tu as besoin",
+    "si quelqu un cherche" }
+-- ... and these, in a line that asks nothing ("merci recruteur", "recruiter here").
+local THANKS = Set("merci mercii thanks thank thx ty gg bravo welcome bienvenue here ici")
 
 -- ... unless they're in one of these ("can I get a invite", "est-ce que je peux inviter mon alt").
 local UNLESS = {
@@ -79,6 +85,7 @@ function Recruit.IsAsking(text)
         end
     end
     local ask, mine = Has(ASK) or text:find(" y a ", 1, true) ~= nil, Has(MINE)
+    if Has(THANKS) and not ask then return false end
     -- (a recruiter: asked for, for an alt, or hardly anything else in the line: "recruteur alt")
     if Has(RECRUITER) then return ask or Has(ALT) or select(2, text:gsub("%S+", "")) <= 3 end
     if not (Has(INVITE) or Has(GINVITE)) then return false end
@@ -109,34 +116,36 @@ end
 local function OwnQuestion(text)
     if ns.db.recruitNotice == false or TooSoon(lastOwn) or not Recruit.IsAsking(text) then return end
     lastOwn = GetTime()
+    ns.Comm:SendAlly("RCT_ASK", { op = "page" }, "ALERT", true) -- (the others needn't explain)
     C_Timer.After(0.5, function()
         ns.Print(L["Looking for a recruiter? The Recruiting tab shows who's online."]
             .. " |Haddon:LaTaverne:recruithow:page|h|cff71d5ff[" .. L["Open"] .. "]|r|h")
     end)
 end
 
-local lastNotice
+local lastNotice, lastHelped -- when I was shown the line with the link, and the one without
+local helped = {} -- [name key] = when their La Taverne said it showed them the page (GetTime)
 -- A guild chat line of my guild or an allied one, as it was typed (AllyChat.lua gives the allied ones).
 function Recruit:OnChat(author, text)
     if not ns.FeatureOn("recruiting") or type(text) ~= "string" or type(author) ~= "string" then return end
     if not ns.Alliance:IsActive() then return end
     if ns.IsMe(author) then return OwnQuestion(text) end
     if IsHowTo(text) then return Recruit.NoteHow(GetServerTime(), author) end
-    if ns.db.recruitNotice == false or TooSoon(lastNotice) then return end
-    if self:HowBlocked() or not Recruit.IsAsking(text) or ns.IsIgnored(author) then return end
-    lastNotice = GetTime()
-    -- Their own La Taverne already shows them the Recruiting page: nothing to explain, only said.
-    local version = ns.Comm:GetVersion(author)
-    if version and ns.CompareVersions(version, TELLS_ITSELF) >= 0 then
-        C_Timer.After(0.5, function()
+    if ns.db.recruitNotice == false or self:HowBlocked() or not Recruit.IsAsking(text) or ns.IsIgnored(author) then return end
+    -- (under their line, not over it; a La Taverne that can show them the page gets the time to say so)
+    local key, version = ns.NameKey(author), ns.Comm:GetVersion(author)
+    local tells = version and ns.CompareVersions(version, TELLS_ITSELF) >= 0
+    C_Timer.After(tells and TELL_WAIT or 0.5, function()
+        if helped[key] and GetTime() - helped[key] < NOTICE_AGAIN then
+            -- Nothing to explain, only said. (Not counted as the line with the link: the next one
+            -- who asks may not have La Taverne.)
+            if TooSoon(lastHelped) then return end
+            lastHelped = GetTime()
             ns.Print(format(L["%s is looking for a recruiter: their La Taverne shows them the Recruiting page."], author))
-        end)
-        return
-    end
-    -- (under their line, not over it; someone may have the turn by then)
-    C_Timer.After(0.5, function()
-        if self:HowBlocked() then return end
-        ns.Print(format(L["%s seems to be looking for a recruiter."], author) .. " " .. Link())
+        elseif not TooSoon(lastNotice) and not self:HowBlocked() then
+            lastNotice = GetTime()
+            ns.Print(format(L["%s seems to be looking for a recruiter."], author) .. " " .. Link())
+        end
     end)
 end
 
@@ -245,7 +254,12 @@ end
 
 local function OnAsk(sender, p, isSelf)
     local key, t = ns.NameKey(sender), Turn()
-    if p.op == "free" then
+    -- (never held back by vouching; but who isn't in the guild they give stops nobody. A claim still
+    -- counts: its order must be the same for everyone, and vouching isn't)
+    if p.op ~= "claim" and p.op ~= "free" and not isSelf and ns.Vouch and ns.Vouch:IsDenied(sender) then return end
+    if p.op == "page" then
+        if not isSelf then helped[key] = GetTime() end
+    elseif p.op == "free" then
         -- (mine: already forgotten here, and maybe asked for again since)
         -- (p.c: an older try's, sent late, doesn't end the one after it)
         if t and t.key == key and not isSelf and (tonumber(p.c) or math.huge) >= t.c then
