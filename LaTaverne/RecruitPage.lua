@@ -57,6 +57,15 @@ local function ClassName(e)
     return (icon ~= "" and (icon .. " ") or "") .. Kit().ClassColored(e.name, e.class)
 end
 
+-- Where a recruiter is, to know whether to whisper now: in a raid or a dungeon (they say so
+-- themselves), the zone when it's known (PlayerTip.ZoneOf: a guildmate's names the dungeon too).
+local function WhereText(e)
+    local busy = ns.Recruit.BusyText(e)
+    local zone = not e.me and ns.PlayerTip.ZoneOf(e.name) or nil
+    if busy then return "|cffff9900" .. busy .. (zone and ns.Guild:GetMember(e.name) and (" (" .. zone .. ")") or "") .. "|r" end
+    return zone and ("|cff808080" .. zone .. "|r") or nil
+end
+
 -- Rows ----------------------------------------------------------------------------------------
 
 -- Someone looking for a recruiter of my guild: name (the tag of the guild they're in now), level,
@@ -132,12 +141,14 @@ local function InitLine(row, e)
         row.label:SetPoint("LEFT", 44, 0)
         row.label:SetPoint("RIGHT", -44, 0)
         -- (my own line: marked, nobody to whisper; the guild is the line above)
+        local where = WhereText(e)
+        where = where and ("  |cff808080\194\183|r  " .. where) or ""
         row.label:SetText(ClassName(e)
             .. (e.me and ("  |cff40ff40" .. L["(you)"] .. "|r") or (ns.Recruit.Mark(e) .. ns.PlayerTip.Marks(e.name)))
-            .. (e.inst and ("  |cff808080(" .. L["in a dungeon"] .. ")|r") or ""))
+            .. where)
         row.whisper:SetShown(not e.me)
         PlayerRowTip(row, e, { "|cff20ff20" .. L["Available to recruit"] .. "|r"
-            .. (e.inst and ("  |cff808080(" .. L["in a dungeon"] .. ")|r") or "") })
+            .. where })
     end
 end
 
@@ -445,6 +456,12 @@ function ns.BuildRecruitPanel()
 
     -- (Recruit.lua refreshes the window on every change: this page through Refresh.)
     p.Refresh = Fill
+    -- The recruiters move: their lines again every few seconds, in place (the list set again would
+    -- lose a click).
+    C_Timer.NewTicker(5, function()
+        if not p:IsVisible() then return end
+        p.lines:ForEachFrame(function(row, e) if e.kind == "recruiter" then InitLine(row, e) end end)
+    end)
     return p
 end
 

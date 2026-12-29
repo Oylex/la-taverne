@@ -207,6 +207,7 @@ For moving a character, often an alt, from one guild of the alliance to another.
 - **Available to recruit:** members who may invite to their guild tick it, until they log out. When they log in, La Taverne asks whether they're available.
 - **Looking for a recruiter:** tick one or more guilds of the alliance, add a note if you like, and choose whether it lasts until you turn it off or for this session. Only the guilds you tick see it.
 - **A popup tells you** when a recruiter of one of those guilds becomes available: whisper them, and you arrange the rest together. Never during a fight, one at a time.
+- **Where the recruiters are:** "in a raid" or "in a dungeon" shows after their name, otherwise their zone if they share their position on the map: you know whether it's a good time to whisper.
 - **Explain in guild chat:** someone asks whether a recruiter is online? This button, at the top of the page, writes in guild chat how to find one, and where to get La Taverne. Your allied guilds see it too, and it works once every 10 minutes for the whole alliance.
 - **From outside the alliance:** an alt with no guild, or in another guild, can look for a recruiter too, once you've played a character of the alliance (same realm and faction) in the last two weeks. It only listens: whisper the recruiter.
 

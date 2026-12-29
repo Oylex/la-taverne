@@ -344,15 +344,6 @@ local function ProfView()
     return browse ~= nil and not (selected and ns.Recipes:Get(selected))
 end
 
--- Where the one who answered is: the zone they share on the map (AllyMap.lua), else, for a
--- guildmate, the one the guild roster shows. Nil when neither says.
-local function ZoneOf(name)
-    local zone = ns.AllyMap and ns.AllyMap.ZoneOf and ns.AllyMap:ZoneOf(name)
-    if zone then return zone end
-    local member = ns.Guild:GetMember(name)
-    return member and member.zone
-end
-
 -- Online now, for a kept answer: a guildmate by the roster, an allied player when their La Taverne
 -- was heard lately.
 local function OnlineNow(name)
@@ -502,8 +493,7 @@ local function InitAnswer(row, answer)
     local isProf = answer.isProf or (cached and ProfView()) or false
     local own, others = SplitChars(answer)
     row.isProf = isProf
-    local zone = not answer.mine and not cached and ZoneOf(name) or nil
-    zone = zone and zone:gsub("|", "||") or nil
+    local zone = not answer.mine and not cached and ns.PlayerTip.ZoneOf(name) or nil
     local skill = isProf and own and SkillText(own) or nil
     local ready
     for _, c in ipairs(answer.chars) do

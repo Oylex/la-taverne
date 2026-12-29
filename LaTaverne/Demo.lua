@@ -361,6 +361,14 @@ local function Build()
         for i, u in ipairs(allyUsers) do if u.online and i % 2 == 1 then Dot(u, "ally") end end
     end
 
+    -- (and the first recruiter's, last: the zone after their name on the Recruiting page)
+    local recruiter = dotZone and recruiters[1]
+    for _, d in ipairs(dots) do if recruiter and d.key == recruiter.key then recruiter = nil end end
+    if recruiter then
+        dots[#dots + 1] = { key = recruiter.key, name = recruiter.name, scope = "ally", m = dotZone, x = 0.58, y = 0.42,
+            c = recruiter.class, l = recruiter.level, guild = ALLY_GUILD, tag = ALLY_TAG }
+    end
+
     -- Zone calls: one of each quick call, on some of the dots (in my zone).
     local calls = {}
     local kinds = { { "HELP", 240, 360 }, { "FIRE", 60, 120 }, { "PVP", 30, 150 } }

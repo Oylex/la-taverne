@@ -1672,6 +1672,7 @@ if GetLocale() == "frFR" then
     L["Recruiting"] = "Recrutement"
     L["OK"] = "OK"
     L["in a dungeon"] = "en donjon"
+    L["in a raid"] = "en raid"
     L["Don't ask again"] = "Ne plus demander"
     L["Available to recruit"] = "Disponible pour recruter"
     L["Available to recruit for %s"] = "Disponible pour recruter pour %s"

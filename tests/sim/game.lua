@@ -572,6 +572,7 @@ local function NewEnv(self)
         strlower = string.lower, strupper = string.upper, strsub = string.sub, strfind = string.find, strmatch = string.match,
         strbyte = string.byte, strchar = string.char, strlen = string.len, gsub = string.gsub, max = math.max, min = math.min, floor = math.floor,
         wipe = function(t) for k in pairs(t) do t[k] = nil end return t end,
+        table = setmetatable({ wipe = function(t) for k in pairs(t) do t[k] = nil end return t end }, { __index = table }),
         strsplit = function(sep, text, max)
             local out, from = {}, 1
             while true do

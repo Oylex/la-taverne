@@ -712,6 +712,40 @@ S[#S + 1] = { name = "addon: how to find a recruiter, in guild chat once per 10 
         return Errors(f, a, b, c)
     end }
 
+-- Where a recruiter is: their zone, following them, then in a dungeon or a raid.
+S[#S + 1] = { name = "addon: the recruiting page says where the recruiters are", once = true,
+    run = function(seed, opts)
+        local net, a, b = Two(seed, opts)
+        local f = {}
+        b:Slash("recruit on")
+        net:Run(60)
+        a:Call(a.ns.UI.Toggle, a.ns.UI)
+        a:Call(a.ns.UI.ShowPage, a.ns.UI, "recruiting")
+        local p = a.ns.UI:Panel("recruiting")
+        local function Line()
+            local text
+            p.lines:ForEachFrame(function(row, e) if e.kind == "recruiter" then text = row.label:GetText() end end)
+            return text or "no recruiter"
+        end
+        local function Has(text) local l = Line() Check(f, l:find(text, 1, true), "not " .. text .. ": " .. l) end
+        Has("Map 1429")
+        b.env.C_Map.GetBestMapForUnit = function() return b.dungeon and 1416 or 1436 end
+        b:Fire("ZONE_CHANGED_NEW_AREA")
+        net:Run(60)
+        Has("Map 1436")
+        b:Dungeon(true)
+        net:Run(60)
+        Has(a.ns.L["in a dungeon"])
+        Check(f, not Line():find("Map ", 1, true), "still a zone: " .. Line())
+        b:Dungeon(false)
+        net:Run(60)
+        b.env.IsInInstance = function() return b.dungeon, b.dungeon and "raid" or "none" end
+        b:Dungeon(true)
+        net:Run(60)
+        Has(a.ns.L["in a raid"])
+        return Errors(f, a, b)
+    end }
+
 -- The alliance's language, set in the Guild Info while playing.
 S[#S + 1] = { name = "addon: an alliance in English explains in English", once = true,
     run = function(seed, opts)

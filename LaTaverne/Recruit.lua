@@ -18,7 +18,8 @@
 -- (and can be stopped) on any character that has one, alliance or not.
 --
 -- Messages (the sender's guild comes with every allied message):
---   RCT       recruiter -> alliance and own guild   available to recruit: inst (in a dungeon), class, level
+--   RCT       recruiter -> alliance and own guild   available to recruit: inst (in a dungeon or a raid), raid (after
+--             2.0.0-alpha1: it's a raid), class, level
 --   RCT_OFF   recruiter -> alliance and own guild   not anymore
 --   JOIN      looking -> the alliance for the allied guilds, the guild channel for their own guild:
 --             to (a list of guilds), note, class, level
@@ -41,7 +42,7 @@ local ANNOUNCE_AGAIN = 10 * 60 -- the same recruiter (or candidate) shows up aga
 local HOW_AGAIN = 10 * 60      -- the how-to in guild chat: once per this long for the whole alliance
 local LOGIN_HOLD = 15          -- Yes to the login question: the others hear it this long after (time to settle in)
 
-local recruiters = {} -- others: [key] = { key, name, guild, tag, inst, class, level, seen }
+local recruiters = {} -- others: [key] = { key, name, guild, tag, inst, raid, class, level, seen }
 local candidates = {} -- others wanting my guild: [key] = { key, name, guild, tag, to, note, class, level, seen }
 local announced = {}  -- [key] = GetTime() of the last popup about them
 local pending = { found = {} } -- recruiters to tell about, waiting for the end of a fight or a popup: [key] = true
@@ -71,6 +72,18 @@ local function InDungeon()
     if not IsInInstance then return false end
     local inside, kind = IsInInstance()
     return inside and (kind == "party" or kind == "raid") or false
+end
+
+local function InRaidInstance()
+    if not InDungeon() then return false end
+    local _, kind = IsInInstance()
+    return kind == "raid"
+end
+
+-- Where a recruiter is busy: "in a raid", "in a dungeon" (a raid too, said by 2.0.0-alpha1 and
+-- before), or nil.
+function Recruit.BusyText(e)
+    return e.inst and (e.raid and L["in a raid"] or L["in a dungeon"]) or nil
 end
 
 local function Fighting()
@@ -198,9 +211,9 @@ function Recruit:Broadcast()
             -- Just said Yes at login: not yet (those looking would whisper at once).
             C_Timer.After(hold + 0.1, function() Recruit:Broadcast() end)
         elseif self:IsRecruiting() and active then
-            local p = { inst = InDungeon() and 1 or nil }
+            local p = { inst = InDungeon() and 1 or nil, raid = InRaidInstance() and 1 or nil }
             ns.Comm:SendAlly("RCT", ClassLevel(p))
-            ns.Comm:Send("RCT", ClassLevel({ inst = p.inst }))
+            ns.Comm:Send("RCT", ClassLevel({ inst = p.inst, raid = p.raid }))
             sentRct = true
         elseif sentRct then
             if active then ns.Comm:SendAlly("RCT_OFF", {}) end
@@ -372,7 +385,7 @@ function Recruit:GetRecruiters(withMe)
     local name, guild = ns.FullName("player"), ns.Guild:GetName()
     local _, class = UnitClass("player")
     local me = { key = ns.NameKey(name), name = name, guild = guild, tag = guild and ns.Alliance:GetTag(guild),
-        inst = InDungeon() or nil, class = class, level = UnitLevel("player"), me = true }
+        inst = InDungeon() or nil, raid = InRaidInstance() or nil, class = class, level = UnitLevel("player"), me = true }
     list[me.key] = me
     return Sorted(list)
 end
@@ -455,7 +468,7 @@ local function ShowFound()
         -- (the vouching mark, as on the page: a guild not checked yet doesn't pass for a real one)
         names[i] = e.name .. Recruit.Mark(e)
             .. (oneGuild and "" or (" (" .. GuildLabel(e.guild) .. ")"))
-            .. (e.inst and (" |cff808080(" .. L["in a dungeon"] .. ")|r") or "")
+            .. (e.inst and (" |cff808080(" .. Recruit.BusyText(e) .. ")|r") or "")
         announced[e.key] = GetTime()
     end
     local first = list[1].name
@@ -556,6 +569,7 @@ local function OnRecruiter(sender, p, isSelf, scope)
     local key = ns.NameKey(sender)
     local old = recruiters[key]
     local e = { key = key, name = sender, guild = guild, tag = ns.Alliance:GetTag(guild), inst = p.inst and true or nil,
+        raid = p.inst and p.raid and true or nil,
         seen = GetServerTime() }
     -- (watching: nobody could be asked about them, see Recruit.Mark)
     if Recruit:IsWatching() and ns.Vouch and ns.Vouch:Peek(sender, guild) ~= "confirmed" then e.unchecked = true end
@@ -570,7 +584,7 @@ local function OnRecruiter(sender, p, isSelf, scope)
             Recruit.Announce(e)
         end
     end
-    if not old or (old.inst or false) ~= (e.inst or false) then Changed() end
+    if not old or (old.inst or false) ~= (e.inst or false) or (old.raid or false) ~= (e.raid or false) then Changed() end
 end
 
 local function OnRecruiterOff(sender, _, isSelf)
@@ -771,7 +785,7 @@ ns.commands.recruit = function(arg)
     end
     for _, e in ipairs(Recruit:GetRecruiters()) do
         ns.Print(format(L["  recruiter %s [%s]%s, %d s ago"], e.name, e.tag or "?",
-            e.inst and (" (" .. L["in a dungeon"] .. ")") or "", GetServerTime() - e.seen))
+            e.inst and (" (" .. Recruit.BusyText(e) .. ")") or "", GetServerTime() - e.seen))
     end
     for _, e in pairs(candidates) do
         ns.Print(format(L["  looking %s [%s] -> %s, %d s ago"], e.name, e.tag or "?", e.to, GetServerTime() - e.seen))

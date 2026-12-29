@@ -231,6 +231,17 @@ function PlayerTip.Hit(parent, label, under)
     return hit
 end
 
+-- Where a player is, to show after their name: the zone they share on the map (AllyMap.lua), else,
+-- for a guildmate, the one the guild roster shows. Nil when neither says.
+function PlayerTip.ZoneOf(name)
+    local zone = ns.AllyMap and ns.AllyMap.ZoneOf and ns.AllyMap:ZoneOf(name)
+    if not zone then
+        local member = ns.Guild:GetMember(name)
+        zone = member and member.zone
+    end
+    return type(zone) == "string" and zone ~= "" and (zone:gsub("|", "||")) or nil
+end
+
 -- Favorites ----------------------------------------------------------------------------------
 -- Players I keep an eye on (asked 2026-12-19): a star after their name, their own sections in
 -- the Group finder (online, and offline from what was last seen of them). Saved for the account,
