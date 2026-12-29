@@ -2932,8 +2932,9 @@ function InitPlayerRow(row, e)
     local a = e.avail
     local tag = e.tag or (a and a.tag)
     local afk = a and a.afk and (" |cffff9900" .. L["(AFK)"] .. "|r") or ""
-    -- An allied player: "not checked yet" or "disputed" after the name, the reason in the tooltip.
-    local vouchMark = tag and ns.Vouch and ns.Vouch:Mark(e.name) or ""
+    -- An allied player: "disputed" after the name, a warning. "Not checked yet" isn't one: only in
+    -- the tooltip and on the Alliance tab.
+    local vouchMark = tag and ns.Vouch and ns.Vouch:GetState(e.name) == "disputed" and ns.Vouch:Mark(e.name) or ""
     -- Also looking for a quest partner (a zone call): its icon after the name, the call in the
     -- tooltip (the Group finder shows the two as this one row).
     local pc = e.partnerCall

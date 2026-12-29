@@ -883,6 +883,25 @@ S[#S + 1] = { name = "addon: the Group finder ends with who else is in my zone, 
         Has("|Also in your zone (3):", "three players around me")
         Not("Bob Tester", "it isn't folded")
         ns.db.showNear = true
+        -- (not checked yet: said in the tooltip and on the Alliance tab, not here; disputed: here too)
+        local state, real = nil, ns.Vouch.GetState
+        ns.Vouch.GetState = function() return state end
+        local function Marked(what)
+            a:Call(p.Refresh, p)
+            local found = false
+            for _, w in ipairs(a.frames) do
+                for _, child in ipairs({ w, w:GetChildren() }) do
+                    local text = child.IsVisible and child:IsVisible() and child.GetText and child:GetText()
+                    if type(text) == "string" and text:find("Bob Tester", 1, true) and text:find(ns.L[what], 1, true) then found = true end
+                end
+            end
+            return found
+        end
+        state = "unverified"
+        Check(f, not Marked("not checked yet"), "not checked yet shows in the Group finder")
+        state = "disputed"
+        Check(f, Marked("disputed"), "disputed doesn't show in the Group finder")
+        ns.Vouch.GetState = real
         Has("|Also in your zone (3): Abe Tester~ Bob Tester~ Cam Tester~", "opened")
         a:Call(p.Refresh, p)
         local invites = 0
