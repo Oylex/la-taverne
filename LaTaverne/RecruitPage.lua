@@ -39,9 +39,14 @@ local function Ago(t)
     return format(L["%d d ago"], math.floor(hours / 24))
 end
 
+-- A player's guild tag, nil for my own guild's: as everywhere, only the others show one.
+local function OtherTag(e)
+    return not ns.Guild:IsMyGuild(e.guild) and e.tag or nil
+end
+
 -- A row's tooltip: the usual player tooltip, the row's own part in the middle, the right-click hint.
 local function PlayerRowTip(row, e, entry)
-    local info = { class = e.class, level = e.level, tag = e.tag, guild = e.guild }
+    local info = { class = e.class, level = e.level, tag = OtherTag(e), guild = e.guild }
     row.tipLines = function()
         info.entry = entry
         local tip = ns.PlayerTip.Lines(e.name, info)
@@ -51,10 +56,12 @@ local function PlayerRowTip(row, e, entry)
     row.tipName, row.tipInfo = e.name, info
 end
 
--- The class icon, then the name in its colour, as everywhere else (class unknown: the plain name).
+-- The class icon, the name in its colour, the tag of another guild than mine, as everywhere else
+-- (class unknown: the plain name).
 local function ClassName(e)
     local icon = ns.ClassIcon(e.class)
     return (icon ~= "" and (icon .. " ") or "") .. Kit().ClassColored(e.name, e.class)
+        .. (OtherTag(e) and (" |cff8fb8e8[" .. OtherTag(e) .. "]|r") or "")
 end
 
 -- Where a recruiter is, to know whether to whisper now: in a raid or a dungeon (they say so
@@ -92,7 +99,6 @@ local function InitCandidate(row, e)
     end
     row.entry = e
     row.name:SetText(ClassName(e) .. ns.Recruit.Mark(e)
-        .. (e.tag and ("  |cff8fb8e8[" .. e.tag .. "]|r") or "")
         .. (e.level and ("  |cff808080" .. format(L["Level %d"], e.level) .. "|r") or "") .. ns.PlayerTip.Marks(e.name))
     row.note:SetText(e.note or ("|cff808080" .. L["No note."] .. "|r"))
     PlayerRowTip(row, e, e.note and { "\"" .. e.note .. "\"" } or nil)
@@ -147,8 +153,8 @@ local function InitLine(row, e)
             .. (e.me and ("  |cff40ff40" .. L["(you)"] .. "|r") or (ns.Recruit.Mark(e) .. ns.PlayerTip.Marks(e.name)))
             .. where)
         row.whisper:SetShown(not e.me)
-        PlayerRowTip(row, e, { "|cff20ff20" .. L["Available to recruit"] .. "|r"
-            .. where })
+        -- (on one line, however long the zone's name)
+        PlayerRowTip(row, e, { "|cff20ff20" .. L["Available to recruit"] .. "|r" .. where, nowrap = { true } })
     end
 end
 

@@ -747,16 +747,36 @@ S[#S + 1] = { name = "addon: the recruiting page says where the recruiters are",
     run = function(seed, opts)
         local net, a, b = Two(seed, opts)
         local f = {}
+        local c = Player(net, opts, "Cam Tester", "Alpha")
+        c:Login()
+        net:Run(30)
         b:Slash("recruit on")
+        c:Slash("recruit on")
         net:Run(60)
         a:Call(a.ns.UI.Toggle, a.ns.UI)
         a:Call(a.ns.UI.ShowPage, a.ns.UI, "recruiting")
         local p = a.ns.UI:Panel("recruiting")
         local function Line()
             local text
-            p.lines:ForEachFrame(function(row, e) if e.kind == "recruiter" then text = row.label:GetText() end end)
+            p.lines:ForEachFrame(function(row, e) if e.name == "Bob Tester" then text = row.label:GetText() end end)
             return text or "no recruiter"
         end
+        -- The other guild's tag after the name, none for mine; the tooltip's line never cut.
+        local seen = 0
+        p.lines:ForEachFrame(function(row, e)
+            if e.kind ~= "recruiter" then return end
+            seen = seen + 1
+            local tips = row.tipLines()
+            for _, text in ipairs({ row.label:GetText(), tips[1] }) do
+                Check(f, (text:find("[BE]", 1, true) ~= nil) == (e.name == "Bob Tester") and not text:find("[AL]", 1, true), "the tag: " .. text)
+            end
+            local whole
+            for i, line in ipairs(tips) do
+                if line:find(a.ns.L["Available to recruit"], 1, true) then whole = tips.nowrap and tips.nowrap[i] end
+            end
+            Check(f, whole, "the tooltip's line can be cut in two")
+        end)
+        Check(f, seen == 2, seen .. " recruiters shown")
         local function Has(text) local l = Line() Check(f, l:find(text, 1, true), "not " .. text .. ": " .. l) end
         Has("Map 1429")
         b.env.C_Map.GetBestMapForUnit = function() return b.dungeon and 1416 or 1436 end
@@ -773,7 +793,7 @@ S[#S + 1] = { name = "addon: the recruiting page says where the recruiters are",
         b:Dungeon(true)
         net:Run(60)
         Has(a.ns.L["in a raid"])
-        return Errors(f, a, b)
+        return Errors(f, a, b, c)
     end }
 
 -- The alliance's language, set in the Guild Info while playing.
