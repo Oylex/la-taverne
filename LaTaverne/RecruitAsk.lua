@@ -169,7 +169,7 @@ local function Dialog(ready)
             if not Recruit:SayHow() then Stop(Recruit:HowBlocked() or L["That took too long: click again."]) end
         end })
     end
-    ns.ConfirmDialog({ kind = "recruitHow", buttons = buttons,
+    ns.ConfirmDialog({ kind = "recruitHow", buttons = buttons, fitFirstLine = true,
         text = L["Write this in guild chat? Your allied guilds see it too."] .. "\n\n|cffffd100\"" .. Recruit.HowText() .. "\"|r\n\n"
             .. (ready and "|cff20ff20" .. L["Nobody else is writing it: your turn."] or "|cffb0b0b0" .. L["Checking that nobody else is writing it..."]) .. "|r" })
 end

@@ -966,6 +966,14 @@ function ns.ConfirmDialog(opts)
     f.getText = opts.text
     local text = opts.text
     if type(text) == "function" then text = text() end
+    -- (fitFirstLine: as wide as the text's first line needs, whatever the font and the language)
+    local width = 400
+    if opts.fitFirstLine then
+        f.text:SetWidth(0)
+        f.text:SetText((text or ""):match("^[^\n]*"))
+        width = math.min(640, math.max(width, math.ceil(f.text:GetStringWidth() or 0) + 8))
+    end
+    f.text:SetWidth(width)
     f.text:SetText(text or "")
     local inner = f.Inset or f
     local n = #opts.buttons
@@ -1014,7 +1022,7 @@ function ns.ConfirmDialog(opts)
     end
     for i = n + 1, #f.buttons do f.buttons[i]:Hide() end
     -- (four buttons need more than the usual width)
-    f:SetWidth(math.max(440, n * 128 + 40))
+    f:SetWidth(math.max(width + 40, n * 128 + 40))
     f:SetHeight(f.text:GetStringHeight() + 96 + (input and 34 or 0))
     f:Show()
     if input then f.input:SetFocus() end
