@@ -771,6 +771,7 @@ function AllyChat:SendTestGuildChat(text, guildOnly)
     local _, class = UnitClass("player")
     ShowLine(ns.FullName("player"), class, UnitGUID("player"), text, nil)
     ns.Comm:Send("GCHAT", MyPayload(text), "ALERT")
+    if ns.Recruit and ns.Recruit.OnChat then ns.Recruit:OnChat(ns.FullName("player"), text) end
     if not guildOnly and Enabled() and ns.Alliance:IsActive() then
 
         ns.Comm:SendAlly("CHAT", MyPayload(text), "ALERT", nil, nil, true)

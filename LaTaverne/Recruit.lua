@@ -454,6 +454,7 @@ local function OpenPage()
     ns.UI:Open()
     ns.UI:ShowSection("recruiting")
 end
+Recruit.OpenPage = OpenPage
 
 -- Popups --------------------------------------------------------------------------------------
 -- Only the one looking for a recruiter is told: they make the effort of reaching them. Recruiters

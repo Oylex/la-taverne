@@ -82,11 +82,23 @@ local function Link()
     return "|Haddon:LaTaverne:recruithow:ask|h|cff71d5ff[" .. L["Explain in guild chat"] .. "]|r|h"
 end
 
+-- I asked myself: the page that answers it, for me only (whether it was just explained or not).
+local lastOwn
+local function OwnQuestion(text)
+    if ns.db.recruitNotice == false or (lastOwn and GetTime() - lastOwn < NOTICE_AGAIN) or not Recruit.IsAsking(text) then return end
+    lastOwn = GetTime()
+    C_Timer.After(0.5, function()
+        ns.Print(L["Looking for a recruiter? The Recruiting tab shows who's online."]
+            .. " |Haddon:LaTaverne:recruithow:page|h|cff71d5ff[" .. L["Open"] .. "]|r|h")
+    end)
+end
+
 local lastNotice
 -- A guild chat line of my guild or an allied one, as it was typed (AllyChat.lua gives the allied ones).
 function Recruit:OnChat(author, text)
     if not ns.FeatureOn("recruiting") or type(text) ~= "string" or type(author) ~= "string" then return end
-    if ns.IsMe(author) or not ns.Alliance:IsActive() then return end
+    if not ns.Alliance:IsActive() then return end
+    if ns.IsMe(author) then return OwnQuestion(text) end
     if IsHowTo(text) then return Recruit.NoteHow(GetServerTime(), author) end
     if ns.db.recruitNotice == false or (lastNotice and GetTime() - lastNotice < NOTICE_AGAIN) then return end
     if self:HowBlocked() or not Recruit.IsAsking(text) then return end
@@ -235,6 +247,6 @@ end
 ns.RegisterOptions({ feature = "recruiting", order = 50, ownPage = true, build = function(S)
     S.Section(L["Recruiting"])
     S.Check(L["Tell me when someone looks for a recruiter"], { L["Tell me when someone looks for a recruiter"],
-        L["Someone asks in guild chat for a recruiter, or to have their alt invited: a chat line with a link to explain how to find one. Only you see that line."] },
+        L["Someone asks in guild chat for a recruiter, or to have their alt invited: a chat line with a link to explain how to find one. Only you see that line. When you ask, it opens the Recruiting page instead."] },
         function() return ns.db.recruitNotice ~= false end, function(on) ns.db.recruitNotice = on end)
 end })

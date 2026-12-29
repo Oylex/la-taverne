@@ -811,7 +811,13 @@ S[#S + 1] = { name = "addon: someone looking for a recruiter in guild chat: one 
         Check(f, Notices() == 1, "two lines within two minutes")
         net:Run(130)
         Line("can someone invite my alt?", a.name)
-        Check(f, Notices() == 1, "a line for my own question")
+        Check(f, Notices() == 1, "a line to explain, for my own question")
+        local own = 0
+        for _, line in ipairs(a.printed) do if tostring(line):find("recruithow:page", 1, true) then own = own + 1 end end
+        Check(f, own == 1, "my own question: " .. own .. " links to the page")
+        a:Call(a.env.SetItemRef, "addon:LaTaverne:recruithow:page", "", "LeftButton")
+        local page = a.ns.UI:Panel("recruiting")
+        Check(f, page and page:IsVisible(), "the link doesn't open the Recruiting page")
         a.ns.db.recruitNotice = false
         Line("can someone invite my alt?")
         Check(f, Notices() == 1, "a line with the option off")

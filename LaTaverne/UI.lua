@@ -2371,7 +2371,7 @@ function UI:OnLogin()
         elseif kind == "whisper" then
             ns.Recruit.Whisper(data) -- (an availability here's chat line, Calls.lua)
         elseif kind == "recruithow" then
-            ns.Recruit:AskHow()
+            if data == "page" then ns.Recruit.OpenPage() else ns.Recruit:AskHow() end
         elseif kind == "avail" then
             local ok, err, why = ns.Players:Start()
             if why == "choose" then
