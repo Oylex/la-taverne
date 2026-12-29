@@ -26,7 +26,7 @@ local MODULE_OF = {
     GroupsKit = "group finder", GroupsPage = "group finder", AvailabilityPage = "group finder", FinderPage = "group finder",
     AllyMap = "map", RelayMap = "map",
     Recipes = "professions", RecipeNames = "professions", ProfessionsPage = "professions",
-    Recruit = "recruiting", RecruitPage = "recruiting",
+    Recruit = "recruiting", RecruitAsk = "recruiting", RecruitPage = "recruiting",
     Invites = "auto-invite",
 }
 

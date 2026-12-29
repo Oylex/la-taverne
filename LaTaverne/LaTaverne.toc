@@ -42,6 +42,7 @@ RelayMap.lua
 Invites.lua
 Players.lua
 Recruit.lua
+RecruitAsk.lua
 Lynx.lua
 Demo.lua
 

@@ -93,7 +93,7 @@ end
 local function ClassLevel(p)
     local _, class = UnitClass("player")
     p.class, p.level = class, UnitLevel("player")
-    p.how = Recruit:HowWait() > 0 and ns.db.recruitHowAt or nil
+    p.how = Recruit:HowWait() > 0 and ns.db[Recruit.HowKey()] or nil
     return p
 end
 
@@ -324,21 +324,29 @@ function Recruit.HowText()
     return Recruit.HOW_TEXT[ns.Alliance:GetLanguage()]
 end
 
+-- Where the time it was last said is saved (test mode has its own: the real alliance didn't see it).
+function Recruit.HowKey()
+    return ns.Guild:IsSandbox() and "recruitHowAtTest" or "recruitHowAt"
+end
+
 -- Seconds before anyone may say it again (0: now).
 function Recruit:HowWait()
-    local at = tonumber(ns.db.recruitHowAt)
+    local at = tonumber(ns.db[self.HowKey()])
     if not at then return 0 end
     return math.max(0, math.min(HOW_AGAIN, at + HOW_AGAIN - GetServerTime()))
 end
 
 local howWaiting = false -- the page shows it greyed (Tick brings it back)
-local function NoteHow(at)
+local function NoteHow(at, by)
     at = math.min(tonumber(at) or 0, GetServerTime())
-    if at <= (tonumber(ns.db.recruitHowAt) or 0) or GetServerTime() - at >= HOW_AGAIN then return end
-    ns.db.recruitHowAt = at
+    if at <= (tonumber(ns.db[Recruit.HowKey()]) or 0) or GetServerTime() - at >= HOW_AGAIN then return end
+    ns.db[Recruit.HowKey()] = at
     howWaiting = true
+    Recruit.HowWritten(by) -- (my window about it, if any, closes)
     Changed()
 end
+Recruit.NoteHow = NoteHow
+Recruit.HowChanged = Changed
 
 -- Why it can't be said now, nil when it can.
 function Recruit:HowBlocked()
@@ -348,10 +356,22 @@ function Recruit:HowBlocked()
     end
     local lockdown = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
     if lockdown and select(2, pcall(lockdown)) == true then return L["Not during a boss fight."] end
+    local other = self:HowTakenBy()
+    if other then return format(L["%s is already explaining it."], other) end
 end
 
+local wroteAt -- when I wrote it (server time)
+-- Someone wants to write it though I did lately: told again. False when I didn't.
+function Recruit:RepeatHow()
+    if not wroteAt or GetServerTime() - wroteAt >= HOW_AGAIN then return false end
+    ns.Comm:Send("RCT_HOW", { at = wroteAt })
+    ns.Comm:SendAlly("RCT_HOW", { at = wroteAt })
+    return true
+end
+
+-- Written, from the click on the window's button (RecruitAsk.lua): only when it's my turn.
 function Recruit:SayHow()
-    if not ns.Alliance:IsActive() or self:HowBlocked() then return false end
+    if not ns.Alliance:IsActive() or self:HowBlocked() or not self:HasHowTurn() then return false end
     if ns.Guild:IsSandbox() then
         ns.AllyChat:SendTestGuildChat(self.HowText())
     else
@@ -359,7 +379,8 @@ function Recruit:SayHow()
     end
     ns.Comm:Send("RCT_HOW", {})
     ns.Comm:SendAlly("RCT_HOW", {})
-    NoteHow(GetServerTime())
+    wroteAt = GetServerTime()
+    NoteHow(wroteAt)
     return true
 end
 
@@ -641,7 +662,7 @@ for msgType, fn in pairs({ RCT = OnRecruiter, RCT_OFF = OnRecruiterOff, JOIN = O
     when.On(msgType, function(sender, p, isSelf) if p.how then NoteHow(p.how) end fn(sender, p, isSelf, "guild") end)
     when.OnAlly(msgType, function(sender, p, isSelf) if p.how then NoteHow(p.how) end fn(sender, p, isSelf, "ally") end)
 end
-local function OnHow(_, _, isSelf) if not isSelf then NoteHow(GetServerTime()) end end
+local function OnHow(sender, p, isSelf) if not isSelf then NoteHow(tonumber(p.at) or GetServerTime(), sender) end end
 when.On("RCT_HOW", OnHow)
 when.OnAlly("RCT_HOW", OnHow)
 

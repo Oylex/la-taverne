@@ -58,7 +58,8 @@ local RECORDS_MAX = 6           -- records kept per player (the newest)
 local SECOND_LOOK = 1           -- the game showed no guild: look once more after this (seconds)
 
 -- Messages that are part of vouching itself are never held.
-Vouch.EXEMPT = { VQ = true, VA = true }
+-- (RCT_ASK: only its order on the channel counts, holding one back would change it)
+Vouch.EXEMPT = { VQ = true, VA = true, RCT_ASK = true }
 -- A hello only says someone is online: it never starts a question (every login would send one
 -- from each online ally). They're checked once they post or talk. Same for "who's inviting?".
 -- Map positions (every few seconds from each ally) too, and without refreshing the window for

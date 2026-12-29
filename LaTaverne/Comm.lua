@@ -1543,8 +1543,9 @@ local partial = {} -- [sender#channel] = { text, time }
 -- ignored as before, and not an unknown message in the message log.
 -- And my guildmates' vouching answers about our guild (VA): only so that I stay quiet when one
 -- of them answered first (Vouch.lua), instead of every member online answering every question.
+-- And whose turn it is to explain in guild chat (RCT_ASK, RecruitAsk.lua): one channel, one order.
 local OWN_GUILD_ON_ALLY = { POS = true, HI = true, CHAT = "relay", RCHAT = "relay", RLY = "relay", RMAP = "relay",
-    VA = true }
+    VA = true, RCT_ASK = true }
 local seen = {}    -- [sender .. "#" .. n] = time, to drop copies sent on two channels
 
 local function AlreadySeen(sender, n)

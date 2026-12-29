@@ -449,7 +449,7 @@ end
 
 -- A page -------------------------------------------------------------------------------------------
 
--- A module with no section of its own: where its settings are, with a button there; nothing when
+-- A module with no section of its own, or whose section says so (ownPage): where its settings are, with a button there; nothing when
 -- it has no tab either.
 local function OwnPage(S, key, page)
     local tab
@@ -506,14 +506,14 @@ local function BuildPage(scroll, item)
         page.titled = true
         Section(item.build)
     elseif ns.FeatureOn(item.key) then
-        local any = false
+        local any, own = false, false
         for _, spec in ipairs(ns.ActiveParts(ns.optionSections)) do
             if spec.feature == item.key then
-                any = true
+                any, own = true, own or spec.ownPage
                 Section(spec.build)
             end
         end
-        if not any then Section(function(S) page.open = OwnPage(S, item.key, page) end) end
+        if own or not any then Section(function(S) page.open = OwnPage(S, item.key, page) end) end
     end
     page.body:SetHeight(math.max(1, page.height))
     function page:Refresh()

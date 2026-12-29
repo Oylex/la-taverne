@@ -376,10 +376,10 @@ function ns.BuildRecruitPanel()
     -- tooltip shows the line first.
     p.how = K.NewButton(p, L["Explain in guild chat"], 200, 22)
     p.how:SetPoint("TOPRIGHT", -8, -8)
-    p.how:SetScript("OnClick", function() ns.Recruit:SayHow() Fill() end)
+    p.how:SetScript("OnClick", function() ns.Recruit:AskHow() end)
     p.how:SetScript("OnEnter", function(self)
         K.ShowTooltip(self, { L["Explain in guild chat"],
-            L["Someone asks if a recruiter is online? This writes in guild chat, for you, how to find one. Your allied guilds see it too."],
+            L["Someone asks if a recruiter is online? This writes in guild chat, for you, how to find one, after asking you. Your allied guilds see it too."],
             "\"" .. ns.Recruit.HowText() .. "\"",
             ns.Recruit:HowBlocked() or L["Once every 10 minutes for the whole alliance."] })
     end)

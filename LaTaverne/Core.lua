@@ -263,7 +263,7 @@ ns.FEATURE_TYPES = {
         "APPLY", "APPLY_ACK", "APPLY_CANCEL", "DECIDE", "INVITE_REPLY", "ROLE_CHANGE", "AVAIL", "AVAIL_OFF",
         "SCH", "SCH_SYNC", "SCH_SIGN", "SCH_ACK" },
     professions = { "PQ", "PA", "RQ", "RA" },
-    recruiting = { "RCT", "RCT_OFF", "RCT_HOW", "JOIN", "JOIN_OFF" },
+    recruiting = { "RCT", "RCT_OFF", "RCT_HOW", "RCT_ASK", "JOIN", "JOIN_OFF" },
     autoinvite = { "INVITING", "INVITING_Q" },
 }
 -- The feature a message type belongs to (nil: the core's). Another addon's module: its key,

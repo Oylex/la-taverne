@@ -2370,6 +2370,8 @@ function UI:OnLogin()
             ns.CallJoin:Invite(data)
         elseif kind == "whisper" then
             ns.Recruit.Whisper(data) -- (an availability here's chat line, Calls.lua)
+        elseif kind == "recruithow" then
+            ns.Recruit:AskHow()
         elseif kind == "avail" then
             local ok, err, why = ns.Players:Start()
             if why == "choose" then

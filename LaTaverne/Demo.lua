@@ -622,7 +622,7 @@ local function PatchAll()
     Patch(Rc, "GetCandidates", function() return data.candidates end)
     Patch(Rc, "CountCandidates", function() return #data.candidates end)
     Patch(Rc, "Whisper", Nothing)
-    for _, name in ipairs({ "SetRecruiting", "SetJoin", "StopJoin", "Broadcast", "SayHow" }) do Patch(Rc, name, Nothing) end
+    for _, name in ipairs({ "SetRecruiting", "SetJoin", "StopJoin", "Broadcast", "SayHow", "AskHow" }) do Patch(Rc, name, Nothing) end
 
     -- Professions: a search gets made-up answers (guildmates and allies, one on an alt, one
     -- available to help), a recipe or a profession has kept ones (players online and not), and I

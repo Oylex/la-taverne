@@ -537,6 +537,8 @@ local function Receive(author, payload, tag, relayed)
     if ns.Invites and not (typed and now - typed > INVITE_LATE) then
         ns.Invites:OnChat(author, text, tag and "ally" or "guild", tag)
     end
+    -- (someone looking for a recruiter; not an old line)
+    if ns.Recruit and ns.Recruit.OnChat and not (typed and now - typed > INVITE_LATE) then ns.Recruit:OnChat(author, text) end
     if tag then
         local entry = { t = GetServerTime(), a = author, c = class, g = payload.g, tag = tag, m = shown, r = relayed }
         local log = ns.db.allyLog
