@@ -84,8 +84,12 @@ end
 
 -- I asked myself: the page that answers it, for me only (whether it was just explained or not).
 local lastOwn
+-- (test mode: no wait between two, to try one phrase after another)
+local function TooSoon(at)
+    return at ~= nil and not ns.Guild:IsSandbox() and GetTime() - at < NOTICE_AGAIN
+end
 local function OwnQuestion(text)
-    if ns.db.recruitNotice == false or (lastOwn and GetTime() - lastOwn < NOTICE_AGAIN) or not Recruit.IsAsking(text) then return end
+    if ns.db.recruitNotice == false or TooSoon(lastOwn) or not Recruit.IsAsking(text) then return end
     lastOwn = GetTime()
     C_Timer.After(0.5, function()
         ns.Print(L["Looking for a recruiter? The Recruiting tab shows who's online."]
@@ -100,7 +104,7 @@ function Recruit:OnChat(author, text)
     if not ns.Alliance:IsActive() then return end
     if ns.IsMe(author) then return OwnQuestion(text) end
     if IsHowTo(text) then return Recruit.NoteHow(GetServerTime(), author) end
-    if ns.db.recruitNotice == false or (lastNotice and GetTime() - lastNotice < NOTICE_AGAIN) then return end
+    if ns.db.recruitNotice == false or TooSoon(lastNotice) then return end
     if self:HowBlocked() or not Recruit.IsAsking(text) then return end
     lastNotice = GetTime()
     -- (under their line, not over it; someone may have the turn by then)

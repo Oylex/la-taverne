@@ -795,6 +795,8 @@ function AllyChat:SendFakeMemberLine(name, text)
     ShowLine(name, class, nil, text, nil)
     ns.Comm:Send("GCHAT", { m = text, c = class, t = GetServerTime(), as = name }, "ALERT")
     if ns.Relay then ns.Relay:GuildLine(name, text, class, nil) end
+    -- (what my own La Taverne does with a guildmate's line: someone looks for a recruiter)
+    if ns.Recruit and ns.Recruit.OnChat then ns.Recruit:OnChat(name, text) end
     return true
 end
 

@@ -827,12 +827,21 @@ S[#S + 1] = { name = "addon: someone looking for a recruiter in guild chat: one 
         a:Call(R.OnChat, R, b.name, "un recruteur svp")
         net:Run(1)
         Check(f, Notices() == 2, "no line for an ally's question")
+        -- Test mode: a made-up member asks, and my own La Taverne reacts; no wait between two.
+        a.ns.db.dev.sandbox = true
+        local before = Notices()
+        for _ = 1, 2 do
+            a:Call(a.env.SlashCmdList.LATAVERNE, "testguild say Zed Tester: un recruteur svp")
+            net:Run(1)
+        end
+        Check(f, Notices() == before + 2, "test mode, a made-up member asks twice: " .. (Notices() - before) .. " lines")
+        a.ns.db.dev.sandbox = false
         -- Explained (someone's line, whatever wrote it): no more lines for 10 minutes.
         net:Run(130)
         Line(R.HOW_TEXT.fr)
         Check(f, R:HowWait() > 500, "the how-to seen in chat doesn't count")
         Line("Any recruiter online?")
-        Check(f, Notices() == 2, "a line though it was just explained")
+        Check(f, Notices() == before + 2, "a line though it was just explained")
         return Errors(f, a, b)
     end }
 
