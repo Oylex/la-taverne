@@ -42,10 +42,11 @@ local THEIRS = Set("ton ta tes votre vos your his her their son leur leurs")
 local GUILD = Set("guild guilde")
 local GROUP = Set("groupe group grp gr raid donjon dungeon dj party bg instance")
 local ASK = Set("? any qui who qqn qqun quelqu anyone someone somebody cherche besoin need looking lf there svp stp pls plz please "
-    .. "peut peux peuvent pourrait possible can could dispo disponible available ligne online faudrait aimerais voudrais veux want")
+    .. "peut peux peuvent pourrait possible can could dispo disponible available ligne online faudrait aimerais voudrais voudrait veux want "
+    .. "demande demander recherche cherchent trouver trouve find ou where faut faudra aide help get")
 -- Offers, thanks and stories, not questions.
 local NOT = { "suis recruteur", "suis recruteuse", "am a recruiter", "m a recruiter", "je peux inviter", "je peux recruter",
-    "i can invite", "i can recruit", "ai invite", "ete invite", "est invite", "just invited", "merci au", "merci aux", "thanks to" }
+    "i can invite", "i can recruit", "ai invite", "a invite", "ont invite", "invited", "ete invite", "est invite", "merci au", "merci aux", "thanks to" }
 
 -- Is that line someone looking for a recruiter, or asking to get their alt into the guild?
 function Recruit.IsAsking(text)
@@ -60,7 +61,8 @@ function Recruit.IsAsking(text)
         return false
     end
     local ask, mine = Has(ASK) or text:find(" y a ", 1, true) ~= nil, Has(MINE)
-    if Has(RECRUITER) then return ask end
+    -- (a recruiter: asked for, for an alt, or hardly anything else in the line: "recruteur alt")
+    if Has(RECRUITER) then return ask or Has(ALT) or select(2, text:gsub("%S+", "")) <= 3 end
     if not (Has(INVITE) or Has(GINVITE)) then return false end
     if Has(THEIRS) and not mine then return false end -- ("j'invite vos alts")
     if Has(GROUP) and not (Has(GUILD) or Has(GINVITE)) then return false end -- (into a group)

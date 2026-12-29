@@ -788,11 +788,13 @@ S[#S + 1] = { name = "addon: someone looking for a recruiter in guild chat: one 
             "Est-ce que quelqu'un peut inviter mon alt?", "qqn peut inv mon reroll svp", "Quelqu'un pour inviter mon autre perso ?",
             "inv mon alt svp", "ginv svp", "Qui peut inviter dans la guilde", "un inv de guilde pour mon alt", "besoin d'un recruteur",
             "Any recruiter online?", "is there a recruiter on", "can someone invite my alt", "invite my alt pls", "could I get a ginvite please",
-            "my alt needs an invite to the guild", "Looking for a recruiter", "who can invite my toon?" }) do
+            "my alt needs an invite to the guild", "Looking for a recruiter", "test de dem,ande de recruteur de alt", "demande de recruteur", "recruteur alt",
+            "recruteur", "où trouver un recruteur", "recruiter for an alt", "faudrait inviter mon alt", "who can invite my toon?" }) do
             Check(f, R.IsAsking(text), "not taken for the question: " .. text)
         end
         for _, text in ipairs({ "Je suis recruteur, chuchotez-moi", "je peux inviter vos alts", "j'ai invité mon alt hier", "merci au recruteur",
-            "le recruteur m'a invité", "inv mon alt dans le groupe svp", "invite my alt to the group please", "qui veut faire un donjon ?",
+            "le recruteur m'a invité", "le recruteur a invité mon alt", "the recruiter invited my alt", "le recruteur est parti manger",
+            "gg au nouveau recruteur de la guilde", "inv mon alt dans le groupe svp", "invite my alt to the group please", "qui veut faire un donjon ?",
             "I can invite your alts", "I'm a recruiter, whisper me", "gg pour ton alt", "+1", "inv svp", "invite pls", "mon alt est rendu 40",
             "quelqu'un pour Stratholme?", "can someone make me a bag?", "is your alt online?", R.HOW_TEXT.fr, R.HOW_TEXT.en }) do
             Check(f, not R.IsAsking(text), "taken for the question: " .. text)
