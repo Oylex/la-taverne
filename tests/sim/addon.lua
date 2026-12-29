@@ -675,7 +675,7 @@ S[#S + 1] = { name = "addon: a zone call between two guilds, then ended",
 local function HowButton(g)
     local d = g.env.LaTaverneConfirm_recruitHow
     local b = d and d:IsVisible() and d.buttons[1]
-    return b and b:IsShown() and b:GetText() == g.ns.L["Write it"] and b or nil
+    return b and b:IsShown() and b:IsEnabled() and b:GetText() == g.ns.L["Write it"] and b or nil
 end
 local function HowWrite(g)
     local b = HowButton(g)
@@ -690,16 +690,17 @@ S[#S + 1] = { name = "addon: how to find a recruiter: several click at once, one
         local c = Player(net, opts, "Cam Tester", "Alpha")
         c:Login()
         net:Run(60)
-        local all = { a, b, c }
+        local all, lag = { a, b, c }, 1.2
         -- Each player hears everything late, by a delay of their own that changes with every
         -- message, in the order it was sent (as a channel does). g.deaf: they miss it all.
         for _, g in ipairs(all) do
             local real, last = g.Fire, 0
+            g.real = real
             g.Fire = function(self, event, ...)
                 if event ~= "CHAT_MSG_ADDON" then return real(self, event, ...) end
                 if g.deaf then return end
                 local args, n = { ... }, select("#", ...)
-                last = math.max(last, net.now + math.random() * 1.2)
+                last = math.max(last, net.now + math.random() * lag)
                 net:After(last - net.now, function() real(g, event, unpack(args, 1, n)) end, g)
             end
         end
@@ -737,17 +738,17 @@ S[#S + 1] = { name = "addon: how to find a recruiter: several click at once, one
         end
         -- The first one gives up: free for the others at once.
         Ask(a)
-        net:Run(4)
+        net:Run(5)
         a:Call(a.env.LaTaverneConfirm_recruitHow.Hide, a.env.LaTaverneConfirm_recruitHow)
         net:Run(2)
         Ask(b)
-        net:Run(4)
+        net:Run(5)
         Check(f, HowButton(b) and not HowButton(a), "given up, and the next one can't write it")
         -- They leave it open: it closes by itself before anyone else gets the turn.
         net:Run(50)
         Check(f, not HowButton(b), "the window stays open for ever")
         Ask(c)
-        net:Run(4)
+        net:Run(5)
         Check(f, HowButton(c), "nobody can write it after that")
         HowWrite(c)
         net:Run(3)
@@ -756,7 +757,7 @@ S[#S + 1] = { name = "addon: how to find a recruiter: several click at once, one
         -- One who missed the first request (a loading screen): the one who has the turn says so.
         a.deaf = true
         Ask(c)
-        net:Run(4)
+        net:Run(5)
         a.deaf = nil
         Check(f, HowButton(c) and not a.ns.Recruit:HowTakenBy(), "it wasn't missed")
         Ask(a)
@@ -770,6 +771,48 @@ S[#S + 1] = { name = "addon: how to find a recruiter: several click at once, one
         Ask(b)
         net:Run(6)
         Check(f, not HowButton(b) and b.ns.Recruit:HowWait() > 0, "someone who missed the line can write it again")
+        -- The one who wrote it is gone: another who knows says so, with the time it was written.
+        local sendC = c.ns.Comm.SendAlly
+        c.deaf, c.ns.Comm.SendAlly = true, function() return false end
+        lag = 0.4
+        local at = a.ns.db.recruitHowAt
+        for _ = 1, 5 do
+            b.ns.db.recruitHowAt = nil
+            net:Run(5)
+            Ask(b)
+            local open = false
+            for _ = 1, 16 do net:Run(0.5) open = open or HowButton(b) ~= nil end
+            Check(f, not open and b.ns.db.recruitHowAt == at, "the writer gone, someone who missed the line can write it again")
+        end
+        c.deaf, c.ns.Comm.SendAlly = nil, sendC
+        -- Closed with Escape at any moment: it never comes back, and the others may write.
+        Later()
+        for i = 1, 12 do
+            Ask(a)
+            net:Run(2.5 + i * 0.15)
+            local d = a.env.LaTaverneConfirm_recruitHow
+            a:Call(d.Hide, d)
+            for _ = 1, 8 do
+                net:Run(0.25)
+                Check(f, not d:IsVisible(), "closed, the window comes back")
+            end
+            net:Run(2)
+            Check(f, not b.ns.Recruit:HowTakenBy(), "closed, the turn isn't given back")
+        end
+        -- The request goes out late, after the window was closed (the game refused it at first).
+        local send, held = a.ns.Comm.SendAlly, nil
+        a.ns.Comm.SendAlly = function(self, msgType, p, ...)
+            if msgType == "RCT_ASK" and p.op == "claim" then held = { p, ... } return true end
+            return send(self, msgType, p, ...)
+        end
+        Ask(a)
+        net:Run(0.2)
+        a:Call(a.env.LaTaverneConfirm_recruitHow.Hide, a.env.LaTaverneConfirm_recruitHow)
+        net:Run(2)
+        a.ns.Comm.SendAlly = send
+        a:Call(a.ns.Comm.SendAlly, a.ns.Comm, "RCT_ASK", unpack(held, 1, 5))
+        net:Run(5)
+        Check(f, not b.ns.Recruit:HowTakenBy(), "a request that went out late keeps the turn")
         -- The alliance channel doesn't answer: nothing, and it says so.
         Later()
         a.ns.Comm.SendAlly = function() return true end
@@ -789,11 +832,12 @@ S[#S + 1] = { name = "addon: someone looking for a recruiter in guild chat: one 
             "inv mon alt svp", "ginv svp", "Qui peut inviter dans la guilde", "un inv de guilde pour mon alt", "besoin d'un recruteur",
             "Any recruiter online?", "is there a recruiter on", "can someone invite my alt", "invite my alt pls", "could I get a ginvite please",
             "my alt needs an invite to the guild", "Looking for a recruiter", "test de dem,ande de recruteur de alt", "demande de recruteur", "recruteur alt",
-            "recruteur", "où trouver un recruteur", "recruiter for an alt", "faudrait inviter mon alt", "who can invite my toon?" }) do
+            "can I get a invite for my alt?", "my alt needs a invite to the guild", "can my alt get invited?",
+            "est-ce que je peux inviter mon alt ?", "je peux inviter mon alt ?", "comment je peux inviter mon alt", "recruteur", "où trouver un recruteur", "recruiter for an alt", "faudrait inviter mon alt", "who can invite my toon?" }) do
             Check(f, R.IsAsking(text), "not taken for the question: " .. text)
         end
         for _, text in ipairs({ "Je suis recruteur, chuchotez-moi", "je peux inviter vos alts", "j'ai invité mon alt hier", "merci au recruteur",
-            "le recruteur m'a invité", "le recruteur a invité mon alt", "the recruiter invited my alt", "le recruteur est parti manger",
+            "le recruteur m'a invité", "le recruteur a invité mon alt", "the recruiter invited my alt", "le recruteur a invite mon alt", "le recruteur est parti manger",
             "gg au nouveau recruteur de la guilde", "inv mon alt dans le groupe svp", "invite my alt to the group please", "qui veut faire un donjon ?",
             "I can invite your alts", "I'm a recruiter, whisper me", "gg pour ton alt", "+1", "inv svp", "invite pls", "mon alt est rendu 40",
             "quelqu'un pour Stratholme?", "can someone make me a bag?", "is your alt online?", R.HOW_TEXT.fr, R.HOW_TEXT.en }) do
@@ -822,11 +866,27 @@ S[#S + 1] = { name = "addon: someone looking for a recruiter in guild chat: one 
         Line("can someone invite my alt?")
         Check(f, Notices() == 1, "a line with the option off")
         a.ns.db.recruitNotice = nil
-        -- From an allied guild, through the shared guild chat.
+        -- From an allied guild, through the shared guild chat (known: their La Taverne's version).
+        local known = a.ns.Comm.GetVersion
+        local version = "1.9.0"
+        a.ns.Comm.GetVersion = function() return version end
         b:Fire("CHAT_MSG_GUILD", "x", "Una Stranger")
         a:Call(R.OnChat, R, b.name, "un recruteur svp")
         net:Run(1)
         Check(f, Notices() == 2, "no line for an ally's question")
+        -- The one asking has a La Taverne that shows them the page itself: nothing for the others.
+        net:Run(130)
+        for _, v in ipairs({ "2.0.0-alpha3", "2.0.0", "2.1.0" }) do
+            version = v
+            Line("Any recruiter online?")
+            Check(f, Notices() == 2, "a link though the one asking has " .. v)
+            Check(f, tostring(a.printed[#a.printed]):find("shows them the Recruiting page", 1, true), "nothing said when the one asking has " .. v)
+            net:Run(130)
+        end
+        version = "1.9.0"
+        Line("Any recruiter online?")
+        Check(f, Notices() == 3, "no line though the one asking has 1.9.0")
+        a.ns.Comm.GetVersion = known
         -- Test mode: a made-up member asks, and my own La Taverne reacts; no wait between two.
         a.ns.db.dev.sandbox = true
         local before = Notices()
@@ -836,6 +896,13 @@ S[#S + 1] = { name = "addon: someone looking for a recruiter in guild chat: one 
         end
         Check(f, Notices() == before + 2, "test mode, a made-up member asks twice: " .. (Notices() - before) .. " lines")
         a.ns.db.dev.sandbox = false
+        -- Someone I ignore: the game hides their line, La Taverne says nothing.
+        net:Run(130)
+        local ignored = a.ns.IsIgnored
+        a.ns.IsIgnored = function() return true end
+        Line("Any recruiter online?")
+        a.ns.IsIgnored = ignored
+        Check(f, Notices() == before + 2, "a line about someone I ignore")
         -- Explained (someone's line, whatever wrote it): no more lines for 10 minutes.
         net:Run(130)
         Line(R.HOW_TEXT.fr)
@@ -859,7 +926,7 @@ S[#S + 1] = { name = "addon: how to find a recruiter, in guild chat once per 10 
         -- The window, then its button once it's my turn.
         local function Say(g)
             g:Call(g.ns.Recruit.AskHow, g.ns.Recruit)
-            net:Run(3)
+            net:Run(4)
             HowWrite(g)
         end
         b:Slash("recruit on")
@@ -871,7 +938,7 @@ S[#S + 1] = { name = "addon: how to find a recruiter, in guild chat once per 10 
         a:Call(how.Click, how)
         a:Call(how.Click, how)
         Check(f, Said(a) == 0 and not HowButton(a), "written, or can be, before asking the others")
-        net:Run(3)
+        net:Run(4)
         Check(f, Said(a) == 0 and HowButton(a), "no button to write it once it's my turn")
         HowWrite(a)
         HowWrite(a)
@@ -990,7 +1057,7 @@ S[#S + 1] = { name = "addon: an alliance in English explains in English", once =
         local f = {}
         Check(f, g.ns.Alliance:GetLanguage() == "en", "LT:l:en, and it's " .. g.ns.Alliance:GetLanguage())
         g:Call(g.ns.Recruit.AskHow, g.ns.Recruit)
-        net:Run(3)
+        net:Run(4)
         HowWrite(g)
         local said = g.said[#g.said]
         Check(f, said and said[1] == g.ns.Recruit.HOW_TEXT.en, "said: " .. tostring(said and said[1]))

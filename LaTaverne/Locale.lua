@@ -1674,6 +1674,7 @@ if GetLocale() == "frFR" then
     L["OK"] = "OK"
     L["in a dungeon"] = "en donjon"
     L["in a raid"] = "en raid"
+    L["%s is looking for a recruiter: their La Taverne shows them the Recruiting page."] = "%s cherche un recruteur : son La Taverne lui montre la page Recrutement."
     L["%s seems to be looking for a recruiter."] = "%s semble chercher un recruteur."
     L["%s is already explaining it."] = "%s est déjà en train de l'expliquer."
     L["%s just explained it."] = "%s vient de l'expliquer."

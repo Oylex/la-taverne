@@ -337,6 +337,7 @@ function Recruit:HowWait()
 end
 
 local howWaiting = false -- the page shows it greyed (Tick brings it back)
+-- by: who wrote it, when known; false: me.
 local function NoteHow(at, by)
     at = math.min(tonumber(at) or 0, GetServerTime())
     if at <= (tonumber(ns.db[Recruit.HowKey()]) or 0) or GetServerTime() - at >= HOW_AGAIN then return end
@@ -361,12 +362,11 @@ function Recruit:HowBlocked()
 end
 
 local wroteAt -- when I wrote it (server time)
--- Someone wants to write it though I did lately: told again. False when I didn't.
-function Recruit:RepeatHow()
-    if not wroteAt or GetServerTime() - wroteAt >= HOW_AGAIN then return false end
-    ns.Comm:Send("RCT_HOW", { at = wroteAt })
-    ns.Comm:SendAlly("RCT_HOW", { at = wroteAt })
-    return true
+-- When it was said, while nobody may say it again yet (nil otherwise); and whether I said it.
+function Recruit:HowSaid()
+    if self:HowWait() <= 0 then return nil end
+    local at = tonumber(ns.db[self.HowKey()])
+    return at, at == wroteAt
 end
 
 -- Written, from the click on the window's button (RecruitAsk.lua): only when it's my turn.
@@ -380,7 +380,7 @@ function Recruit:SayHow()
     ns.Comm:Send("RCT_HOW", {})
     ns.Comm:SendAlly("RCT_HOW", {})
     wroteAt = GetServerTime()
-    NoteHow(wroteAt)
+    NoteHow(wroteAt, false)
     return true
 end
 
@@ -464,6 +464,7 @@ local ShowPending -- (below)
 
 local function DialogOpen()
     return ns.IsConfirmDialogShown("recruitFound") or ns.IsConfirmDialogShown("recruitAsk")
+        or ns.IsConfirmDialogShown("recruitHow")
 end
 
 -- The recruiters of the guilds I look for who are waiting to be told about, in one popup.

@@ -11,7 +11,9 @@
 -- for a player who missed the first one). No answer from the channel: nothing is written.
 --
 --   RCT_ASK   anyone -> alliance (own guild included, there only): op = "claim" (the turn, please;
---             c: which try of mine), "held" (I have it), "free" (I'm not writing it after all)
+--             c: which try of mine), "held" (I have it), "free" (I'm not writing it after all,
+--             c: that try), "done" (it was written lately, at: when; for someone who asks for the
+--             turn because they missed it: from who wrote it at once, else from one who knows)
 local ADDON, ns = ...
 ns.PerfMark("RecruitAsk")
 local Recruit = ns.Recruit
@@ -21,8 +23,9 @@ local L = ns.L
 local CLAIM_FOR = 60    -- the turn is theirs this long at most (they closed the game...)
 local WRITE_FOR = 45    -- the window closes after this long: well before the others stop waiting
 local ECHO_WAIT = 8     -- my own request not back by then: the channel doesn't work now
-local SETTLE = 2        -- after it came back first: time for an objection
+local SETTLE = 3        -- after it came back first: time for an objection
 local NOTICE_AGAIN = 120 -- one line about a question per this long
+local TELLS_ITSELF = "2.0.0-alpha3" -- since then, who asks gets the link to the Recruiting page (OwnQuestion)
 local LONGEST = 160     -- a longer line isn't that question
 
 -- The question -------------------------------------------------------------------------------
@@ -34,7 +37,7 @@ local function Set(words)
 end
 -- (as FoldText leaves them: no capitals, no accents, apostrophes and hyphens as spaces)
 local RECRUITER = Set("recruteur recruteurs recruteuse recruteuses recruiter recruiters")
-local INVITE = Set("inv invit invite invites inviter invitez invitation add ajouter recruter recruit")
+local INVITE = Set("inv invit invite invites inviter invitez invited invitation add ajouter recruter recruit")
 local GINVITE = Set("ginv ginvite ginviter")
 local ALT = Set("alt alts reroll rerolls mule mules twink twinks toon toons perso persos personnage personnages character char")
 local MINE = Set("mon ma mes my")
@@ -48,17 +51,32 @@ local ASK = Set("? any qui who qqn qqun quelqu anyone someone somebody cherche b
 local NOT = { "suis recruteur", "suis recruteuse", "am a recruiter", "m a recruiter", "je peux inviter", "je peux recruter",
     "i can invite", "i can recruit", "ai invite", "a invite", "ont invite", "invited", "ete invite", "est invite", "merci au", "merci aux", "thanks to" }
 
+-- ... unless they're in one of these ("can I get a invite", "est-ce que je peux inviter mon alt").
+local UNLESS = {
+    ["a invite"] = { "get a invite", "need a invite", "needs a invite", "want a invite", "wants a invite", "have a invite",
+        "for a invite", "me a invite" },
+    ["invited"] = { "be invited", "get invited", "getting invited" },
+    ["je peux inviter"] = { "est ce que je peux inviter", "comment je peux inviter" },
+}
+local CAN_I = Set("je i") -- (such a phrase about my own alt, with a question mark, is a question too)
+
 -- Is that line someone looking for a recruiter, or asking to get their alt into the guild?
 function Recruit.IsAsking(text)
     if type(text) ~= "string" or #text > LONGEST then return false end
     text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|H.-|h.-|h", " "):gsub("|r", "")
     text = " " .. ns.FoldText(text):gsub("%?", " ? "):gsub("[^%w%?]+", " ") .. " "
-    for _, phrase in ipairs(NOT) do
-        if text:find(" " .. phrase .. " ", 1, true) then return false end
-    end
     local function Has(set)
         for word in text:gmatch("%S+") do if set[word] then return true end end
         return false
+    end
+    local function Says(phrase) return text:find(" " .. phrase .. " ", 1, true) ~= nil end
+    local mineAsked = Says("?") and Has(MINE)
+    for _, phrase in ipairs(NOT) do
+        if Says(phrase) then
+            local asked = mineAsked and CAN_I[phrase:match("^%S+")]
+            for _, longer in ipairs(UNLESS[phrase] or {}) do asked = asked or Says(longer) end
+            if not asked then return false end
+        end
     end
     local ask, mine = Has(ASK) or text:find(" y a ", 1, true) ~= nil, Has(MINE)
     -- (a recruiter: asked for, for an alt, or hardly anything else in the line: "recruteur alt")
@@ -105,8 +123,16 @@ function Recruit:OnChat(author, text)
     if ns.IsMe(author) then return OwnQuestion(text) end
     if IsHowTo(text) then return Recruit.NoteHow(GetServerTime(), author) end
     if ns.db.recruitNotice == false or TooSoon(lastNotice) then return end
-    if self:HowBlocked() or not Recruit.IsAsking(text) then return end
+    if self:HowBlocked() or not Recruit.IsAsking(text) or ns.IsIgnored(author) then return end
     lastNotice = GetTime()
+    -- Their own La Taverne already shows them the Recruiting page: nothing to explain, only said.
+    local version = ns.Comm:GetVersion(author)
+    if version and ns.CompareVersions(version, TELLS_ITSELF) >= 0 then
+        C_Timer.After(0.5, function()
+            ns.Print(format(L["%s is looking for a recruiter: their La Taverne shows them the Recruiting page."], author))
+        end)
+        return
+    end
     -- (under their line, not over it; someone may have the turn by then)
     C_Timer.After(0.5, function()
         if self:HowBlocked() then return end
@@ -122,9 +148,9 @@ end)
 
 -- The turn -----------------------------------------------------------------------------------
 
-local turn   -- who has it: { key, name, till (GetTime), mine }
+local turn   -- who has it: { key, name, till (GetTime), mine, c }
 local asking -- my window: { c, state = "asking" / "mine", till }
-local tries = 0
+local tries   -- (from the clock: still going up after a reload)
 
 local function Turn()
     if turn and GetTime() >= turn.till then turn = nil end
@@ -144,16 +170,18 @@ function Recruit:HasHowTurn()
 end
 
 local function Say(op, c)
-    return ns.Comm:SendAlly("RCT_ASK", { op = op, c = c }, "ALERT", op == "claim", nil, true)
+    return ns.Comm:SendAlly("RCT_ASK", { op = op, c = c, at = op == "done" and Recruit:HowSaid() or nil }, "ALERT",
+        op ~= "free", nil, true)
 end
 
 -- My window goes: why (said in chat), or nil. The turn is given back when I had it or may have it.
 local function Stop(why)
     if not asking then return end
+    local c = asking.c
     asking = nil
     ns.CloseConfirmDialog("recruitHow")
     if turn and turn.mine then turn = nil end
-    Say("free")
+    Say("free", c)
     if why then ns.Print(why) end
     Recruit.HowChanged()
 end
@@ -163,12 +191,10 @@ local function Lost(name)
 end
 
 local function Dialog(ready)
-    local buttons = { { text = L["Cancel"], onClick = function() Stop() end } }
-    if ready then
-        table.insert(buttons, 1, { text = L["Write it"], onClick = function()
-            if not Recruit:SayHow() then Stop(Recruit:HowBlocked() or L["That took too long: click again."]) end
-        end })
-    end
+    -- (both there from the start: a button that came later would move Cancel from under the mouse)
+    local buttons = { { text = L["Write it"], disabled = not ready, onClick = function()
+        if not Recruit:SayHow() then Stop(Recruit:HowBlocked() or L["That took too long: click again."]) end
+    end }, { text = L["Cancel"], onClick = function() Stop() end } }
     ns.ConfirmDialog({ kind = "recruitHow", buttons = buttons, fitFirstLine = true,
         text = L["Write this in guild chat? Your allied guilds see it too."] .. "\n\n|cffffd100\"" .. Recruit.HowText() .. "\"|r\n\n"
             .. (ready and "|cff20ff20" .. L["Nobody else is writing it: your turn."] or "|cffb0b0b0" .. L["Checking that nobody else is writing it..."]) .. "|r" })
@@ -180,7 +206,7 @@ function Recruit:AskHow()
     if not ns.Alliance:IsActive() then return end
     local why = self:HowBlocked()
     if why then return ns.Print(why) end
-    tries = tries + 1
+    tries = math.max((tries or 0) + 1, GetServerTime())
     local c = tries
     asking = { c = c, state = "asking", till = GetTime() + WRITE_FOR }
     Dialog(false)
@@ -201,34 +227,63 @@ function Recruit:AskHow()
     C_Timer.After(0.5, Watch)
 end
 
+-- Someone asks for the turn though it was written lately: they missed it. Who wrote it says so at
+-- once; if they're gone, one of those who know, each after a different wait (most of them near
+-- its end, so few speak at once), and not when another did.
+local telling
+local function Tell(mine)
+    if mine then return Say("done") end
+    if telling then return end
+    local my = {}
+    telling = my
+    C_Timer.After(0.5 + 0.8 * math.random() ^ 0.25, function()
+        if telling ~= my then return end
+        telling = nil
+        if Recruit:HowSaid() then Say("done") end
+    end)
+end
+
 local function OnAsk(sender, p, isSelf)
     local key, t = ns.NameKey(sender), Turn()
     if p.op == "free" then
         -- (mine: already forgotten here, and maybe asked for again since)
-        if t and t.key == key and not isSelf then
+        -- (p.c: an older try's, sent late, doesn't end the one after it)
+        if t and t.key == key and not isSelf and (tonumber(p.c) or math.huge) >= t.c then
             turn = nil
             Recruit.HowChanged()
         end
     elseif p.op == "held" then
         if isSelf or (t and t.key == key) then return end
-        turn = { key = key, name = sender, till = GetTime() + CLAIM_FOR }
+        turn = { key = key, name = sender, till = GetTime() + CLAIM_FOR, c = 0 }
         if asking then Lost(sender) end
         Recruit.HowChanged()
+    elseif p.op == "done" then
+        telling = nil
+        if not isSelf then Recruit.NoteHow(p.at) end
     elseif p.op == "claim" then
-        if isSelf and not (asking and asking.c == p.c) then return end -- (closed since: a "free" follows)
-        if not isSelf and Recruit:RepeatHow() then return end -- (I wrote it, they didn't hear)
+        if isSelf and not (asking and asking.c == p.c) then
+            -- (closed since; it may have gone out after my "free", sent again by Comm.lua)
+            if not asking then Say("free", p.c) end
+            return
+        end
+        if not isSelf then
+            local said, mine = Recruit:HowSaid()
+            if said then return Tell(mine) end
+        end
         if t and t.key ~= key then
             if isSelf then return Lost(t.name) end
             if t.mine then Say("held") end -- (they didn't hear mine)
             return
         end
-        turn = { key = key, name = sender, till = GetTime() + CLAIM_FOR, mine = isSelf or nil }
+        turn = { key = key, name = sender, till = GetTime() + CLAIM_FOR, mine = isSelf or nil,
+            c = tonumber(p.c) or 0 }
         Recruit.HowChanged()
         C_Timer.After(CLAIM_FOR + 0.1, Recruit.HowChanged)
         if isSelf then
             asking.back = true
             C_Timer.After(SETTLE, function()
                 if not (asking and asking.c == p.c and turn and turn.mine) then return end
+                if not ns.IsConfirmDialogShown("recruitHow") then return Stop() end -- (closed: not shown again)
                 asking.state = "mine"
                 Dialog(true)
             end)
@@ -238,13 +293,14 @@ end
 when.On("RCT_ASK", OnAsk)
 when.OnAlly("RCT_ASK", OnAsk)
 
--- It was written (Recruit.NoteHow): by me, or by someone else (their name when known).
+-- It was written (Recruit.NoteHow): by me (by = false), or by someone else (their name when known).
 function Recruit.HowWritten(by)
     turn = nil
     if not asking then return end
     asking = nil
     ns.CloseConfirmDialog("recruitHow")
-    if by then ns.Print(format(L["%s just explained it."], by)) end
+    if by then ns.Print(format(L["%s just explained it."], by))
+    elseif by == nil then ns.Print(Recruit:HowBlocked()) end
 end
 
 -- Its page of Options (the rest is on the Recruiting page: a button to it follows).

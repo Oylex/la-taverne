@@ -1011,6 +1011,7 @@ function ns.ConfirmDialog(opts)
             f.buttons[i] = b
         end
         b:SetText(spec.text)
+        b:SetEnabled(not spec.disabled)
         b:ClearAllPoints()
         b:SetPoint("BOTTOM", (i - (n + 1) / 2) * 128, 12)
         b:SetScript("OnClick", function()
