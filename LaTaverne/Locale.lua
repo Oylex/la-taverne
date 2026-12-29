@@ -1163,6 +1163,7 @@ if GetLocale() == "frFR" then
     L["English"] = "anglais"
     L["French"] = "français"
     L["%s: %s"] = "%s : %s"
+    L["Entrance"] = "Entrée"
     L["Also show names in %s: dungeons and recipes"] = "Afficher aussi les noms en %s : donjons et recettes"
     L["Writes the allied guilds GuildUnion knows (with their tags) in the box, added to the ones already in the list. Check them, then Import."] = "Écrit dans le cadre les guildes alliées que GuildUnion connaît (avec leurs tags), ajoutées à celles déjà dans la liste. Vérifiez-les, puis Importer."
     L["Reading the Guild Info..."] = "Lecture des infos de guilde..."

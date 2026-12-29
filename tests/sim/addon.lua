@@ -712,6 +712,36 @@ S[#S + 1] = { name = "addon: how to find a recruiter, in guild chat once per 10 
         return Errors(f, a, b, c)
     end }
 
+-- Stratholme's two sides: their entrance in the tooltip of the group's row, and only there.
+S[#S + 1] = { name = "addon: a Stratholme group's tooltip says which entrance", once = true,
+    run = function(seed, opts)
+        local net, a, b = Two(seed, opts)
+        local f, G = {}, a.ns.Groups
+        a:Call(G.Create, G, "STRATUD", { [a.ns.NameKey(a.name)] = "TANK" }, nil, nil, nil, { size = 5 })
+        net:Run(20)
+        local function Tips(g)
+            local text = {}
+            g:Call(g.ns.UI.Toggle, g.ns.UI)
+            g:Call(g.ns.UI.ShowPage, g.ns.UI, "browse")
+            for _, w in ipairs(g.frames) do
+                if w:IsVisible() and type(w.tipLines) == "function" then
+                    local _, lines = g:Call(w.tipLines)
+                    for _, line in ipairs(lines or {}) do text[#text + 1] = tostring(line) end
+                end
+            end
+            return table.concat(text, " / ")
+        end
+        local text = Tips(b)
+        Check(f, text:find("Stratholme - Undead", 1, true) and text:find("Service Entrance", 1, true), "the group's tooltip: " .. text)
+        -- A player available for the other side.
+        b:Call(b.ns.Players.Apply, b.ns.Players, { roles = { TANK = true }, dungeons = { STRATLIVE = true }, any = {}, zones = {} }, true)
+        net:Run(20)
+        text = Tips(a)
+        Check(f, text:find("Stratholme - Living", 1, true) and text:find("Main Gate", 1, true), "the available player's tooltip: " .. text)
+        Check(f, b.ns.DungeonEntrance(b.ns.DungeonByKey("SCHOLO")) == nil, "an entrance for Scholomance")
+        return Errors(f, a, b)
+    end }
+
 -- Where a recruiter is: their zone, following them, then in a dungeon or a raid.
 S[#S + 1] = { name = "addon: the recruiting page says where the recruiters are", once = true,
     run = function(seed, opts)

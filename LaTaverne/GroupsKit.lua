@@ -643,8 +643,8 @@ local function NewDungeonLine(row, left)
     row.name:SetWordWrap(false)
 end
 
--- A dungeon's tooltip: its name in the other languages switched on in Options, and a
--- battleground's size. Nothing when there's neither. head: the first line instead of the dungeon's name
+-- A dungeon's tooltip: its name in the other languages switched on in Options, its entrance
+-- (Stratholme), and a battleground's size. Nothing without any. head: the first line instead of the dungeon's name
 -- (a group's whole title, which can be cut on screen); then the tooltip always shows.
 -- extra: more lines after an empty line (a group's: GroupLines); extra.nowrap[i]: that one on
 -- one line, never cut in two (a group's time, its counts).
@@ -653,13 +653,15 @@ local function DungeonTip(owner, d, head, extra)
     local others = d and ns.DungeonOtherNames(d) or {}
     -- A battleground: its size, and the group's (5 at most).
     local bg = d and d.bg and d.players
-    if not head and #others == 0 and not bg and not (extra and #extra > 0) then return end
+    local entrance = ns.DungeonEntrance(d)
+    if not head and #others == 0 and not bg and not entrance and not (extra and #extra > 0) then return end
     -- (its other names under it in the same line of text: a tooltip's first line has bigger letters)
     if not head then
         head = ns.DungeonLabel(d)
         for _, name in ipairs(others) do head = head .. "\n" .. ns.DungeonLabel(d, name) end
     end
     local lines = { head, spaced = true, nowrap = {} }
+    if entrance then lines[#lines + 1] = entrance end
     if bg then lines[#lines + 1] = format(L["%d against %d. The game queues a group of 5 at most."], d.players, d.players) end
     if extra and #extra > 0 then
         lines[#lines + 1] = ""
@@ -710,7 +712,7 @@ local function GroupTip(owner, l)
 end
 
 -- A group's part of its row's tooltip (the leader's tooltip around it, PlayerTip): its whole
--- title in gold, its other names, a battleground's size; its time; who's in it (role, name) and
+-- title in gold, its other names, its entrance, a battleground's size; its time; who's in it (role, name) and
 -- what's missing; its own lines (note, flags, a planned group's counts). An empty line between.
 local function GroupBlock(l)
     local out = { nowrap = {} }
@@ -720,6 +722,8 @@ local function GroupBlock(l)
     end
     local d = ns.DungeonByKey(ns.DungeonKey(l.dungeon))
     for _, title in ipairs(DungeonTitles(l)) do Add("|cffffd100" .. title .. "|r", true) end
+    local entrance = ns.DungeonEntrance(d)
+    if entrance then Add(entrance, true) end
     if d and d.bg and d.players then
         Add(format(L["%d against %d. The game queues a group of 5 at most."], d.players, d.players))
     end
@@ -2330,7 +2334,8 @@ local function AvailTooltip(roles, dungeons, any, note, zones)
             -- With the name in the other languages switched on in Options: on the same line, or
             -- the list would look like twice as many dungeons.
             local both = { ns.KindName(key), unpack(ns.DungeonOtherNames(key)) }
-            lines[#lines + 1] = "|cff9fdf7f" .. table.concat(both, " / ") .. "|r"
+            local entrance = ns.DungeonEntrance(ns.DungeonByKey(key))
+            lines[#lines + 1] = "|cff9fdf7f" .. table.concat(both, " / ") .. "|r" .. (entrance and ("  " .. entrance) or "")
             lines.nowrap[#lines] = true
         end
     end
