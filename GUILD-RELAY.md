@@ -75,12 +75,14 @@ and (map job) the map positions of members without La Taverne who share them thr
 ## Where it lives
 | File | What |
 |---|---|
-| `Relay.lua` (new) | tiers, elections, beacons, chat job (buffer, queue, stall, gap fill), status, switch + popup, monitoring, the text report and `WindowData` (the page's figures), `/taverne relay` |
+| `Relay.lua` (new) | tiers, elections, beacons, status, switch + popup, monitoring, the text report and `WindowData` (the page's figures), `/taverne relay`; jobs registered by the files that do them (`Relay:RegisterJob`) |
+| `RelayChat.lua` | the chat job: buffer, queue, stall, gap fill |
+| `RelayMap.lua` | the map job: OpenMap's positions, batches, slower steps when busy |
 | `RelayPage.lua` (new) | the relay's page in La Taverne's window: guild cards, counts since login, Your guild / Your sending / Events folded, Copy report |
 | `Comm.lua` | `LaTaverneR` prefix; my guild's `HI`, `CHAT`, `RCHAT`, `RLY` on the alliance channel go to the guild handlers; message log counters |
 | `AllyChat.lua` | `TextKey`, copy check for `CHAT` and `RCHAT`, `RCHAT` receive checks and flood cap, test-mode fake member |
 | `Alliance.lua` | `LT:r` parse / write, `RelayAllows`, `IsInfoKnown` |
-| `Vouch.lua`, `Players.lua` | hello fields, `GetGuildHellos`, `RunsAddon` |
+| `Vouch.lua`, `Presence.lua` | hellos (the relay adds its fields with `ns.AddFields`), `GetGuildHellos`, `RunsAddon` |
 | `UI.lua` | Setup page "Guild relay"; Alliance page relay rows (and "You"); Options "Help relay for my guild" and "Advanced mode"; the relay's small tab beside Alliance (Advanced mode) |
 | `Minimap.lua` | speech-bubble badge while I relay; one tooltip line per guild, both jobs |
 | `Core.lua`, `Locale.lua` | `relay = { help, told }` and `advanced` defaults; every string in French |

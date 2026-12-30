@@ -1,6 +1,7 @@
 -- Guild membership: the real guild roster, or a simulated guild in sandbox mode.
 -- Everything that asks "is this player one of us?" goes through this module.
 local ADDON, ns = ...
+ns.PerfMark("Guild")
 local Guild = ns.NewModule("Guild")
 
 local roster = {} -- [nameKey] = member
@@ -20,8 +21,18 @@ local function RebuildRoster()
     wipe(roster)
     rosterCount = 0
     if not IsInGuild() then return end
+    local now = GetServerTime()
     for i = 1, GetNumGuildMembers() or 0 do
         local name, rank, rankIndex, level, _, zone, _, _, online, _, classFile = GetGuildRosterInfo(i)
+        -- Offline: when they were last online, from the game (years, months, days, hours: about).
+        local seen
+        if name and not online and GetGuildRosterLastOnline then
+            local years, months, days, hours = GetGuildRosterLastOnline(i)
+            if years or months or days or hours then
+                seen = now - ((years or 0) * 365 * 86400 + (months or 0) * 30 * 86400 + (days or 0) * 86400
+                    + (hours or 0) * 3600)
+            end
+        end
         if name then
             roster[ns.NameKey(name)] = {
                 name = name,
@@ -32,6 +43,7 @@ local function RebuildRoster()
                 online = online and true or false,
                 -- (where the game shows them in the guild roster, while online)
                 zone = online and type(zone) == "string" and zone ~= "" and zone or nil,
+                seen = seen,
             }
             rosterCount = rosterCount + 1
         end
@@ -79,6 +91,13 @@ function Guild:InGuild()
 end
 
 function Guild:GetName()
+    if self:IsSandbox() then return ns.db.dev.guildName end
+    return (GetGuildInfo("player"))
+end
+
+-- The name things are saved under: my guild's own one, even in demo mode (whose made-up guild
+-- GetName gives: nothing may be saved as that guild's).
+function Guild:SavedName()
     if self:IsSandbox() then return ns.db.dev.guildName end
     return (GetGuildInfo("player"))
 end
@@ -182,6 +201,21 @@ function Guild:GetOnline()
         for _, member in pairs(roster) do
             if member.online then out[#out + 1] = member end
         end
+    end
+    return out
+end
+
+-- Every member the roster holds, online or not (offline ones only when the game gives them:
+-- Show Offline Members in the Guild window), for the Alliance tab. Test mode: the test guild's.
+function Guild:GetMembers()
+    local out = {}
+    if self:IsSandbox() then
+        for key in pairs(ns.db.dev.roster) do
+            local m = self:GetMember(key)
+            if m then out[#out + 1] = m end
+        end
+    else
+        for _, member in pairs(roster) do out[#out + 1] = member end
     end
     return out
 end

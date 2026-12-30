@@ -13,10 +13,13 @@ ignore:
   - CURSEFORGE.md
   - CHANGELOG.md
   - GUILD-RELAY.md
+  - MODULES.md
+  - examples
   - TESTING.md
   - CLAUDE.md
   - tests
   - site
+  - site-src
   - LICENSE
 
 # Release notes for CurseForge and GitHub: the notes of the version being tagged.

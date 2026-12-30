@@ -51,7 +51,7 @@ end
 
 -- opts: addonDir (path to LaTaverne/), seed, latency = { min, max } seconds, loss (0..1, each
 -- delivery on its own), rosterEvery (seconds between two guild roster reads), modules (the addon
--- files each player loads, default { "Relay.lua" }), persist (saved variables kept across logins).
+-- files each player loads, default the relay and its jobs), persist (saved variables kept across logins).
 function World.new(opts)
     local w = setmetatable({}, World)
     w.addonDir = opts.addonDir
@@ -70,7 +70,7 @@ function World.new(opts)
     w.sent = {}        -- messages sent, by type (each scope counts once)
     math.randomseed(opts.seed or 1)
     w.chunks = {}
-    for _, file in ipairs(opts.modules or { "Relay.lua" }) do
+    for _, file in ipairs(opts.modules or { "Relay.lua", "RelayChat.lua", "RelayMap.lua" }) do
         w.chunks[#w.chunks + 1] = assert(loadfile(w.addonDir .. "/" .. file))
     end
     return w
@@ -268,14 +268,26 @@ local function NewComm(c)
         return true
     end
 
-    function comm:SendAlly(msgType, payload)
+    comm.CHANNEL_THROTTLE = 8
+    -- (faults.allyRefused: until then, the busy channel refuses the relayed lines, and their resend)
+    function comm:SendAlly(msgType, payload, _, _, _, _, onSent)
         if not c.allyReady then return false end
+        if msgType == "RCHAT" and (c.faults.allyRefused or 0) > w.now then
+            comm.lastSend = { parts = 1, bytes = 100 }
+            if onSent then
+                w:After(0.1, function() onSent(false, 8) end, c)
+                w:After(2.1, function() onSent("resent") end, c)
+                w:After(2.2, function() onSent(false, 8) end, c)
+            end
+            return true
+        end
         payload = payload or {}
         payload.g, payload.ver = c.guild, "sim"
         serial = serial + 1
         payload.n = math.random(1, 1000000) * 1000 + serial % 1000
         comm.lastSend = { parts = 1, bytes = 100 }
         w:SendAlly(c, msgType, payload)
+        if onSent then onSent(true) end
         return true
     end
 
@@ -327,6 +339,7 @@ local function NewNs(c)
     c.printed = {}
 
     ns.L = setmetatable({}, { __index = function(_, k) return k end })
+    ns.PerfMark = function() end -- (Core.lua: load cost per file, /taverne perf)
     ns.version = "sim"
     -- The player's clock (Clock.lua): realm time at UTC, the sim's time zone.
     ns.Clock = { Fields = function(t) return os.date("!*t", t) end, UsesLocal = function() return false end }
@@ -337,10 +350,46 @@ local function NewNs(c)
     else
         ns.db = { relay = { help = true, told = true } }
     end
-    function ns.NewModule(name)
-        local m = { name = name }
+    -- Modules (Core.lua): every feature on; handlers queued with WhenOn, registered at Enable.
+    ns.modules = {}
+    function ns.NewModule(name, feature)
+        local m = { name = name, feature = feature }
+        ns.modules[#ns.modules + 1] = m
         ns[name] = m
         return m
+    end
+    function ns.WhenOn(m)
+        m.queue = m.queue or {}
+        local function Queue(kind)
+            return function(what, fn) table.insert(m.queue, { kind = kind, what = what, fn = fn }) end
+        end
+        return { On = Queue("On"), OnAlly = Queue("OnAlly"), Event = Queue("Event") }
+    end
+    function ns.FeatureOn() return true end
+    function ns.EnableModules()
+        for _, m in ipairs(ns.modules) do
+            for _, q in ipairs(m.queue or {}) do
+                if q.kind == "On" then ns.Comm:On(q.what, q.fn)
+                elseif q.kind == "OnAlly" then ns.Comm:OnAlly(q.what, q.fn)
+                else ns.On(q.what, q.fn) end
+            end
+            if m.OnEnable then m:OnEnable() end
+        end
+    end
+    -- Fields modules add to others' messages (Core.lua): the relay's in the hellos.
+    local fields = {}
+    function ns.AddFields(msgType, spec)
+        fields[msgType] = fields[msgType] or {}
+        table.insert(fields[msgType], spec)
+    end
+    function ns.FieldSpecs(msgType) return fields[msgType] or {} end
+    function ns.FillFields(msgType, payload, ...)
+        for _, spec in ipairs(fields[msgType] or {}) do if spec.fill then spec.fill(payload, ...) end end
+        return payload
+    end
+    function ns.ReadFields(msgType, payload, into, ...)
+        for _, spec in ipairs(fields[msgType] or {}) do if spec.read then spec.read(payload, into, ...) end end
+        return into
     end
     function ns.On(event, fn) events[event] = events[event] or {}; table.insert(events[event], fn) end
     function ns.Print(text) c.printed[#c.printed + 1] = text end
@@ -353,6 +402,7 @@ local function NewNs(c)
     ns.Comm = NewComm(c)
     ns.Guild = Strict("Guild", {
         GetName = function() return c.guild end,
+        SavedName = function() return c.guild end,
         IsMyGuild = function(_, name) return type(name) == "string" and Strtrim(name):lower() == c.guild:lower() end,
         IsSandbox = function() return false end,
         Restricted = function() return false end,
@@ -379,7 +429,7 @@ local function NewNs(c)
     ns.AllyChat = Strict("AllyChat", { Enabled = function() return true end, stats = {},
         TextKey = function(text) return text end })
     ns.AllyMap = Strict("AllyMap", { stats = {}, Here = function() return nil end })
-    ns.Players = Strict("Players", {
+    ns.Presence = Strict("Presence", {
         RunsAddon = function(_, name) return w.clients[ns.NameKey(name)] ~= nil end,
         GetGuildHellos = function() return {} end,
         HellosComplete = function() return true end,
@@ -455,6 +505,7 @@ function Client:Login(allyDelay)
         setfenv(chunk, env)
         chunk("LaTaverne", self.ns)
     end
+    self.ns.EnableModules()
     self.relay = self.ns.Relay
     if self.relay then
         self.jobs = self:Upvalue(self.relay.IsHolding, "jobs")

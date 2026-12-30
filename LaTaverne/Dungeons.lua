@@ -2,11 +2,14 @@
 -- fr = French name when known; otherwise the English name is shown.
 -- size = 10 for 10-player dungeons (technically raids). Default is 5. raid = true: a raid (its size).
 -- bg = true: a battleground (a group of 5 at most: the most the game queues together).
+-- entrance = the entrance's name, for tooltips, when the dungeon is named after its wing instead.
 -- faction = "Horde" / "Alliance" for dungeons only one faction can reach: hidden from the other.
 local ADDON, ns = ...
+ns.PerfMark("Dungeons")
 
 ns.Dungeons = {
-    -- Names and level ranges as the game's own dungeon finder shows them (frFR client, 2026-11).
+    -- Names and level ranges as the game's own dungeon finder shows them (frFR client, 2026-11),
+    -- except Stratholme: the names players use, the game's (its two gates) as the entrance.
     { key = "HOT",      min = 13, max = 20, en = "The Hall of Thanes",              fr = "La salle des Thanes" },
     { key = "RFC",      min = 13, max = 18, en = "Ragefire Chasm",                  fr = "Gouffre de Ragefeu", faction = "Horde" },
     { key = "ROL",      min = 15, max = 22, en = "Ruins of Lordaeron",              fr = "Ruines de Lordaeron" },
@@ -39,8 +42,10 @@ ns.Dungeons = {
     { key = "DMWEST",   min = 56, max = 60, en = "Dire Maul - West",                fr = "Haches-Tripes (ouest)" },
     { key = "SCHOLO",   min = 58, max = 60, en = "Scholomance",                     fr = "Scholomance" },
     { key = "SHAPER",   min = 58, max = 60, en = "Shaper's Terrace",                fr = "La terrasse du Façonneur" },
-    { key = "STRATLIVE",min = 58, max = 60, en = "Stratholme - Main Gate",          fr = "Stratholme (porte principale)" },
-    { key = "STRATUD",  min = 58, max = 60, en = "Stratholme - Service Entrance",   fr = "Stratholme (porte de service)" },
+    { key = "STRATLIVE",min = 58, max = 60, en = "Stratholme - Living",             fr = "Stratholme (vivants)",
+      entrance = { en = "Main Gate", fr = "porte principale" } },
+    { key = "STRATUD",  min = 58, max = 60, en = "Stratholme - Undead",             fr = "Stratholme (morts-vivants)",
+      entrance = { en = "Service Entrance", fr = "porte de service" } },
     { key = "UBRS",     min = 59, max = 60, en = "Upper Blackrock Spire",           fr = "Sommet du pic Rochenoire", size = 10 },
     -- Raids (raid = true): the Raid type of the create form, smallest first. Versions before them
     -- show an unknown key as "Other (see note)" with the title: a raid's group carries its name.
@@ -103,8 +108,9 @@ function ns.OtherDungeonLanguages()
     return out
 end
 
--- Tooltip lines for a dungeon (entry or key): its name in each language switched on in Options,
--- when it differs, e.g. "English: The Deadmines". Empty when none.
+-- A dungeon's (entry or key) name in each language switched on in Options, for its tooltips: each
+-- is a second title, the same as the first one but for the name. Not when it's the same name (the
+-- title would be there twice). Empty when none.
 function ns.DungeonOtherNames(d)
     if type(d) == "string" then d = ns.DungeonByKey(d) end
     local out = {}
@@ -112,13 +118,52 @@ function ns.DungeonOtherNames(d)
     local shown = ns.db and ns.db.dungeonLanguages or {}
     for _, lang in ipairs(ns.OtherDungeonLanguages()) do
         local name = lang.get(d)
-        if shown[lang.key] and name then -- even when the same: no line would look like a bug
-            -- "Anglais : ...": capitalized here, at the start of the line (lowercase mid-sentence).
-            local label = ns.L[lang.name]:gsub("^%l", string.upper)
-            out[#out + 1] = format(ns.L["%s: %s"], "|cff808080" .. label .. "|r", name)
-        end
+        if shown[lang.key] and name and name ~= Name(d) then out[#out + 1] = name end
     end
     return out
+end
+
+-- The bosses of each dungeon and raid: their encounter IDs, as ENCOUNTER_END and BOSS_KILL give
+-- them. From the game's own table (DungeonEncounter, build 1.60.1.71619, wago.tools), the normal
+-- difficulty; the wings of one instance split by hand. Left out, so that a whole run can reach the
+-- total: rare spawns and bosses only summoned with an item.
+local BOSSES = {
+    HOT = "3493 3495 3494 3496", RFC = "2732 2733 2734 2735", ROL = "3353 3357 3355 3408 3411 3412 3354",
+    WC = "585 586 587 588 589 590 591 592", DM = "2741 2742 2743 2744 2745 2746 2747",
+    SFK = "2748 2749 2750 2751 2752 2753 2754 2755", BFD = "2916 2915 2914 2913 2912 2911 2910",
+    STOCKS = "2756 2757 2758 2759 2760", EXCAV = "3480 3481 3482",
+    DALARAN = "3298 3299 3300 3301 3302 3310 3311 3312 3303", GNOMER = "2768 2769 2770 2771 2772",
+    RFK = "2773 2774 2775 2776 2777 2778", SMGY = "444 2779", SMLIB = "446 447", SMARM = "448", SMCATH = "449 450",
+    DROWNED = "3474 3475 3476 3478 3511 3479", RFD = "2780 2781 2782 2784 2785", KROLDOK = "3450 3452 3453 3449 3451",
+    ULDA = "547 548 549 1887 551 552 553 554", ZF = "593 594 595 596 597 598 599 600",
+    MARA = "422 423 427 424 425 426 428 429", ALCAZ = "3403 3410 3418 3415 3409",
+    ST = "3582 3583 3584 3585 3586 3587 3588 3589",
+    BRD = "227 228 229 230 232 234 235 236 237 238 239 240 241 2791 242 243 244 2789 2790",
+    DMEAST = "343 344 345 2792 346", DMNORTH = "362 363 364 365 366 367 368", DMWEST = "350 347 348 349 361",
+    BLACKMAW = "3315 3316 3327 3322 3334 3323 3336", LBRS = "267 268 269 270 272 274 273 275", UBRS = "3062 3063 3068 3069",
+    SCHOLO = "2805 2804 2811 2809 2813 2810 2803 2802 2808 2812 2807 2806 2801",
+    SHAPER = "3498 3499 3500 3501 3507 3503 3504 3597 3505 3600 3502",
+    STRATLIVE = "473 474 476 475 477 478 472 2797", STRATUD = "479 480 481 482 483 484",
+    BARROW = "3491 3483 3484 3489 3486 3485 3487 3490 3488",
+    HYJAL = "3337 3338 3339 3340 3341 3342 3343 3344 3345 3346 3347 3348 3349", ONYXIA = "1084",
+}
+
+-- A dungeon's bosses, { [encounter ID] = true }, and how many. Nil when it has none (an activity).
+local bossSets = {}
+function ns.DungeonBosses(key)
+    if not BOSSES[key] then return nil, 0 end
+    if not bossSets[key] then
+        local set, n = {}, 0
+        for id in BOSSES[key]:gmatch("%d+") do set[tonumber(id)], n = true, n + 1 end
+        bossSets[key] = { set = set, n = n }
+    end
+    return bossSets[key].set, bossSets[key].n
+end
+
+-- Tooltip line for a dungeon's entrance, "Entrance: Main Gate"; nil for a dungeon without one.
+function ns.DungeonEntrance(d)
+    if not (d and d.entrance) then return nil end
+    return format(ns.L["%s: %s"], "|cff808080" .. ns.L["Entrance"] .. "|r", Name(d.entrance))
 end
 
 -- The dungeon entry for a key (nil when unknown).
@@ -363,15 +408,16 @@ function ns.DungeonRange(d)
     return "|cff" .. ns.DungeonColor(d) .. d.min .. (d.max ~= d.min and ("-" .. d.max) or "") .. "|r"
 end
 
--- Name (and size when it's not 5) without the range, in the difficulty color.
-function ns.DungeonColoredName(d)
-    local label = Name(d)
+-- Name (and size when it's not 5) without the range, in the difficulty color. name: in place of
+-- its own (its name in another language).
+function ns.DungeonColoredName(d, name)
+    local label = name or Name(d)
     if d.size and d.size ~= 5 then label = label .. " (" .. d.size .. ")" end
     return "|cff" .. ns.DungeonColor(d) .. label .. "|r"
 end
 
 -- Name with level range, all in the difficulty color, for one-line texts.
-function ns.DungeonLabel(d)
-    if not d.min then return ns.DungeonColoredName(d) end
-    return ns.DungeonColoredName(d) .. " " .. ns.DungeonRange(d)
+function ns.DungeonLabel(d, name)
+    if not d.min then return ns.DungeonColoredName(d, name) end
+    return ns.DungeonColoredName(d, name) .. " " .. ns.DungeonRange(d)
 end

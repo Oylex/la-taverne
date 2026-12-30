@@ -2,6 +2,7 @@
 -- as tab-separated text to copy: pasted in a spreadsheet, each field lands in its own column
 -- (to check the guild against a Discord member list, for example). Read only: nothing is sent.
 local ADDON, ns = ...
+ns.PerfMark("GuildExport")
 local L = ns.L
 
 -- One field: no tabs or line breaks inside (they'd split the columns or the rows), and no spaces

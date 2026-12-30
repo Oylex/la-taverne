@@ -49,6 +49,7 @@ local function Load(opts, g)
     local chunk = assert(loadfile(opts.addonDir .. "/Clock.lua"))
     setfenv(chunk, env)
     local ns = { commands = {}, L = setmetatable({}, { __index = function(_, k) return k end }) }
+    ns.PerfMark = function() end -- (Core.lua: load cost per file, /taverne perf)
     function ns.NewModule(name)
         ns[name] = { name = name }
         return ns[name]

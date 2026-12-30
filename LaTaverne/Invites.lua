@@ -13,17 +13,20 @@
 -- Debug mode: listens to the test guild chat only, never the real guild chat, and only invites
 -- test guild members.
 local ADDON, ns = ...
-local Invites = ns.NewModule("Invites")
+ns.PerfMark("Invites")
+local Invites = ns.NewModule("Invites", "autoinvite")
+local when = ns.WhenOn(Invites) -- (handlers registered only while the feature is on)
 local L = ns.L
 
+local WORD_MAX = 40       -- a keyword's length (bytes)
 local THROTTLE = 0.6      -- seconds between two invites
 local INVITE_TIMEOUT = 90 -- an invite with no answer leaves the queue after this
 local RECENT_MAX = 12
 
 local active = false
 local activeUntil = 0
-local queue = {}   -- { name, key, source, time, status = "queued" | "invited", invitedAt }
-local recent = {}  -- last results: { name, result, time }
+local queue = {}   -- { name, key, source, tag, time, status = "queued" | "invited", invitedAt }
+local recent = {}  -- last results: { name, tag, result, time }
 local lastInvite = 0
 Invites.blocked = nil -- why invites can't go out right now (text), or nil
 
@@ -85,7 +88,7 @@ local function Normalize(text)
 end
 
 function Invites:IsKeyword(text)
-    if type(text) ~= "string" or IsSecret(text) or #text > 40 then return false end
+    if type(text) ~= "string" or IsSecret(text) or #text > WORD_MAX then return false end
     local norm = Normalize(text)
     if norm == "" then return false end
     for _, word in ipairs(Invites:GetSet().words) do
@@ -106,7 +109,7 @@ end
 local function Finish(entry, result)
     local _, index = Find(entry.key)
     if index then table.remove(queue, index) end
-    table.insert(recent, 1, { name = entry.name, result = result, time = GetServerTime() })
+    table.insert(recent, 1, { name = entry.name, tag = entry.tag, result = result, time = GetServerTime() })
     while #recent > RECENT_MAX do table.remove(recent) end
     Changed()
 end
@@ -136,13 +139,13 @@ local function WaitsForClick(entry)
     return entry.source == "ally" and ns.Vouch ~= nil and not ns.Vouch:IsConfirmed(entry.name)
 end
 
-local function Add(name, source)
+local function Add(name, source, tag)
     local key = ns.NameKey(name)
     local entry = Find(key)
     if entry then
         if entry.status ~= "invited" then entry.time = GetServerTime() end
     else
-        entry = { name = name, key = key, source = source, time = GetServerTime(), status = "queued" }
+        entry = { name = name, key = key, source = source, tag = tag, time = GetServerTime(), status = "queued" }
         queue[#queue + 1] = entry
         -- Waiting for my click: say so in chat, with a link to the queue.
         if not Settings().auto or WaitsForClick(entry) then
@@ -188,10 +191,17 @@ local function CanInvite()
     return false
 end
 
+-- Why an invite can't go out. Told only when it changes: "Right away" mode tries again every 0.3 s,
+-- and each time the page was drawn again, losing clicks.
+local function Block(why)
+    if Invites.blocked == why then return end
+    Invites.blocked = why
+    Changed()
+end
+
 function Invites:InviteNow(entry)
     if not CanInvite() then
-        self.blocked = L["Only the group leader (or a raid assistant) can invite."]
-        Changed()
+        Block(L["Only the group leader (or a raid assistant) can invite."])
         return false
     end
     local capacity = IsInRaid() and 40 or 5
@@ -199,11 +209,10 @@ function Invites:InviteNow(entry)
     if used >= capacity then
         if not IsInRaid() and IsInGroup() and UnitIsGroupLeader("player") and C_PartyInfo.ConvertToRaid then
             C_PartyInfo.ConvertToRaid()
-            self.blocked = L["Turning the party into a raid..."]
+            Block(L["Turning the party into a raid..."])
         else
-            self.blocked = IsInRaid() and L["The raid is full."] or L["The party is full: waiting for someone to join before making it a raid."]
+            Block(IsInRaid() and L["The raid is full."] or L["The party is full: waiting for someone to join before making it a raid."])
         end
-        Changed()
         return false
     end
     self.blocked = nil
@@ -234,8 +243,8 @@ end
 
 -- Listening --------------------------------------------------------------------------------
 
--- source: "guild", "ally" or "whisper". Allied senders are already checked by the messaging layer.
-function Invites:OnChat(sender, text, source)
+-- source: "guild", "ally" (tag: their guild's) or "whisper". Allied senders are already checked by the messaging layer.
+function Invites:OnChat(sender, text, source, tag)
     if not active or type(sender) ~= "string" or IsSecret(sender) then return end
     if ns.IsMe(sender) or not self:IsKeyword(text) then return end
     if source ~= "ally" and not ns.Guild:IsMember(sender) then return end
@@ -243,15 +252,15 @@ function Invites:OnChat(sender, text, source)
     if source == "ally" and not Settings().allied then return end
     if source == "guild" and Settings().guild == false then return end
     if GroupKeys()[ns.NameKey(sender)] then return end
-    Add(sender, source)
+    Add(sender, source, tag)
 end
 
-ns.On("CHAT_MSG_GUILD", function(text, sender)
+when.Event("CHAT_MSG_GUILD", function(text, sender)
     if ns.Guild:IsSandbox() then return end -- debug mode: never the real guild chat
     Invites:OnChat(sender, text, "guild")
 end)
 
-ns.On("CHAT_MSG_WHISPER", function(text, sender)
+when.Event("CHAT_MSG_WHISPER", function(text, sender)
     if not Settings().whispers then return end
     Invites:OnChat(sender, text, "whisper")
 end)
@@ -273,7 +282,7 @@ local RESULTS = {
     { "ERR_RAID_MEMBER_ADDED_S", "joined" },
 }
 
-ns.On("CHAT_MSG_SYSTEM", function(text)
+when.Event("CHAT_MSG_SYSTEM", function(text)
     if #queue == 0 or type(text) ~= "string" or IsSecret(text) then return end
     for _, def in ipairs(RESULTS) do
         local pattern = Pattern(_G[def[1]])
@@ -286,7 +295,8 @@ ns.On("CHAT_MSG_SYSTEM", function(text)
     end
 end)
 
-ns.On("GROUP_ROSTER_UPDATE", function()
+when.Event("GROUP_ROSTER_UPDATE", function()
+    Block(nil) -- (the party changed: known again at the next invite)
     if #queue == 0 then return end
     local inGroup = GroupKeys()
     for i = #queue, 1, -1 do
@@ -299,7 +309,7 @@ end)
 function Invites:IsActive() return active end
 
 function Invites:MinutesLeft()
-    return math.max(0, math.ceil((activeUntil - GetTime()) / 60))
+    return math.max(0, math.ceil((activeUntil - GetTime()) / 60 - 0.001)) -- (60 min just picked: not 61)
 end
 
 -- Who else is inviting: each runner says so on the hidden addon channel (never in the guild
@@ -309,7 +319,12 @@ local RUNNER_BEAT = 120   -- seconds between two "still inviting"
 local RUNNER_GONE = 330   -- not heard from for this long: no longer inviting (closed the game)
 local runners = {}        -- [nameKey] = { name, words, tag, seen }
 
+-- The words of the set in use changed: told once, a moment after the last change (WordsChanged).
+local TELL_AFTER = 2      -- seconds
+local tellTimer
+
 local function SendRunning(on)
+    if tellTimer then tellTimer:Cancel() tellTimer = nil end -- (this one says it)
     local words = {}
     if on then
         for i, word in ipairs(Invites:GetSet().words) do
@@ -338,8 +353,8 @@ local function OnRunning(sender, p, isSelf, scope)
         tag = scope == "ally" and ns.Alliance:GetTag(p.g) or nil }
     Changed()
 end
-ns.Comm:On("INVITING", function(sender, p, isSelf) OnRunning(sender, p, isSelf, "guild") end)
-ns.Comm:OnAlly("INVITING", function(sender, p, isSelf) OnRunning(sender, p, isSelf, "ally") end)
+when.On("INVITING", function(sender, p, isSelf) OnRunning(sender, p, isSelf, "guild") end)
+when.OnAlly("INVITING", function(sender, p, isSelf) OnRunning(sender, p, isSelf, "ally") end)
 
 -- Who's inviting? Asked when I log in or join a channel, so I don't wait for the next beat
 -- (2 min) to see the others. Runners answer a little spread; one answer covers every question
@@ -352,8 +367,8 @@ local function OnAskRunning(sender, p, isSelf)
         if active then SendRunning(true) end
     end)
 end
-ns.Comm:On("INVITING_Q", OnAskRunning)
-ns.Comm:OnAlly("INVITING_Q", OnAskRunning)
+when.On("INVITING_Q", OnAskRunning)
+when.OnAlly("INVITING_Q", OnAskRunning)
 
 -- Test mode: pretend two others are inviting, to see the queue page: one on "+1" and "inv"
 -- (the usual set's words: the orange "also uses"), one on "+2" from an allied guild.
@@ -379,10 +394,11 @@ function Invites:HasFakeRunners()
     return false
 end
 
--- The others inviting right now: { name, words, tag, shared = the words they share with my set }.
-function Invites:GetRunners()
+-- The others inviting right now: { name, words, tag, shared = the words they share with that set
+-- (nil: the one in use) }.
+function Invites:GetRunners(set)
     local out, mine = {}, {}
-    for _, word in ipairs(self:GetSet().words) do mine[Normalize(word)] = true end
+    for _, word in ipairs((set or self:GetSet()).words) do mine[Normalize(word)] = true end
     for key, r in pairs(runners) do
         if GetTime() - r.seen > RUNNER_GONE then
             runners[key] = nil
@@ -398,13 +414,98 @@ function Invites:GetRunners()
     return out
 end
 
+-- Changing the sets (the keyword sets page) ---------------------------------------------------
+-- Each change applies at once.
+
+function Invites.SameWord(a, b) return Normalize(a) == Normalize(b) end
+
+local function WordsChanged(set)
+    if active and set == Invites:GetSet() then
+        if tellTimer then tellTimer:Cancel() end
+        tellTimer = C_Timer.NewTimer(TELL_AFTER, function()
+            tellTimer = nil
+            if active then SendRunning(true) end
+        end)
+    end
+    Changed()
+end
+
+-- Adds the words typed (several: with commas between them), without blanks and those already
+-- there. Returns the ones too long to be a keyword, to leave them in the box ("": none).
+function Invites:AddWords(set, text)
+    local have, long, added = {}, {}, false
+    for _, word in ipairs(set.words) do have[Normalize(word)] = true end
+    for word in (text or ""):gmatch("[^,]+") do
+        word = strtrim(word)
+        local norm = Normalize(word)
+        if #word > WORD_MAX then
+            long[#long + 1] = word
+        elseif norm ~= "" and not have[norm] then
+            have[norm] = true
+            set.words[#set.words + 1] = word
+            added = true
+        end
+    end
+    if added then WordsChanged(set) end
+    return table.concat(long, ", ")
+end
+
+function Invites:RemoveWord(set, word)
+    for i, w in ipairs(set.words) do
+        if w == word then
+            table.remove(set.words, i)
+            WordsChanged(set)
+            return
+        end
+    end
+end
+
+-- An empty name keeps the old one.
+function Invites:RenameSet(set, name)
+    name = strtrim(name or "")
+    if name == "" or name == set.name then return end
+    set.name = name
+    Changed()
+end
+
+function Invites:NewSet()
+    local sets = Sets()
+    local set = { name = format(L["Set %d"], #sets + 1), words = {} }
+    sets[#sets + 1] = set
+    Changed()
+    return set
+end
+
+-- Its place in the list, or nil (deleted).
+function Invites:SetIndex(set)
+    for i, other in ipairs(Sets()) do
+        if other == set then return i end
+    end
+    return nil
+end
+
+-- Returns the set now in its place (the last one stays).
+function Invites:DeleteSet(set)
+    local sets, i = Sets(), self:SetIndex(set)
+    if not i or #sets <= 1 then return self:GetSet() end
+    table.remove(sets, i)
+    -- The set in use moves with the list (or goes back to the first).
+    local s = Settings()
+    local wasInUse = s.set == i
+    if wasInUse then s.set = 1 elseif s.set > i then s.set = s.set - 1 end
+    -- Inviting with the deleted set: the others see the words I answer to now.
+    if wasInUse and active then SendRunning(true) end
+    Changed()
+    return sets[math.min(i, #sets)]
+end
+
 -- Who may use auto-invite: the officers decide in the Guild Info (LT:ai line: some ranks, or
 -- nobody; no line: everyone). Players who can edit the Guild Info always may (they set it).
 -- Test mode: the rule applies to everyone, with my real rank, so it can be tried.
--- Its tab and the minimap's entry: allowed, and turned on in Options (off unless turned on:
--- few players use it), or running (its Stop button stays reachable).
+-- Its tab and the minimap's entry: allowed (the module is on: Options, Modules; off unless
+-- turned on, few players use it).
 function Invites:IsShown()
-    return self:IsAllowed() and (ns.db.autoInviteTab == true or active) and true or false
+    return self:IsAllowed() and true or false
 end
 
 function Invites:IsAllowed()
@@ -427,13 +528,25 @@ function Invites:IsAllowed()
     return rank ~= nil and rule[rank] == true
 end
 
+-- The time limit, in minutes.
+function Invites:GetAutoOff()
+    return math.max(1, tonumber(Settings().autoOff) or 30)
+end
+
+-- While it's on, the countdown starts again from now with the new length.
+function Invites:SetAutoOff(minutes)
+    Settings().autoOff = minutes
+    if active then activeUntil = GetTime() + self:GetAutoOff() * 60 end
+    Changed()
+end
+
 function Invites:Start()
     if not self:IsAllowed() then
         ns.Print(L["Your officers have turned auto-invite off for your rank."])
         return
     end
     active = true
-    activeUntil = GetTime() + math.max(1, tonumber(Settings().autoOff) or 30) * 60
+    activeUntil = GetTime() + self:GetAutoOff() * 60
     self.blocked = nil
     ns.Print(L["Auto-invite started: guild members who type a keyword get an invite."])
     SendRunning(true)
@@ -498,7 +611,7 @@ end
 
 -- Auto-invite pages ----------------------------------------------------------------------------
 -- Queue (the main one): start / stop, the session options, the queue and the last results.
--- Settings: keywords and the time limit. No separate window: while it's on, the side tab shows
+-- Keyword sets: the sets and their words. No separate window: while it's on, the side tab shows
 -- how many are waiting, and in "when I click" mode each new player gets a chat line with a link.
 
 local RESULT_TEXT = {
@@ -519,30 +632,50 @@ C_Timer.NewTicker(15, function()
     for _, p in ipairs(tickers) do if p:IsShown() then p:Refresh() end end
 end)
 
+-- A dark box with a border around a list and its scroll bar.
+local function Framed(parent, list)
+    local box = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    box:SetPoint("TOPLEFT", list, "TOPLEFT", -4, 4)
+    box:SetPoint("BOTTOMRIGHT", list, "BOTTOMRIGHT", 18, -4)
+    box:SetFrameLevel(parent:GetFrameLevel())
+    ns.UIKit.BoxBackdrop(box, { 0, 0, 0, 0.35 }, { 0.4, 0.4, 0.4, 1 })
+    return box
+end
+
+-- The time limits to pick from, plus the one saved if it's another (typed in an older version).
+local LENGTHS = { 15, 30, 60, 120 }
+local function LengthChoices()
+    local list, now = CopyTable(LENGTHS), Invites:GetAutoOff()
+    local known = false
+    for _, n in ipairs(list) do known = known or n == now end
+    if not known then
+        list[#list + 1] = now
+        table.sort(list)
+    end
+    for i, n in ipairs(list) do list[i] = { text = format(L["%d min"], n), value = n } end
+    return list
+end
+
 function ns.BuildInvitesPanel()
     local K = ns.UIKit
     local p = K.NewPanel()
 
     K.NewPageTitle(p, L["Auto-invite"], { L["Auto-invite"],
         L["Guild members who type a keyword alone in guild chat (or allied guild chat) get a group invite. Handy for big events: everyone types +1."],
-        L["Always off when you log in, and it turns itself off after a while (Settings)."] })
+        L["Always off when you log in, and it turns itself off after a while (Stops after)."] })
 
     -- Start / Stop: the one thing most people come here for. While on it's green and counts
     -- down: "Stop (28 min)".
     local toggle = K.NewButton(p, "", 150, 24)
     toggle:SetPoint("TOPRIGHT", -2, -4)
     toggle:SetScript("OnClick", function() Invites:Toggle() end)
-    -- The settings page, in place of this one (Back returns).
-    local settings = K.NewButton(p, L["Settings"], 110, 24)
-    settings:SetPoint("RIGHT", toggle, "LEFT", -8, 0)
-    settings:SetScript("OnClick", function() ns.UI:ShowPage("autoinviteSettings") end)
+    p.toggle = toggle -- (the tutorial points at it)
 
     -- The options: a grid of two rows under the title. A gold label column (Keywords, Listen
-    -- to), then three columns: the keyword list takes two, Invite right away the third, right
-    -- above Whispers. A thin line under it, then the queue.
+    -- to), then three columns. Row 1: the keyword set in use, Edit, and the time limit on the
+    -- right; the set's words on a small line under it. A thin line under row 2, then the queue.
     local PAD_X, LABEL_W, COL_W = 8, 96, 165
-    local ROW1_Y, ROW_H = -54, 34
-    local ROW2_Y = ROW1_Y - ROW_H
+    local ROW1_Y, WORDS_Y, ROW2_Y = -54, -76, -102
     local function ColX(i) return PAD_X + LABEL_W + (i - 1) * COL_W end
     local function Place(widget, x, y)
         widget:ClearAllPoints()
@@ -568,7 +701,7 @@ function ns.BuildInvitesPanel()
                 words[i] = (mine[word] and "|cffff9900" or "|cff808080") .. word .. "|r"
             end
             overlap = overlap or #r.shared > 0
-            lines[#lines + 1] = r.name .. (r.tag and (" |cff8fb8e8[" .. r.tag .. "]|r") or "")
+            lines[#lines + 1] = ns.PlayerTip.Text(r.name, r.tag)
                 .. "   " .. (#words > 0 and table.concat(words, ", ") or "?")
         end
         if overlap then
@@ -578,21 +711,30 @@ function ns.BuildInvitesPanel()
     end)
     othersHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-    -- Row 1: how invites go out, and the keyword set in use.
-    local auto = K.NewCheckbox(p, L["Invite right away"], function(self)
-        ns.db.invites.auto = self:GetChecked() and true or false
-        Changed()
-    end)
-    Place(auto, ColX(3) - 4, ROW1_Y)
-    auto:SetScript("OnEnter", function(self)
-        K.ShowTooltip(self, { L["Invite right away"], L["Ticked: the queue sends the invites on its own. Unticked: they wait for you to click Invite."] })
-    end)
-    auto:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- Row 1: the keyword set in use, and when it stops.
     local setLabel = K.NewLabel(p, L["Keywords"], "GameFontNormal")
     Place(setLabel, PAD_X, ROW1_Y)
-    local setChoice = K.NewChoice(p, COL_W * 2 - 16, SetChoices, function() return Settings().set end, function(i) Invites:UseSet(i) end,
-        { L["Keywords"], L["The set of keywords you answer to. Each leader can use their own (+1 for one group, +2 for another), or all the same one. Edit them in Settings."] })
+    local setChoice = K.NewChoice(p, 230, SetChoices, function() return Settings().set end, function(i) Invites:UseSet(i) end,
+        { L["Keywords"], L["The set of keywords you answer to. Each leader can use their own (+1 for one group, +2 for another), or all the same one. The Edit button changes them."] })
     Place(setChoice, ColX(1), ROW1_Y)
+    -- The keyword sets page, in place of this one (Back returns).
+    local edit = K.NewButton(p, L["Edit"], 90, 24)
+    edit:SetPoint("LEFT", setChoice, "RIGHT", 8, 0)
+    edit:SetScript("OnClick", function()
+        ns.UI:Panel("autoinviteSettings"):Edit(Invites:GetSet())
+        ns.UI:ShowPage("autoinviteSettings")
+    end)
+    local length = K.NewChoice(p, 100, LengthChoices, function() return Invites:GetAutoOff() end, function(n) Invites:SetAutoOff(n) end,
+        { L["Stops after"], L["Auto-invite turns itself off after this long. While it's on, picking a length starts the countdown again from now."] })
+    length:SetPoint("RIGHT", p, "TOPRIGHT", -8, ROW1_Y)
+    local lengthLabel = K.NewLabel(p, L["Stops after"], "GameFontNormal")
+    lengthLabel:SetPoint("RIGHT", length, "LEFT", -8, 0)
+    p.edit, p.length = edit, length
+    local words = K.NewLabel(p, "", "GameFontDisableSmall")
+    words:SetPoint("LEFT", p, "TOPLEFT", ColX(1) + 2, WORDS_Y)
+    words:SetPoint("RIGHT", p, "TOPRIGHT", -8, WORDS_Y)
+    words:SetJustifyH("LEFT")
+    words:SetWordWrap(false) -- ("..." when too long)
 
     -- Row 2: where to listen. Guild chat, the allied guilds (only with an alliance), whispers.
     local listenLabel = K.NewLabel(p, L["Listen to"], "GameFontNormal")
@@ -617,7 +759,7 @@ function ns.BuildInvitesPanel()
     end)
     allied:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-    -- Whispers in the third column, under Invite right away (also without an alliance).
+    -- Whispers in the third column (also without an alliance).
     Place(whispers, ColX(3) - 4, ROW2_Y)
 
     local divider = p:CreateTexture(nil, "ARTWORK")
@@ -634,20 +776,11 @@ function ns.BuildInvitesPanel()
     -- Two columns, both the full height: the queue on the left (its buttons under it), the last
     -- results on the right.
     local SPLIT = 0.6 -- share of the width for the queue
-    -- A dark box with a border around a list (and its scroll bar): two clear columns, left blank
-    -- when empty.
-    local function Framed(column, list)
-        local frame = CreateFrame("Frame", nil, column, "BackdropTemplate")
-        frame:SetPoint("TOPLEFT", list, "TOPLEFT", -4, 4)
-        frame:SetPoint("BOTTOMRIGHT", list, "BOTTOMRIGHT", 18, -4)
-        frame:SetFrameLevel(column:GetFrameLevel())
-        K.BoxBackdrop(frame, { 0, 0, 0, 0.35 }, { 0.4, 0.4, 0.4, 1 })
-    end
     local left = CreateFrame("Frame", nil, p)
-    left:SetPoint("TOPLEFT", 0, ROW2_Y - 46)
+    left:SetPoint("TOPLEFT", 0, ROW2_Y - 50)
     left:SetPoint("BOTTOM", p, "BOTTOM", 0, 0)
     local right = CreateFrame("Frame", nil, p)
-    right:SetPoint("TOPRIGHT", 0, ROW2_Y - 46)
+    right:SetPoint("TOPRIGHT", 0, ROW2_Y - 50)
     right:SetPoint("BOTTOMLEFT", left, "BOTTOMRIGHT", 16, 0)
     p:SetScript("OnSizeChanged", function(self, w) if w and w > 0 then left:SetWidth(w * SPLIT) end end)
     left:SetWidth(440)
@@ -656,18 +789,34 @@ function ns.BuildInvitesPanel()
     -- Invite and ✕ on the right.
     local queueHeader = K.NewLabel(left, "", "GameFontNormal")
     queueHeader:SetPoint("TOPLEFT", 8, 0)
+    -- Invite right away, at the right end of that line: it decides what the queue does.
+    local auto = K.NewCheckbox(left, L["Invite right away"], function(self)
+        ns.db.invites.auto = self:GetChecked() and true or false
+        Changed()
+    end)
+    auto:SetSize(26, 26)
+    local autoText = auto.Text or auto.text
+    autoText:ClearAllPoints()
+    autoText:SetPoint("RIGHT", left, "TOPRIGHT", -6, -6)
+    auto:ClearAllPoints()
+    auto:SetPoint("RIGHT", autoText, "LEFT", -2, 0)
+    K.WithTooltip(auto, { L["Invite right away"], L["Ticked: the queue sends the invites on its own. Unticked: they wait for you to click Invite."] })
     local box = K.NewScrollList(left, 38, function(row, entry)
         if not row.init then
             row.init = true
             K.RowBackground(row)
+            ns.PlayerTip.Row(row)
             row.name = K.NewLabel(row, "")
             row.name:SetPoint("TOPLEFT", 8, -4)
+            row.name:SetJustifyH("LEFT")
+            row.name:SetWordWrap(false)
             row.info = K.NewLabel(row, "", "GameFontDisableSmall")
             row.info:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -3)
             row.remove = K.NewIconButton(row, "remove", L["Remove from the queue"])
             row.remove:SetPoint("RIGHT", -10, 0)
             row.invite = K.NewButton(row, L["Invite"], 80, 22)
             row.invite:SetPoint("RIGHT", row.remove, "LEFT", -10, 0)
+            row.name:SetPoint("RIGHT", row.invite, "LEFT", -8, 0)
             row.info:SetPoint("RIGHT", row.invite, "LEFT", -8, 0)
             row.info:SetJustifyH("LEFT")
             row.info:SetWordWrap(false)
@@ -675,8 +824,7 @@ function ns.BuildInvitesPanel()
             row.invite:SetScript("OnClick", function() Invites:InviteNow(row.entry) end)
         end
         row.entry = entry
-        local member = ns.Guild:GetMember(entry.name)
-        row.name:SetText(K.ClassColored(entry.name, member and member.class))
+        row.name:SetText(ns.PlayerTip.Text(entry.name, entry.tag))
         local status = entry.status == "invited" and ("|cffffd100" .. L["invited"] .. "|r") or L["waiting"]
         -- "Right away" mode: an allied player not confirmed yet waits for the Invite button.
         if entry.status == "queued" and Settings().auto and WaitsForClick(entry) then
@@ -684,10 +832,12 @@ function ns.BuildInvitesPanel()
         end
         local source = L[SOURCE_TEXT[entry.source] or entry.source]
         if entry.source == "ally" and ns.Vouch then source = source .. ns.Vouch:Mark(entry.name) end
-        row.info:SetText(status .. "  \194\183  " .. source .. "  \194\183  " .. K.Ago(entry.time))
+        local function About() return status .. "  \194\183  " .. source .. "  \194\183  " .. K.Ago(entry.time) end
+        row.info:SetText(About())
+        ns.PlayerTip.SetRow(row, entry.name, entry.tag, About)
         row.invite:SetShown(entry.status == "queued")
     end)
-    box:SetPoint("TOPLEFT", 4, -22)
+    box:SetPoint("TOPLEFT", 4, -26)
     box:SetPoint("BOTTOMRIGHT", -20, 40)
     Framed(left, box)
 
@@ -706,6 +856,7 @@ function ns.BuildInvitesPanel()
         if not row.init then
             row.init = true
             K.RowBackground(row)
+            ns.PlayerTip.Row(row)
             row.name = K.NewLabel(row, "")
             row.name:SetPoint("TOPLEFT", 8, -3)
             row.name:SetPoint("RIGHT", -8, 0)
@@ -714,12 +865,14 @@ function ns.BuildInvitesPanel()
             row.result = K.NewLabel(row, "", "GameFontHighlightSmall")
             row.result:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -2)
         end
-        local member = ns.Guild:GetMember(r.name)
-        row.name:SetText(K.ClassColored(r.name, member and member.class))
-        row.result:SetText("|cff808080" .. date("%H:%M", r.time) .. "|r  |cff" .. (RESULT_COLOR[r.result] or "ffffff")
-            .. L[RESULT_TEXT[r.result] or r.result] .. "|r")
+        row.name:SetText(ns.PlayerTip.Text(r.name, r.tag))
+        local text = "|cff808080" .. date("%H:%M", r.time) .. "|r  |cff" .. (RESULT_COLOR[r.result] or "ffffff")
+            .. L[RESULT_TEXT[r.result] or r.result] .. "|r"
+        row.result:SetText(text)
+        ns.PlayerTip.SetRow(row, r.name, r.tag, function() return text end)
     end)
-    recentBox:SetPoint("TOPLEFT", 4, -22)
+    p.queueList, p.resultList = box, recentBox
+    recentBox:SetPoint("TOPLEFT", 4, -26)
     recentBox:SetPoint("BOTTOMRIGHT", -20, 40)
     Framed(right, recentBox)
     local clearResults = K.NewButton(right, L["Clear the results"], 160)
@@ -739,6 +892,10 @@ function ns.BuildInvitesPanel()
         end
         auto:SetChecked(s.auto)
         if setChoice.GenerateMenu then setChoice:GenerateMenu() end
+        if length.GenerateMenu then length:GenerateMenu() end
+        local mine = Invites:GetSet().words
+        words:SetText(#mine > 0 and table.concat(mine, ", ")
+            or "|cffff9900" .. L["This set has no keywords yet: nobody gets in with it."] .. "|r")
         local runners, overlap = Invites:GetRunners(), false
         for _, r in ipairs(runners) do overlap = overlap or #r.shared > 0 end
         local count = #runners == 1 and L["1 other is inviting"] or format(L["%d others are inviting"], #runners)
@@ -763,154 +920,300 @@ function ns.BuildInvitesPanel()
     return p
 end
 
+-- The keyword sets: the list on the left, the one picked on the right. No Save: every change
+-- applies at once, the name when the player leaves its box.
 function ns.BuildInvitesSettingsPanel()
     local K = ns.UIKit
     local p = K.NewPanel()
-    K.NewPageTitle(p, L["Auto-invite settings"])
+    K.NewPageTitle(p, L["Keyword sets"])
     local back = K.NewButton(p, L["Back"], 100, 24)
     back:SetPoint("TOPRIGHT", -2, -4)
     back:SetScript("OnClick", function() ns.UI:ShowPage("autoinvite") end)
-    -- Nothing applies while typing: Save applies the fields, Cancel puts the saved ones back.
-    -- Two kinds of change: the minutes, and the set shown. Picking, adding or deleting a set
-    -- drops unsaved changes to the set shown, not the minutes.
-    local minutesDirty, setDirty = false, false
-    local editing = Settings().set or 1 -- the keyword set shown below
-    local function TypedMinutes() minutesDirty = true p:Refresh() end
-    local function Typed() setDirty = true p:Refresh() end
+    local intro = K.NewLabel(p, L["One set per group (+1, +2...) when several leaders invite at once."], "GameFontHighlightSmall")
+    intro:SetPoint("TOPLEFT", 8, -32)
 
-    -- "Turn off after [30] minutes", on one line
-    local offLabel = K.NewLabel(p, L["Turn off after"])
-    offLabel:SetPoint("TOPLEFT", 16, -48)
-    local minutes = K.NewInput(p, 40, 3)
-    minutes:SetPoint("LEFT", offLabel, "RIGHT", 12, 0)
-    minutes:SetNumeric(true)
-    minutes:SetJustifyH("CENTER")
-    minutes:SetScript("OnTextChanged", function(_, user) if user then TypedMinutes() end end)
-    K.NewLabel(p, L["minutes"]):SetPoint("LEFT", minutes, "RIGHT", 6, 0)
+    local LEFT_W, TOP_Y = 230, -56
+    local ORANGE = "|cffff9900"
+    local editing       -- the set shown on the right
+    local named         -- the set whose name is in the box
+    local tooLong = false -- words too long to add are still in the box
 
-    -- Keyword sets: pick one to edit, New, Delete; then its name and its words.
-    local setsHeader = K.NewLabel(p, L["Keyword sets"], "GameFontNormal")
-    setsHeader:SetPoint("TOPLEFT", 8, -86)
-    local setsInfo = K.NewInfoIcon(p, { L["Keyword sets"],
-        L["Several leaders can invite at once: each picks a set on the queue page. One set per group (+1, +2...), or everyone on the same set for a free-for-all."],
-        L["Only a message made of the keyword alone counts: \"inv\" yes, \"who can inv Bob?\" no."],
-        L["Not case-sensitive. A final ! or ? is ignored."] })
-    setsInfo:SetPoint("LEFT", setsHeader, "RIGHT", 6, 0)
-    local pick = K.NewChoice(p, 200, SetChoices, function() return editing end, function(i)
-            -- Another set: unsaved changes to this one are dropped.
-            editing = i
-            setDirty = false
-            p:Refresh()
-        end)
-    pick:SetPoint("TOPLEFT", 12, -108)
-    local newSet = K.NewButton(p, L["New set"], 110, 24)
-    newSet:SetPoint("LEFT", pick, "RIGHT", 10, 0)
-    newSet:SetScript("OnClick", function()
-        local sets = Sets()
-        sets[#sets + 1] = { name = format(L["Set %d"], #sets + 1), words = {} }
-        editing = #sets
-        setDirty = false
-        p:Refresh()
-    end)
-    local deleteSet = K.NewButton(p, L["Delete"], 100, 24)
-    deleteSet:SetPoint("LEFT", newSet, "RIGHT", 6, 0)
-    deleteSet:SetScript("OnClick", function()
-        local sets = Sets()
-        if #sets <= 1 then return end
-        table.remove(sets, editing)
-        -- The set in use moves with the list (or goes back to the first).
-        local s = Settings()
-        local wasInUse = s.set == editing
-        if wasInUse then s.set = 1 elseif s.set > editing then s.set = s.set - 1 end
-        -- Inviting with the deleted set: the others see the words I answer to now.
-        if wasInUse and active then SendRunning(true) end
-        editing = math.min(editing, #sets)
-        setDirty = false
-        Changed()
-        p:Refresh()
-    end)
-    K.WithTooltip(deleteSet, { L["Delete"], L["Deletes the set shown. The last one can't be deleted."] })
-
-    local nameLabel = K.NewLabel(p, L["Name"])
-    nameLabel:SetPoint("TOPLEFT", 16, -146)
-    local name = K.NewInput(p, 200, 24)
-    name:SetPoint("LEFT", nameLabel, "RIGHT", 12, 0)
-    name:SetScript("OnTextChanged", function(_, user) if user then Typed() end end)
-
-    local wordsLabel = K.NewLabel(p, L["Keywords (one per line)"])
-    wordsLabel:SetPoint("TOPLEFT", 16, -178)
-    local words = K.NewTextArea(p, 260, 180)
-    words:SetPoint("TOPLEFT", 12, -196)
-    words.edit:SetScript("OnTextChanged", function(_, user) if user then Typed() end end)
-
-    -- Bottom bar: unsaved changes (or "saved") on the left, Cancel and Save on the right.
-    local save = K.NewButton(p, L["Save"], 140, 26)
-    save:SetPoint("BOTTOMRIGHT", -2, 6)
-    local cancel = K.NewButton(p, L["Cancel"], 120, 26)
-    cancel:SetPoint("RIGHT", save, "LEFT", -8, 0)
-    local message = K.NewLabel(p, "", "GameFontHighlightSmall")
-    message:SetPoint("LEFT", p, "BOTTOMLEFT", 8, 19)
-    message:SetPoint("RIGHT", cancel, "LEFT", -10, 0)
-    message:SetJustifyH("LEFT")
-    local savedAt
-
-    save:SetScript("OnClick", function()
-        local n = tonumber(minutes:GetText())
-        if n and n >= 1 then ns.db.invites.autoOff = n end
-        local set = Sets()[editing]
-        if set then
-            local list = {}
-            for line in (words.edit:GetText() .. "\n"):gmatch("(.-)\r?\n") do
-                line = strtrim(line)
-                if line ~= "" then list[#list + 1] = line end
-            end
-            set.words = list
-            local typed = strtrim(name:GetText() or "")
-            if typed ~= "" then set.name = typed end
+    -- Left: the sets ---------------------------------------------------------------------------
+    local list = K.NewScrollList(p, 38, function(row, set)
+        if not row.init then
+            row.init = true
+            K.RowBackground(row)
+            row.glow = row:CreateTexture(nil, "BACKGROUND", nil, 1)
+            row.glow:SetPoint("TOPLEFT", 0, -1)
+            row.glow:SetPoint("BOTTOMRIGHT", 0, 1)
+            row.glow:SetColorTexture(1, 0.82, 0, 0.18)
+            row.hover = row:CreateTexture(nil, "BACKGROUND", nil, 2)
+            row.hover:SetAllPoints(row.glow)
+            row.hover:SetColorTexture(1, 1, 1, 0.06)
+            row.hover:Hide()
+            row.used = K.NewLabel(row, "|cff20ff20" .. L["in use"] .. "|r", "GameFontHighlightSmall")
+            row.used:SetPoint("TOPRIGHT", -6, -6)
+            row.name = K.NewLabel(row, "")
+            row.name:SetJustifyH("LEFT")
+            row.name:SetWordWrap(false)
+            row.words = K.NewLabel(row, "", "GameFontDisableSmall")
+            row.words:SetPoint("BOTTOMLEFT", 8, 5)
+            row.words:SetPoint("RIGHT", -6, 0)
+            row.words:SetJustifyH("LEFT")
+            row.words:SetWordWrap(false)
+            row:EnableMouse(true)
+            row:SetScript("OnEnter", function(self) self.hover:Show() end)
+            row:SetScript("OnLeave", function(self) self.hover:Hide() end)
+            row:SetScript("OnMouseUp", function(self) p:Edit(self.set) end)
         end
-        minutes:ClearFocus()
-        name:ClearFocus()
-        words.edit:ClearFocus()
-        minutesDirty, setDirty = false, false
-        savedAt = GetTime()
-        if active and editing == Settings().set then SendRunning(true) end -- the others see my new words
-        Changed()
-        C_Timer.After(3.1, function() if p:IsShown() then p:Refresh() end end)
-        p:Refresh()
+        row.set = set
+        local used = set == Invites:GetSet()
+        row.used:SetShown(used)
+        row.name:ClearAllPoints()
+        row.name:SetPoint("TOPLEFT", 8, -5)
+        if used then row.name:SetPoint("RIGHT", row.used, "LEFT", -6, 0) else row.name:SetPoint("RIGHT", -6, 0) end
+        row.name:SetText(set.name or "")
+        row.words:SetText(#set.words > 0 and table.concat(set.words, ", ") or L["no keywords"])
+        row.glow:SetShown(set == editing)
     end)
-    cancel:SetScript("OnClick", function()
-        minutes:ClearFocus()
-        name:ClearFocus()
-        words.edit:ClearFocus()
-        minutesDirty, setDirty = false, false
-        p:Refresh()
+    list:SetPoint("TOPLEFT", 12, TOP_Y - 4)
+    list:SetPoint("BOTTOMLEFT", 12, 44)
+    list:SetWidth(LEFT_W - 22)
+    Framed(p, list)
+    local newSet = K.NewButton(p, L["New set"], 130, 24)
+    newSet:SetPoint("BOTTOMLEFT", 6, 6)
+
+    -- Right: the set picked ----------------------------------------------------------------------
+    local side = CreateFrame("Frame", nil, p)
+    side:SetPoint("TOPLEFT", 8 + LEFT_W + 20, TOP_Y)
+    side:SetPoint("BOTTOMRIGHT", -8, 6)
+
+    K.NewLabel(side, L["Name"], "GameFontNormal"):SetPoint("TOPLEFT", 0, 0)
+    local name = K.NewInput(side, 230, 24)
+    name:SetPoint("TOPLEFT", 6, -16)
+    local inUse = K.NewLabel(side, "|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t |cff20ff20" .. L["Set in use"] .. "|r")
+    inUse:SetPoint("LEFT", name, "RIGHT", 12, 0)
+    local use = K.NewButton(side, L["Use this set"], 140, 24)
+    use:SetPoint("LEFT", name, "RIGHT", 10, 0)
+    use:SetScript("OnClick", function()
+        local i = Invites:SetIndex(editing)
+        if i then Invites:UseSet(i) end
     end)
+
+    -- Written to the set it was read from, whichever is shown by then.
+    local function KeepName()
+        if not named then return end
+        Invites:RenameSet(named, name:GetText())
+        if name:GetText() ~= named.name then name:SetText(named.name or "") end
+    end
+    name:HookScript("OnEditFocusLost", KeepName)
+    name:SetScript("OnEnterPressed", function(self)
+        KeepName()
+        self:ClearFocus()
+    end)
+    name:SetScript("OnEscapePressed", function(self)
+        if named then self:SetText(named.name or "") end
+        self:ClearFocus()
+    end)
+
+    local wordsTitle = K.NewLabel(side, "", "GameFontNormal")
+    wordsTitle:SetPoint("TOPLEFT", 0, -54)
+    local add = K.NewInput(side, 230, 200) -- (several at once, with commas)
+    add:SetPoint("TOPLEFT", 6, -70)
+    K.SetPlaceholder(add, L["Add a keyword..."])
+    local addButton = K.NewButton(side, L["Add"], 100, 24)
+    addButton:SetPoint("LEFT", add, "RIGHT", 10, 0)
+    local function AddTyped()
+        local rest = Invites:AddWords(editing, add:GetText())
+        tooLong = rest ~= ""
+        add:SetText(rest)
+        p:Refresh()
+    end
+    addButton:SetScript("OnClick", AddTyped)
+    -- (Enter keeps the focus for the next word; with nothing typed, it leaves the box)
+    add:SetScript("OnEnterPressed", function(self)
+        if strtrim(self:GetText()) == "" then self:ClearFocus() else AddTyped() end
+    end)
+    add:HookScript("OnTextChanged", function(self, user)
+        addButton:SetEnabled(strtrim(self:GetText()) ~= "")
+        if user and tooLong then
+            tooLong = false
+            p:Refresh()
+        end
+    end)
+
+    -- The words, as tags that wrap, in a box that scrolls when they don't fit.
+    local TAG_H, TAG_GAP = 24, 6
+    local holder = CreateFrame("Frame", nil, side, "BackdropTemplate")
+    holder:SetPoint("TOPLEFT", 0, -100)
+    holder:SetPoint("BOTTOMRIGHT", 0, 112)
+    K.BoxBackdrop(holder, { 0, 0, 0, 0.35 }, { 0.4, 0.4, 0.4, 1 })
+    local scroll = CreateFrame("ScrollFrame", nil, holder, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 8, -8)
+    scroll:SetPoint("BOTTOMRIGHT", -28, 8)
+    local content = CreateFrame("Frame", nil, scroll)
+    content:SetSize(1, 1)
+    scroll:SetScrollChild(content)
+    if scroll.ScrollBar then scroll.ScrollBar:Hide() end
+    scroll:HookScript("OnScrollRangeChanged", function(self, _, range)
+        if self.ScrollBar then self.ScrollBar:SetShown((range or 0) > 0.5) end
+    end)
+    local tags = {}
+    local function NewTag()
+        local tag = CreateFrame("Frame", nil, content, "BackdropTemplate")
+        tag:SetHeight(TAG_H)
+        tag.text = K.NewLabel(tag, "")
+        tag.text:SetPoint("LEFT", 8, 0)
+        tag.text:SetJustifyH("LEFT")
+        tag.text:SetWordWrap(false)
+        tag.remove = K.NewIconButton(tag, "remove", nil, 16)
+        tag.remove:SetPoint("RIGHT", -5, 0)
+        tag.remove:SetScript("OnClick", function()
+            GameTooltip:Hide() -- (the button is another word's now)
+            Invites:RemoveWord(editing, tag.word)
+        end)
+        tags[#tags + 1] = tag
+        return tag
+    end
+    -- shared: [i] = true, the words another runner uses too.
+    local shared = {}
+    local function LayoutTags()
+        if not editing then return end
+        local width = scroll:GetWidth() or 0
+        if width < 100 then width = 440 end -- (not laid out yet: again once it is)
+        local x, y = 0, 0
+        for i, word in ipairs(editing.words) do
+            local tag = tags[i] or NewTag()
+            tag.word = word
+            tag.remove.tooltip = format(L["Remove \"%s\""], word)
+            tag.text:SetWidth(0) -- (its own width again)
+            tag.text:SetText((shared[i] and ORANGE or "|cffffffff") .. word .. "|r")
+            local room = width - 8 - 6 - 16 - 5
+            local textW = math.min(room, math.ceil(tag.text:GetStringWidth()) + 1)
+            tag.text:SetWidth(textW)
+            local w = textW + 8 + 6 + 16 + 5
+            if x > 0 and x + w > width then x, y = 0, y + TAG_H + TAG_GAP end
+            tag:SetWidth(w)
+            tag:ClearAllPoints()
+            tag:SetPoint("TOPLEFT", content, "TOPLEFT", x, -y)
+            K.BoxBackdrop(tag, { 0.13, 0.11, 0.09, 1 }, shared[i] and { 1, 0.6, 0, 0.8 } or { 0.5, 0.45, 0.35, 1 })
+            tag:Show()
+            x = x + w + TAG_GAP
+        end
+        for i = #editing.words + 1, #tags do tags[i]:Hide() end
+        content:SetSize(width, y + TAG_H)
+    end
+    scroll:HookScript("OnSizeChanged", LayoutTags)
+
+    local note = K.NewLabel(side, "", "GameFontHighlightSmall")
+    note:SetPoint("TOPLEFT", holder, "BOTTOMLEFT", 2, -6)
+    note:SetPoint("RIGHT", side, "RIGHT", -2, 0)
+    note:SetJustifyH("LEFT")
+    note:SetMaxLines(2)
+    local noteHit = ns.PlayerTip.Hit(side, note) -- (one other inviter: their tooltip)
+    local rule = K.NewLabel(side, L["The message must be the keyword alone: \"inv\" yes, \"who can inv Bob?\" no. Capitals and a final ! or ? don't count."], "GameFontDisableSmall")
+    rule:SetJustifyH("LEFT")
+
+    local delete = K.NewButton(side, L["Delete this set"], 170, 24)
+    delete:SetPoint("BOTTOMRIGHT", 0, 0)
+    delete:SetScript("OnClick", function()
+        KeepName()
+        local set = editing
+        ns.ConfirmDialog({ kind = "deleteKeywordSet", text = format(L["Delete the set \"%s\"?"], set.name or ""), buttons = {
+            { text = L["Delete"], onClick = function()
+                local shown = set == editing
+                local after = Invites:DeleteSet(set)
+                if shown then p:Edit(after) end
+            end },
+            { text = L["Cancel"] },
+        } })
+    end)
+
+    -- Shows a set on the right. The name typed for the one before is kept, a word not added isn't.
+    function p:Edit(set)
+        KeepName()
+        name:ClearFocus()
+        if set ~= editing then
+            tooLong = false
+            add:SetText("")
+            add:ClearFocus()
+            scroll:SetVerticalScroll(0)
+        end
+        editing = set
+        self:Refresh()
+    end
+
+    newSet:SetScript("OnClick", function()
+        local set = Invites:NewSet()
+        p:Edit(set)
+        if list.ScrollToElementDataIndex and ScrollBoxConstants then
+            list:ScrollToElementDataIndex(#Sets(), ScrollBoxConstants.AlignEnd, nil, ScrollBoxConstants.NoScrollInterpolation)
+        end
+        name:SetFocus()
+        name:HighlightText()
+    end)
+
+    p:SetScript("OnHide", function()
+        KeepName()
+        name:ClearFocus()
+        add:ClearFocus()
+    end)
+    p.name, p.add, p.addButton, p.newSet, p.use, p.delete, p.tags, p.note, p.noteHit = name, add, addButton, newSet, use, delete, tags, note, noteHit
 
     function p:Refresh()
-        local s = ns.db.invites
-        local sets = Sets()
-        if not sets[editing] then editing = s.set or 1 end
-        local set = sets[editing]
-        if pick.GenerateMenu then pick:GenerateMenu() end
-        deleteSet:SetEnabled(#sets > 1)
-        -- The saved settings, unless I'm in the middle of changing them.
-        if not minutesDirty then minutes:SetText(tostring(s.autoOff)) end
-        if not setDirty then
-            name:SetText(set.name or "")
-            words.edit:SetText(table.concat(set.words, "\n"))
+        if not editing or not Invites:SetIndex(editing) then editing = Invites:GetSet() end
+        local set, sets = editing, Sets()
+        K.SetListData(list, sets)
+        -- (not while it's being typed)
+        if named ~= set or not name:HasFocus() then
+            named = set
+            if name:GetText() ~= set.name then
+                name:SetText(set.name or "")
+                name:SetCursorPosition(0)
+            end
         end
-        local dirty = minutesDirty or setDirty
-        save:SetEnabled(dirty)
-        cancel:SetEnabled(dirty)
-        if dirty then
-            message:SetText("|cffff9900" .. L["Changes not saved yet."] .. "|r")
+        local used = set == Invites:GetSet()
+        inUse:SetShown(used)
+        use:SetShown(not used)
+        delete:SetEnabled(#sets > 1)
+        wordsTitle:SetText(format(L["Keywords (%d)"], #set.words))
+        addButton:SetEnabled(strtrim(add:GetText()) ~= "")
+
+        wipe(shared)
+        local names, only = {}, nil
+        for _, r in ipairs(Invites:GetRunners(set)) do
+            if #r.shared > 0 then
+                names[#names + 1] = "|r" .. ns.PlayerTip.Text(r.name, r.tag) .. ORANGE
+                only = r
+            end
+            for _, theirs in ipairs(r.shared) do
+                for i, word in ipairs(set.words) do
+                    if Invites.SameWord(word, theirs) then shared[i] = true end
+                end
+            end
+        end
+        LayoutTags()
+
+        local text = ""
+        if tooLong then
+            text = format(L["%d characters at most per keyword."], WORD_MAX)
         elseif #set.words == 0 then
-            message:SetText("|cffff9900" .. L["This set has no keywords yet: nobody gets in with it."] .. "|r")
-        elseif savedAt and GetTime() - savedAt < 3 then
-            message:SetText("|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t |cff40ff40" .. L["Settings saved."] .. "|r")
-        else
-            message:SetText("")
+            text = L["This set has no keywords yet: nobody gets in with it."]
+        elseif #names == 1 then
+            text = format(L["Orange: %s also invites with these keywords."], names[1])
+        elseif #names > 1 then
+            text = format(L["Orange: %s also invite with these keywords."], table.concat(names, ", "))
         end
+        note:SetText(text ~= "" and ORANGE .. text .. "|r" or "")
+        local about = not tooLong and #names == 1 and only or nil
+        noteHit:Set(about and about.name, about and { tag = about.tag })
+        rule:ClearAllPoints()
+        if text ~= "" then
+            rule:SetPoint("TOPLEFT", note, "BOTTOMLEFT", 0, -6)
+        else
+            rule:SetPoint("TOPLEFT", holder, "BOTTOMLEFT", 2, -6)
+        end
+        rule:SetPoint("RIGHT", side, "RIGHT", -2, 0)
     end
     return p
 end
@@ -985,3 +1288,52 @@ function ns.NewAutoInviteRule(parent, onChange)
     end
     return box
 end
+
+-- Its side tab (UI.lua's window). A horn, calling people in.
+ns.RegisterTab({ key = "autoinvite", label = "Auto-invite", feature = "autoinvite", order = 60,
+    icon = { "Interface\\Icons\\INV_Misc_Horn_01", "Interface\\Icons\\Ability_Warrior_BattleShout" },
+    pages = { "autoinvite", "autoinviteSettings" },
+    build = { autoinvite = ns.BuildInvitesPanel, autoinviteSettings = ns.BuildInvitesSettingsPanel },
+    allowed = function() return Invites:IsShown() end,
+    badge = function(page) return page == "autoinvite" and #Invites:GetQueue() or 0 end,
+    active = function() return Invites:IsActive() end,
+    status = function()
+        if not Invites:IsActive() then return {} end
+        return { { format(L["Auto-invite: %d in the queue"], #Invites:GetQueue()), 1, 1, 1 } }
+    end,
+})
+
+-- Its part of the minimap button. Menu: start it, or (running) its page, where the Stop button
+-- is. Not at all when the officers turned it off for my rank.
+-- Its first-time tutorial step (Tutorial.lua): only once the module is on (off by default), and
+-- only for players allowed to use it (its tab is there).
+ns.RegisterTutorialStep({ feature = "autoinvite", order = 60, id = "autoinvite", section = "autoinvite",
+    title = L["Auto-invite"],
+    text = L["Start it before an event: guild members who type a keyword like +1 in guild chat get a group invite. It stops on its own after a while."],
+    target = function(UI)
+        local p = UI:Panel("autoinvite")
+        if p and p.toggle and p.toggle:IsVisible() then return p.toggle, "below" end
+        return UI:SideTab("autoinvite"), "left"
+    end })
+
+ns.RegisterMinimap({ feature = "autoinvite", order = 60,
+    menu = function(root, kit)
+        if not Invites:IsShown() then return end
+        if Invites:IsActive() then
+            root:CreateButton(kit.On(L["Auto-invite"]), function() ns.UI:ShowAutoInvite() end)
+        else
+            root:CreateButton(L["Start auto-invite"], function()
+                Invites:Toggle()
+                ns.UI:ShowAutoInvite()
+            end)
+        end
+        kit.Divider(root)
+    end,
+    tooltip = function(tooltip)
+        if Invites:IsActive() then
+            tooltip:AddLine(format(L["Auto-invite: %d in the queue"], #Invites:GetQueue()), 0.1, 1, 0.1)
+        end
+    end,
+    on = function() return Invites:IsActive() end,
+    listen = function(update) Invites:OnChange(update) end,
+})

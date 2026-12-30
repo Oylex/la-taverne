@@ -1,5 +1,7 @@
--- Diagnostics run in-game with /taverne test. Output goes to chat and to a copy window.
+-- Diagnostics: the checks of the test window (TestWindow.lua, /taverne test), the player checks,
+-- the chat watch and the probes. Output goes to chat and to a copy window.
 local ADDON, ns = ...
+ns.PerfMark("Tests")
 local L = ns.Log
 
 local TEST_PREFIX = "TaverneT"
@@ -96,7 +98,8 @@ local function TestGuild()
     if not IsInGuild() then return end
     local guildName, rankName, rankIndex = GetGuildInfo("player")
     L("guild", q(guildName), "rank", q(rankName), rankIndex)
-    local text = (GetGuildInfoText and GetGuildInfoText()) or ""
+    if ns.Guild:Restricted() then L("guild info: blocked by the game right now (combat or boss)") end
+    local text = not ns.Guild:Restricted() and GetGuildInfoText and GetGuildInfoText() or ""
     L("guild info length", #text, "has [Taverne tag", text:find("[Taverne", 1, true) and "yes" or "no")
     local guLines = 0
     for _ in text:gmatch("GU:g:") do guLines = guLines + 1 end
@@ -265,22 +268,9 @@ local suites = {
 }
 local order = { "env", "api", "names", "guild", "ui", "chan" }
 
-ns.commands.test = function(arg)
-    arg = (arg or ""):lower()
-    if arg == "" then arg = "all" end
-    if arg ~= "all" and not suites[arg] then
-        ns.Print("unknown test '" .. arg .. "' - use all, env, api, names, guild, ui, chan or lfg")
-        return
-    end
-    wipe(ns.log)
-    L("LaTaverne", ns.version, "test", arg, date("%Y-%m-%d %H:%M:%S"))
-    if arg == "all" then
-        for _, key in ipairs(order) do suites[key]() end
-    else
-        suites[arg]()
-    end
-    ns.ShowCopyWindow()
-end
+-- For the test window (TestWindow.lua). chan waits for its echo: done after 3.5 s.
+ns.TestSuites = suites
+ns.TestOrder = order
 
 ns.commands.ping = function(arg)
     EnsureListener()
@@ -289,6 +279,13 @@ ns.commands.ping = function(arg)
 end
 
 -- /taverne invite Firstname Lastname: checks which name format the invite accepts.
+function ns.TestInvite(arg)
+    L("== invite", q(arg), "==")
+    local ok, err = pcall(C_PartyInfo.InviteUnit, arg)
+    L("C_PartyInfo.InviteUnit", q(arg), "ok", ok, "err", q(err))
+    L("(did the other account get an invite? any error message on screen?)")
+end
+
 ns.commands.invite = function(arg)
     if arg == "" then
         ns.Print("usage: /taverne invite Firstname Lastname")
@@ -296,24 +293,16 @@ ns.commands.invite = function(arg)
     end
     wipe(ns.log)
     L("LaTaverne", ns.version, "invite test", date("%Y-%m-%d %H:%M:%S"))
-    local ok, err = pcall(C_PartyInfo.InviteUnit, arg)
-    L("C_PartyInfo.InviteUnit", q(arg), "ok", ok, "err", q(err))
-    L("(did the other account get an invite? any error message on screen?)")
+    ns.TestInvite(arg)
     ns.ShowCopyWindow()
 end
 
 -- /taverne who Firstname Lastname: looks the name up in the guild roster.
-ns.commands.who = function(arg)
-    if arg == "" then
-        ns.Print("usage: /taverne who Firstname Lastname")
-        return
-    end
-    wipe(ns.log)
-    L("LaTaverne", ns.version, "roster lookup", q(arg), date("%Y-%m-%d %H:%M:%S"))
+function ns.TestWho(arg)
+    L("== roster lookup", q(arg), "==")
     if not IsInGuild() then
         L("not in a guild")
-        ns.ShowCopyWindow()
-        return
+        return false
     end
     local needle = arg:lower()
     local total = GetNumGuildMembers()
@@ -327,6 +316,17 @@ ns.commands.who = function(arg)
         end
     end
     if hits == 0 then L("no match in", total, "members") end
+    return hits > 0
+end
+
+ns.commands.who = function(arg)
+    if arg == "" then
+        ns.Print("usage: /taverne who Firstname Lastname")
+        return
+    end
+    wipe(ns.log)
+    L("LaTaverne", ns.version, "roster lookup", q(arg), date("%Y-%m-%d %H:%M:%S"))
+    ns.TestWho(arg)
     ns.ShowCopyWindow()
 end
 
@@ -339,29 +339,44 @@ local WATCHED = {
     "CHAT_MSG_GUILD", "CHAT_MSG_WHISPER", "CHAT_MSG_CHANNEL",
 }
 
-ns.commands.chatwatch = function()
+-- Its lines are also kept for the debug report (Chat watch section), the last 200 this session.
+-- quiet: from the debug report's Watch chat box (no copy window, no chat lines).
+ns.chatWatchLines = {}
+local WATCH_MAX = 200
+
+local function WatchLine(quiet, ...)
+    local parts = { date("%H:%M:%S") }
+    for i = 1, select("#", ...) do parts[#parts + 1] = tostring((select(i, ...))) end
+    local line = table.concat(parts, " ")
+    local lines = ns.chatWatchLines
+    lines[#lines + 1] = line
+    if #lines > WATCH_MAX then table.remove(lines, 1) end
+    if not quiet then L(...) end
+end
+
+ns.commands.chatwatch = function(quiet)
+    quiet = quiet == true
     if watcher then
         watcher:UnregisterAllEvents()
         watcher = nil
-        L("chat watch OFF")
+        WatchLine(quiet, "chat watch OFF")
         return
     end
-    wipe(ns.log)
-    L("LaTaverne", ns.version, "chat watch ON", date("%Y-%m-%d %H:%M:%S"), "- /taverne chatwatch again to stop")
+    WatchLine(quiet, "LaTaverne", ns.version, "chat watch ON", date("%Y-%m-%d"), "- again to stop")
     watcher = CreateFrame("Frame")
     for _, event in ipairs(WATCHED) do watcher:RegisterEvent(event) end
     watcher:SetScript("OnEvent", function(_, event, msg, sender)
         local msgSecret = issecretvalue and issecretvalue(msg)
         local senderSecret = issecretvalue and issecretvalue(sender)
         local _, instanceType = IsInInstance()
-        L((event:gsub("CHAT_MSG_", "")),
+        WatchLine(quiet, (event:gsub("CHAT_MSG_", "")),
             "text", msgSecret and "SECRET" or ("readable, " .. #msg .. " chars"),
             "sender", senderSecret and "SECRET" or "readable",
             "combat", InCombatLockdown() and "yes" or "no",
             "instance", instanceType or "none",
             "lockdown", Lockdown())
     end)
-    ns.ShowCopyWindow()
+    if not quiet then ns.ShowCopyWindow() end
 end
 
 function ns.IsChatWatching()
@@ -1108,6 +1123,141 @@ local function SenderRun()
     Note("sender: sent to my guild", ResultName(r))
 end
 
+-- Attunements and raid lockouts (plans 17 and 19) ------------------------------------------------
+-- What this client says about my own character, before any code relies on it. Nothing is sent.
+
+-- Every value a function returns, numbered (1=..., 2=...), to fix the order on this client.
+local function Numbered(...)
+    local parts = {}
+    for i = 1, select("#", ...) do parts[#parts + 1] = i .. "=" .. tostring((select(i, ...))) end
+    return table.concat(parts, " ")
+end
+
+-- attune: the classic IDs of each attunement's quests and key item, to check on Forever. Run it on an
+-- attuned character, one mid-chain, one not started; Horde and Alliance. Extra IDs to check (a
+-- chain's steps, Forever's own quests): /taverne probe attune q1234 i5678.
+local ATTUNE_CHECKS = {
+    { key = "ONYXIA", items = { 16309 }, quests = {
+        { 6502, "Alliance, last: Drakefire Amulet" }, { 6602, "Horde, last: Blood of the Black Dragon Champion" },
+        { 98325, "Horde, Forever's first: Blood and Thunder" } } },
+    { key = "UBRS", items = { 12344 }, quests = { { 4743, "Seal of Ascension" } } },
+    { key = "SCHOLO", items = { 13704 }, quests = {
+        { 5505, "Alliance: The Key to Scholomance" }, { 5511, "Horde: The Key to Scholomance" } } },
+}
+
+local function QuestDone(id)
+    local f = C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted
+    if not f then return "n/a (no IsQuestFlaggedCompleted)" end
+    local ok, done = pcall(f, id)
+    if not ok then return "error: " .. tostring(done) end
+    return done and "DONE" or "not done"
+end
+
+local function ItemLine(id)
+    local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)
+    if not name and C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+    local count = C_Item and C_Item.GetItemCount
+    if not count then return format("item %d %s: n/a (no C_Item.GetItemCount)", id, q(name)) end
+    local okB, bags = pcall(count, id)
+    local okA, all = pcall(count, id, true)
+    return format("item %d %s: bags %s, bags + bank %s", id, q(name or "name not loaded: run again"),
+        okB and tostring(bags) or "error", okA and tostring(all) or "error")
+end
+
+local function AttuneRun(rest)
+    local _, class = UnitClass("player")
+    Note(format("attune: me %s, level %s, %s, %s", q(ns.FullName("player")), tostring(UnitLevel("player")),
+        tostring(class), tostring(UnitFactionGroup and UnitFactionGroup("player"))))
+    for _, check in ipairs(ATTUNE_CHECKS) do
+        Note("attune: " .. check.key)
+        for _, quest in ipairs(check.quests) do
+            Note(format("  quest %d (%s): %s", quest[1], quest[2], QuestDone(quest[1])))
+        end
+        for _, id in ipairs(check.items) do Note("  " .. ItemLine(id)) end
+    end
+    for token in (rest or ""):gmatch("%S+") do
+        local kind, id = token:lower():match("^([qi])(%d+)$")
+        id = tonumber(id)
+        if kind == "q" then
+            Note(format("  extra quest %d: %s", id, QuestDone(id)))
+        elseif kind == "i" then
+            Note("  extra " .. ItemLine(id))
+        else
+            Note("  not an ID (q1234 for a quest, i5678 for an item): " .. q(token))
+        end
+    end
+    Note("attune: bank: open the bank once, then run it again: does 'bags + bank' change?")
+end
+
+-- lockouts: every return of GetSavedInstanceInfo (numbered: fix the order on this client), each boss,
+-- and the instance I'm in (its instance ID, to match a raid in Dungeons.lua). A switch: while on, it
+-- writes again when the game says the lockouts changed, and notes boss kills (and asks the game for
+-- the lockouts 5 s after one: does the progress move?).
+local lockouts = { last = nil }
+
+local function LockoutsDump(why)
+    local lines = {}
+    local n = GetNumSavedInstances and GetNumSavedInstances() or 0
+    lines[#lines + 1] = format("lockouts: %d saved instances", n)
+    for i = 1, n do
+        lines[#lines + 1] = format("  #%d %s", i, Numbered(GetSavedInstanceInfo(i)))
+        local reset, bosses = select(3, GetSavedInstanceInfo(i)), select(11, GetSavedInstanceInfo(i))
+        if type(reset) == "number" then
+            lines[#lines + 1] = "     resets " .. date("%a %Y-%m-%d %H:%M", GetServerTime() + reset) .. " (this PC's clock)"
+        end
+        if GetSavedInstanceEncounterInfo and type(bosses) == "number" then
+            for j = 1, bosses do
+                lines[#lines + 1] = format("     boss %d: %s", j, Numbered(GetSavedInstanceEncounterInfo(i, j)))
+            end
+        end
+    end
+    if GetNumSavedWorldBosses then
+        local w = GetNumSavedWorldBosses()
+        for i = 1, w do lines[#lines + 1] = format("  world boss #%d %s", i, Numbered(GetSavedWorldBossInfo(i))) end
+    end
+    local text = table.concat(lines, "\n")
+    if text == lockouts.last then
+        Note("lockouts: unchanged (" .. why .. ")")
+        return
+    end
+    lockouts.last = text
+    Note("lockouts (" .. why .. "):")
+    for _, line in ipairs(lines) do Raw(line) end
+end
+
+local function LockoutsHere(why)
+    Note("lockouts: here (" .. why .. "): " .. Numbered(GetInstanceInfo()))
+end
+
+local function LockoutsEvent(_, event, ...)
+    if event == "UPDATE_INSTANCE_INFO" then
+        LockoutsDump(event)
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        LockoutsHere("loading screen")
+    else
+        Note("lockouts: " .. event .. " " .. Numbered(...))
+        if event == "BOSS_KILL" or event == "ENCOUNTER_END" then
+            C_Timer.After(5, Safe(function() if probes.lockouts then RequestRaidInfo() end end))
+        end
+    end
+end
+
+local function LockoutsStart()
+    lockouts.last = nil
+    lockouts.frame = lockouts.frame or CreateFrame("Frame")
+    Listen(lockouts.frame, { "UPDATE_INSTANCE_INFO", "PLAYER_ENTERING_WORLD", "BOSS_KILL", "ENCOUNTER_END",
+        "INSTANCE_LOCK_START", "INSTANCE_LOCK_STOP", "INSTANCE_LOCK_WARNING" })
+    lockouts.frame:SetScript("OnEvent", Safe(LockoutsEvent))
+    LockoutsHere("start")
+    LockoutsDump("start, before asking the game")
+    RequestRaidInfo()
+end
+
+local function LockoutsStop()
+    if lockouts.frame then lockouts.frame:UnregisterAllEvents() end
+    Note("lockouts off")
+end
+
 local PROBES = {
     { name = "lines", start = LinesStart, stop = LinesStop,
       about = "guild lines: line and message numbers, fingerprints (two PCs in one guild)" },
@@ -1130,6 +1280,11 @@ local PROBES = {
       about = "whether the guild roster gives offline members too (runs once; vouching)" },
     { name = "sender", run = SenderRun,
       about = "the sender's name on a guild addon message (runs once, 30 s; vouching)" },
+    -- Attunements and raid lockouts (plans 17 and 19)
+    { name = "attune", run = AttuneRun,
+      about = "[q1234 i5678]: attunement quests done and key items carried (runs once)" },
+    { name = "lockouts", start = LockoutsStart, stop = LockoutsStop,
+      about = "my raid lockouts, each boss, the instance I'm in; again after boss kills" },
 }
 
 -- /taverne probe [name [what] | show | stop | clear]

@@ -1,4 +1,5 @@
 local ADDON, ns = ...
+ns.PerfMark("WhatsNew")
 
 -- What's new: a small window the first time a player logs in on a version with a big new feature,
 -- with that version's headlines. Not for fixes or small changes: a version gets an entry in
@@ -15,6 +16,16 @@ local L = ns.L
 -- Newest first. version: the release it comes with ("1.7.0"). A test build of that release
 -- ("1.7.0-beta1") shows it too. Each item: icon, title, text (one short line or two).
 local RELEASES = {
+    { version = "2.0.0", items = {
+        { icon = "Interface\\Icons\\INV_Misc_GroupNeedMore", title = L["Group finder"],
+          text = L["Groups, Availability and Zone are now one tab: groups looking for players, players looking for a group and zone calls in one list. Create a group and I'm available, at the top, post yours."] },
+        { icon = "Interface\\Icons\\INV_Misc_Horn_01", title = L["Quick calls"],
+          text = L["Help, under attack, campfire: the round buttons at the top of the Group finder, or the minimap button's menu. They replace the map's zone call button and its key binding. Join asks the caller for an invite, useful when they're on another layer."] },
+        { icon = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1", title = L["Favorites and notes"],
+          text = L["Right-click a player to add them to your favorites (a star after their name, first in the Alliance tab, and in the Group finder while they're online) or to write a note about them. Only you see both."] },
+        { icon = "Interface\\Icons\\INV_Misc_Gear_01", title = L["Modules"],
+          text = L["Options: turn each part of La Taverne on or off, and set it up on its own page. Auto-invite is off unless you showed its tab."] },
+    } },
     { version = "1.8.0", items = {
         { icon = "Interface\\Icons\\INV_Misc_Map_01", title = L["Zone tab"],
           text = L["Zone calls now have a tab of their own, not just the map button: who's in your zone, their calls for help, and yours in two clicks."] },

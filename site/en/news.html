@@ -33,6 +33,45 @@
 <div class="content"><h1>What's new</h1>
 <p>What changed in La Taverne's latest versions. Older ones are on <a href="https://www.curseforge.com/wow/addons/la-taverne/files">CurseForge</a>.</p>
 <section class="release panel">
+<h2 id="v2-0-0">La Taverne 2.0.0</h2>
+<p class="date">2026-12-29</p>
+<h3>New</h3>
+<ul>
+<li><strong>Group finder:</strong> one tab replaces Groups, Availability and Zone. Groups looking for players, players looking for a group and zone calls are in one list, with one set of filters. <strong>Create a group</strong> and <strong>I'm available</strong> are at the top.</li>
+<li><strong>Quick calls:</strong> three round buttons (help, under attack, campfire) call the players in your zone in one click; right-click for how long. Also in the minimap button's menu. They replace the map's zone call button and its key binding.</li>
+<li><strong>Join a zone call:</strong> asks its player to invite you, useful when you're on another layer and don't see their campfire.</li>
+<li><strong>Available where you are:</strong> for quests, farming or PvP in the zone you're in. Your dot on the map shows it, and players there get one chat line. It replaces the quest partner call.</li>
+<li><strong>Favorites and personal notes:</strong> right-click a player. A star and a bubble show after their name; favorites come first in the Alliance tab, and show in the Group finder while they're online. Only you see them.</li>
+<li><strong>Also in your zone:</strong> at the end of the Group finder, the other players around you who share their position on the map. Favorites in your zone come first among your favorites.</li>
+<li><strong>Someone leaves your group during the run:</strong> a small window asks whether to look for more players or remove the group.</li>
+<li><strong>Bosses killed:</strong> groups in progress show how far they are ("3/8 bosses").</li>
+<li><strong>Turn off what you don't use:</strong> each part of La Taverne has its box in Options.</li>
+<li>For addon authors: other addons can add their own modules to La Taverne (MODULES.md on GitHub).</li>
+</ul>
+<h3>Changes</h3>
+<ul>
+<li><strong>Alliance</strong> tab: every player in one list, with a search, a guild filter and a sort.</li>
+<li><strong>Options:</strong> a list of pages on the left, one page at a time. Your settings are kept.</li>
+<li><strong>Professions:</strong> answers on one line, in three parts; the page opens on your last searches, and shows your own skill.</li>
+<li><strong>Recruiting:</strong> recruiting for your guild first, then each guild with its recruiters online and where they are (their zone, in a dungeon or in a raid). <strong>Explain in guild chat</strong> tells those who ask how to find one, once per 10 minutes for the whole alliance, in the alliance's language (Setup; French by default). When someone asks in chat, a line with a link offers to do it.</li>
+<li><strong>Auto-invite:</strong> the time limit is beside Start, and a <strong>Keyword sets</strong> page shows every set. Its tab shows when its box is ticked in Options (it stays on if you showed it).</li>
+<li>Players look the same everywhere: class color, guild tag, one tooltip, one right-click menu.</li>
+<li>In a party, <strong>I'm available</strong> offers to post a group for your party.</li>
+<li>A zone call's <strong>[Map]</strong> link shows rings around the call on the map.</li>
+<li>Shared guild chat: allied lines that arrive late can be left out (Options).</li>
+<li><strong>Stratholme:</strong> the two sides are now named <strong>Living</strong> and <strong>Undead</strong>; the entrance shows in the tooltip.</li>
+<li>The error report becomes the <strong>Debug report</strong>: one text with everything useful about a problem.</li>
+</ul>
+<h3>Fixes</h3>
+<ul>
+<li>Planned groups: allied guilds could miss an update when several players logged in at once.</li>
+<li>Planned groups: about half as many messages when someone logs in, in a big guild.</li>
+<li>Allied chat: lines from members without La Taverne arrive sooner when the alliance channel is busy, and the time a line was typed only shows when it's over a minute late.</li>
+<li>Shared guild chat: a line typed during a boss fight showed a second time after the fight.</li>
+<li>Auto-invite: a <code>+1</code> typed during a boss fight and received long after no longer invites anyone; the page lost clicks while the party was full.</li>
+</ul>
+</section>
+<section class="release panel">
 <h2 id="v1-9-0">La Taverne 1.9.0</h2>
 <p class="date">2026-12-13</p>
 <h3>New</h3>
@@ -116,41 +155,12 @@
 <ul>
 <li>Map: a zone call is now a ring around the player's dot, in the call's colour, with its icon as a badge on the ring. The icon no longer hides under the player's own icon.</li>
 </ul>
-</section>
-<section class="release panel">
-<h2 id="v1-6-0">La Taverne 1.6.0</h2>
-<p class="date">2026-12-02</p>
-<h3>New</h3>
-<ul>
-<li><strong>Activities:</strong> groups that aren't dungeons. When creating a group, pick <strong>Dungeon</strong> or <strong>Activity</strong>: an activity has a type (Quests, World boss, Farm, PvP, Other) with its icon, a title, a zone if you like, and any size from 2 to 40 (above 5, a raid). "Other (see note)" is now the Other activity. Players on 1.4.0 or 1.5.0 see activities as "Other (see note)" with their title.</li>
-<li><strong>Zone calls:</strong> ask for help where you are: <strong>Help: hard quest / elite</strong>, <strong>Help: under attack (PvP)</strong>, <strong>Campfire / buffs</strong> or <strong>Looking for a quest partner</strong>. Make one from the round button on the map, the lynx tab's menu, the minimap button's menu, a key binding or <code>/taverne call</code>. Your guild and the allied guilds see an icon on your dot (hover for the call, click to whisper you); players in that zone get a chat line with a [Map] link. A call ends after 3 or 10 minutes, when you cancel it, or when you leave the zone. To skip the chat lines: <strong>Options &gt; Alerts</strong>.</li>
-<li><strong>Professions:</strong> under the recipe picked, its reagents: how many your bags hold over how many it needs (green when you have enough; every quality of a reagent counts). Hover one for the item, shift-click to link it. The recipe tooltips list them too. Whisper says you have the materials when your bags hold them all. Thanks to Flisher.</li>
-<li><strong>Alliance:</strong> check a player with the game's /who, proof no player can fake. Right-click a player for <strong>Check with /who</strong>; an allied relay not checked yet gets a <strong>Check identity</strong> button. Thanks to Flisher.</li>
-<li><strong>Recruiting from an alt outside the alliance:</strong> a character with no guild (or in a guild outside the alliance) can look for a recruiter of an allied guild, using the alliance another character of yours saw (same realm and faction, in the last 14 days). It only listens, then you whisper the recruiter. A request can be stopped from any character (also <code>/taverne recruit stop</code>).</li>
-</ul>
-<h3>Changes</h3>
-<ul>
-<li>Group list: the filters always show, on two lines: <strong>All / Dungeons / Activities</strong> with one menu of dungeons or activity types, then <strong>Needs one of my roles</strong>, <strong>At my level</strong>, <strong>In my zone</strong> (activities) and <strong>Reset</strong>. The Filters button is gone.</li>
-<li>Create form: the size is in the Looking for row (arrows, Shift for 5 at a time, the mouse wheel, or typed); "Default" is now <strong>Recommended roles</strong>. The zone field suggests zones with their level range.</li>
-<li><strong>Options &gt; Alerts:</strong> <strong>Tell me about new activities</strong>: all, only in my zone, or none.</li>
-<li>Recruiting: while you're available to recruit, you see yourself in <strong>Recruiting now</strong>, marked "(you)". "Looking for a guild" is now <strong>Looking for a recruiter</strong>.</li>
-<li>La Taverne's hidden channels no longer take /1 after a loading screen: they move after the game's channels (General stays /1), each channel keeping its colour.</li>
-<li>Map: <strong>Flash my group</strong> sits in the corner when there's no zone call button.</li>
-</ul>
-<h3>Fixes</h3>
-<ul>
-<li>No more errors in boss fights from allied guild chat lines ("secret string value", execution tainted by La Taverne).</li>
-<li>An allied chat line with several recipe or item links was cut off and showed codes at the end.</li>
-<li>Allied chat lines go through spam filter addons like guild lines do, and look like guild lines with chat addons that replace the game's chat.</li>
-<li>No more "joined channel" or "left channel" lines for La Taverne's hidden channels.</li>
-<li>Guild relay: a relay the allied guilds didn't hear kept the job; its guildmates now tell it, and it hands over.</li>
-</ul>
 </section></div>
 </main>
 <footer class="site-foot">
 <div class="inner">
 <p class="links"><a href="https://www.curseforge.com/wow/addons/la-taverne">CurseForge</a><a href="https://wowup.io/addons/2798027">WowUp</a><a href="https://github.com/Oylex/la-taverne">GitHub</a><a href="../fr/news.html" hreflang="fr" class="lang-foot">Français</a></p>
-<p>Current version: La Taverne 1.9.0 for WoW Forever.</p>
+<p>Current version: La Taverne 2.0.0 for WoW Forever.</p>
 <p>Thanks to FlisherOfatale and NuCl34R for their contributions, to Sadance (GuildUnion) for the allied chat approach, and to Jimmy Gilbert (Coach Techno) for the video.</p>
 <p>La Taverne's code is under the MIT license. The names "La Taverne" and "Nation du Québec" and the lynx logo belong to the Nation du Québec guild, all rights reserved.</p>
 <p>World of Warcraft is a trademark of Blizzard Entertainment. This site isn't affiliated with Blizzard.</p>

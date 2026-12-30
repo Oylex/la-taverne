@@ -1,4 +1,5 @@
 local ADDON, ns = ...
+ns.PerfMark("Demo")
 
 -- Demo mode (/taverne demo): the window fills with made-up players, groups and guilds, to take
 -- screenshots of La Taverne in use. Display only: nothing goes out and nothing that comes in is
@@ -6,8 +7,8 @@ local ADDON, ns = ...
 -- the window just asks these made-up answers instead. For the session: a /reload ends it.
 -- Every page shows made-up data only (groups, activities, availability, the alliance and its
 -- relays, recruiting, professions answers, auto-invite, the setup, the map's dots and zone
--- calls): only my own character, guild name and the game's own things (my party, the guild's
--- ranks) are real. The Guild relay tab hides (a diagnostic page). Works with or without test mode (the test badge and
+-- calls, my guild's name, my favorites and notes): only my own character and the game's own
+-- things (my party, the guild's ranks) are real. The Guild relay tab hides (a diagnostic page). Works with or without test mode (the test badge and
 -- the Debug tab hide while it's on).
 
 local Demo = ns.NewModule("Demo")
@@ -39,6 +40,7 @@ local NAMES = {
     { "Ursule Perrot", "DRUID" }, { "Valentin Royer", "PALADIN" }, { "Yvette Dufour", "ROGUE" },
     { "Axel Morvan", "HUNTER" }, { "Berenice Colin", "WARLOCK" },
 }
+local MY_GUILD, MY_TAG = "Les Compagnons de l'Aube", "AUBE"
 local ALLY_GUILD, ALLY_TAG = "Les Veilleurs du Nord", "VEIL"
 local DEMO_KEY = "k7Rq2vXm9TbL4wNe" -- (made up: shown on the Setup page)
 
@@ -71,7 +73,7 @@ local function NearDungeons(count)
     local level = UnitLevel("player") or 60
     local list = {}
     for _, d in ipairs(ns.Dungeons) do
-        if d.min and d.max and not d.test and ns.DungeonShown(d) and ns.DungeonSize(d.key) == 5 then
+        if d.min and d.max and not d.test and not d.raid and not d.bg and ns.DungeonShown(d) and ns.DungeonSize(d.key) == 5 then
             list[#list + 1] = d
         end
     end
@@ -164,7 +166,7 @@ local function Build()
         { title = Note("Demo: elite quest chain"), zone = zone, size = 3, composition = ns.Groups:ValidComposition(3) }),
         { { lead6, RoleFor(lead6.class) }, { Person(), "HEALER" } })
     local lead7 = Person(ALLY_TAG)
-    Add(Listing(lead7, "WORLDBOSS", 8, "", { title = Note("Demo: world boss, everyone welcome"), size = 40,
+    Add(Listing(lead7, "WORLDBOSS", 8, Note("Demo: everyone welcome"), { title = "Azuregos", size = 40,
         composition = ns.Groups:ValidComposition(40) }),
         { { lead7, "TANK" }, { Person(ALLY_TAG), "TANK" }, { Person(), "HEALER" }, { Person(ALLY_TAG), "HEALER" },
           { Person(), "DAMAGER" }, { Person(), "DAMAGER" }, { Person(ALLY_TAG), "DAMAGER" } })
@@ -227,7 +229,7 @@ local function Build()
         Entry(pl3, "accepted", "TANK"), Entry(Person(), "accepted", "TANK"), Entry(Person(ALLY_TAG), "accepted", "HEALER"),
         Entry(Person(), "accepted", "HEALER"), Entry(Person(), "waiting", nil, { "DAMAGER" }),
         Entry(Person(ALLY_TAG), "waiting", nil, { "DAMAGER" }),
-    }, { title = Note("Demo: world boss, everyone welcome"), size = 40, comp = ns.Groups:ValidComposition(40) })
+    }, { title = "Azuregos", size = 40, comp = ns.Groups:ValidComposition(40) })
     local pl4 = Person(ALLY_TAG)
     Planned(pl4, dungeons[4] or dungeons[1], At(5, 19, 0), "", { Entry(pl4, "accepted", RoleFor(pl4.class)) },
         { conf = false })
@@ -266,6 +268,18 @@ local function Build()
             end
         end
     end
+    -- Online but not available (Availability page, under the available players); the last one
+    -- without La Taverne.
+    local onlineOthers = {}
+    for i = 1, 4 do
+        local p = Person()
+        local e = { key = p.key, name = p.name, class = p.class, level = Level(math.random(-10, 0)),
+            tier = i <= 3 and "addon" or "none" }
+        onlineOthers[#onlineOthers + 1] = e
+        if e.tier == "addon" then
+            guildUsers[#guildUsers + 1] = { name = e.name, class = e.class, level = e.level, seen = now - i * 60, online = true }
+        end
+    end
     for i = 1, 3 do
         local p = Person(i == 3 and ALLY_TAG or nil)
         if p.tag then
@@ -276,26 +290,24 @@ local function Build()
                 seen = now - i * 5400, online = false }
         end
     end
-    -- Online but not available (Availability page, under the available players).
-    local onlineOthers = {}
-    for i = 1, 4 do
-        local p = Person()
-        onlineOthers[#onlineOthers + 1] = { key = p.key, name = p.name, class = p.class, level = Level(math.random(-10, 0)),
-            tier = i <= 3 and "addon" or "none" }
+    -- Auto-invite queue: a guildmate, an allied player, and a guildmate nothing is known of.
+    local queue, invitees = {}, {}
+    local function Invitee(tag)
+        local p = Person(tag)
+        invitees[#invitees + 1] = { name = p.name, class = p.class, level = Level(math.random(-8, 0)),
+            guild = tag and ALLY_GUILD or nil, seen = now - 60 }
+        return p
     end
-
-    -- Auto-invite queue.
-    local queue = {}
     for i = 1, 3 do
-        local p = Person()
-        queue[#queue + 1] = { name = p.name, key = p.key, source = i == 3 and "whisper" or "guild",
+        local p = i == 3 and Person() or Invitee(i == 2 and ALLY_TAG or nil)
+        queue[#queue + 1] = { name = p.name, key = p.key, tag = p.tag, source = i == 3 and "whisper" or i == 2 and "ally" or "guild",
             time = now - (4 - i) * 20, status = "queued" }
     end
     -- Last results.
     local recent = {}
     for i, result in ipairs({ "joined", "joined", "declined", "joined" }) do
-        local p = Person()
-        recent[#recent + 1] = { name = p.name, result = result, time = now - i * 90 }
+        local p = Invitee(i == 2 and ALLY_TAG or nil)
+        recent[#recent + 1] = { name = p.name, tag = p.tag, result = result, time = now - i * 90 }
     end
 
     -- Allied members without La Taverne, passed on by their relay (Alliance page).
@@ -317,8 +329,9 @@ local function Build()
     end
     for i = 1, 2 do
         local p = Person(ALLY_TAG)
+        -- (the second one in a dungeon: still available, marked so)
         recruiters[#recruiters + 1] = { key = p.key, name = p.name, guild = ALLY_GUILD, tag = ALLY_TAG, class = p.class,
-            level = Level(0), seen = now - i * 60 }
+            level = Level(0), seen = now - i * 60, inst = i == 2 or nil }
     end
 
     -- The relay of each guild (both jobs): one of its players online.
@@ -343,13 +356,22 @@ local function Build()
             dots[#dots + 1] = { key = ns.NameKey(u.name), name = u.name, scope = scope, m = dotZone, x = spot[1], y = spot[2],
                 c = u.class, l = u.level, guild = scope == "ally" and ALLY_GUILD or nil, tag = scope == "ally" and ALLY_TAG or nil }
         end
-        for i, u in ipairs(guildUsers) do if u.online and i % 2 == 0 then Dot(u, "guild") end end
+        -- (7 at most: the last spots are the allies')
+        for i, u in ipairs(guildUsers) do if u.online and i % 2 == 0 and n < 7 then Dot(u, "guild") end end
         for i, u in ipairs(allyUsers) do if u.online and i % 2 == 1 then Dot(u, "ally") end end
     end
 
-    -- Zone calls: one of each kind, on some of the dots (in my zone).
+    -- (and the first recruiter's, last: the zone after their name on the Recruiting page)
+    local recruiter = dotZone and recruiters[1]
+    for _, d in ipairs(dots) do if recruiter and d.key == recruiter.key then recruiter = nil end end
+    if recruiter then
+        dots[#dots + 1] = { key = recruiter.key, name = recruiter.name, scope = "ally", m = dotZone, x = 0.58, y = 0.42,
+            c = recruiter.class, l = recruiter.level, guild = ALLY_GUILD, tag = ALLY_TAG }
+    end
+
+    -- Zone calls: one of each quick call, on some of the dots (in my zone).
     local calls = {}
-    local kinds = { { "HELP", 240, 360 }, { "FIRE", 60, 120 }, { "PARTNER", 420, 180 }, { "PVP", 30, 150 } }
+    local kinds = { { "HELP", 240, 360 }, { "FIRE", 60, 120 }, { "PVP", 30, 150 } }
     for i, kind in ipairs(kinds) do
         local d = dots[i * 2 - 1]
         if d then
@@ -357,20 +379,48 @@ local function Build()
                 kind = kind[1], zone = d.m, id = i, m = d.m, x = d.x, y = d.y, age = kind[2], left = kind[3] }
         end
     end
+    -- Available here: a player on a dot of my zone, available for Quests in it (the quest icon on
+    -- the dot, in Right now, here; plan 21 step 7).
+    local hereDot = dots[2]
+    if hereDot then
+        local a
+        for _, e in ipairs(available) do if e.key == hereDot.key then a = e end end
+        if not a then
+            a = { key = hereDot.key, name = hereDot.name, class = hereDot.c, level = hereDot.l,
+                roles = RoleSet(hereDot.c, "DAMAGER", "HEALER"), seen = now, scope = hereDot.scope, tag = hereDot.tag }
+            table.insert(available, 1, a)
+        end
+        a.dungeons, a.any, a.afk = { QUEST = true }, nil, nil
+        a.zones = { [hereDot.m] = true }
+        a.note = Note("Demo: elite quest chain")
+    end
 
     -- My availability form's saved choices (never my real note): two dungeons and a note.
     local mySettings = { dungeons = { [dungeons[1]] = true, [dungeons[2] or dungeons[1]] = true },
         any = {}, zones = {}, duration = ns.Players.DEFAULT_DURATION, note = Note("Demo: free after dinner, happy to help with quests") }
 
-    local myGuild = ns.Guild:GetName()
-    if not myGuild or myGuild == "" then myGuild = "La Taverne" end
+    -- My favorites (one online, one available, an allied player, one offline) and notes on two.
+    local marks = { favorites = {}, notes = {} }
+    local function Favorite(u, note)
+        if not u then return end
+        local key = ns.NameKey(u.name)
+        marks.favorites[key] = { name = u.name, class = u.class, level = u.level, tag = u.tag, seen = u.seen or now }
+        if note then marks.notes[key] = { name = u.name, text = note, t = now - 86400 } end
+    end
+    local freeMate
+    for _, a in ipairs(available) do if not a.tag and not a.afk then freeMate = freeMate or a end end
+    Favorite(onlineOthers[1])
+    Favorite(freeMate, Note("Demo: patient, explains the fights"))
+    Favorite(allyUsers[1])
+    Favorite(guildUsers[#guildUsers], Note("Demo: crafts for everyone, bring the materials"))
+
     return {
         mine = mine, invitation = invitation, others = others, available = available,
-        guildUsers = guildUsers, allyUsers = allyUsers, onlineOthers = onlineOthers, queue = queue, recent = recent,
+        guildUsers = guildUsers, allyUsers = allyUsers, onlineOthers = onlineOthers, queue = queue, recent = recent, invitees = invitees,
         relayed = relayed, candidates = candidates, recruiters = recruiters, dots = dots, calls = calls,
         relays = { guild = guildRelay, ally = allyRelay }, mySettings = mySettings,
         planned = planned, signups = signups, plannedTags = plannedTags,
-        myGuild = myGuild, myTag = ns.Alliance:GetTag(myGuild) or "TAV", started = now,
+        myGuild = MY_GUILD, myTag = MY_TAG, marks = marks, started = now,
     }
 end
 
@@ -419,7 +469,8 @@ local function PatchAll()
     end
 
     -- Players: I'm available (45 minutes left), the others, who runs La Taverne.
-    Patch(P, "IsActive", function() return true end)
+    -- (never both, as in the game: leading my posted group, I'm not available)
+    Patch(P, "IsActive", function() return data.mine == nil end)
     Patch(P, "IsPaused", function() return false end)
     Patch(P, "Remaining", function() return 45 * 60 - (Now() - data.started) % (45 * 60) end)
     Patch(P, "GetAvailable", function() return data.available end)
@@ -446,8 +497,20 @@ local function PatchAll()
         return out
     end)
     Patch(P, "GetDemand", function() return P.Demand(data.available) end)
-    Patch(P, "GetGuildAddonUsers", function() return data.guildUsers end)
-    for _, name in ipairs({ "Start", "Stop", "Extend", "AskWho", "Broadcast" }) do Patch(P, name, Nothing) end
+    Patch(ns.Presence, "GetGuildAddonUsers", function() return data.guildUsers end)
+    -- (the Alliance tab's whole roster: the made-up guildmates, not the real guild)
+    Patch(ns.Guild, "GetMembers", function()
+        local out = {}
+        for _, u in ipairs(data.guildUsers) do
+            out[#out + 1] = { name = u.name, class = u.class, level = u.level, online = u.online ~= false }
+        end
+        for _, e in ipairs(data.onlineOthers) do -- (the one without La Taverne; the others are above)
+            if e.tier == "none" then out[#out + 1] = { name = e.name, class = e.class, level = e.level, online = true } end
+        end
+        return out
+    end)
+    Patch(ns.Presence, "AskWho", Nothing)
+    for _, name in ipairs({ "Start", "Stop", "Extend", "Broadcast" }) do Patch(P, name, Nothing) end
 
     -- Auto-invite: on, with a queue.
     Patch(I, "IsActive", function() return true end)
@@ -455,12 +518,24 @@ local function PatchAll()
     Patch(I, "GetQueue", function() return data.queue end)
     Patch(I, "GetRecent", function() return data.recent end)
     Patch(I, "MinutesLeft", function() return 25 end)
+    -- (another inviter, from the allied guild, on one of the usual keywords)
+    Patch(I, "GetRunners", function(self, set)
+        local u, shared = data.allyUsers[1], {}
+        if not u then return {} end
+        for _, word in ipairs((set or self:GetSet()).words) do
+            if self.SameWord(word, "+1") then shared[1] = "+1" end
+        end
+        return { { name = u.name, tag = u.tag, words = { "+1" }, shared = shared } }
+    end)
     for _, name in ipairs({ "InviteNow", "InviteNext", "Remove", "Clear", "ClearResults", "Start", "Stop", "Toggle", "Process" }) do
         Patch(I, name, Nothing)
     end
 
     -- Alliance: my guild and one allied guild, the channel ready.
     local guilds = { { name = data.myGuild, tag = data.myTag }, { name = ALLY_GUILD, tag = ALLY_TAG } }
+    -- (The real Guild Info isn't read again: it would be followed as the made-up guild's.)
+    Patch(A, "Refresh", Nothing)
+    Patch(A, "UpdateWatch", Nothing)
     Patch(A, "IsActive", function() return true end)
     Patch(A, "IsLoaded", function() return true end)
     Patch(A, "GetGuilds", function() return guilds end)
@@ -534,35 +609,87 @@ local function PatchAll()
     Patch(Rc, "GetJoin", function() return nil end)
     Patch(Rc, "JoinGuilds", function() return {} end)
     Patch(Rc, "IsJoinSent", function() return false end)
-    Patch(Rc, "GetRecruiters", function() return data.recruiters end)
+    -- (me too, available for my guild, as GetRecruiters(true) gives it: not counted)
+    Patch(Rc, "GetRecruiters", function(_, withMe)
+        if not withMe then return data.recruiters end
+        local list = { unpack(data.recruiters) }
+        local _, class = UnitClass("player")
+        list[#list + 1] = { key = ns.NameKey(ns.FullName("player")), name = ns.FullName("player"), guild = ns.Guild:GetName(),
+            tag = ns.Alliance:GetTag(ns.Guild:GetName() or ""), class = class, level = UnitLevel("player"), me = true }
+        return list
+    end)
     Patch(Rc, "CountRecruitersForMe", function() return 0 end)
     Patch(Rc, "GetCandidates", function() return data.candidates end)
     Patch(Rc, "CountCandidates", function() return #data.candidates end)
     Patch(Rc, "Whisper", Nothing)
-    for _, name in ipairs({ "SetRecruiting", "SetJoin", "StopJoin", "Broadcast" }) do Patch(Rc, name, Nothing) end
+    for _, name in ipairs({ "SetRecruiting", "SetJoin", "StopJoin", "Broadcast", "SayHow", "AskHow" }) do Patch(Rc, name, Nothing) end
 
     -- Professions: a search gets made-up answers (guildmates and allies, one on an alt, one
-    -- available to help); sharing and helping on.
+    -- available to help), a recipe or a profession has kept ones (players online and not), and I
+    -- searched for a few recipes; sharing and helping on.
     local Rp = ns.Recipes
-    local question
+    local question, profQuestion
+    local lastGuild, lastAlly = #data.guildUsers, #data.allyUsers
+    local function Answer(u, i, prof)
+        local chars = { { name = u.name, alt = i == 3, rank = prof and 300 - (i - 1) * 18 or nil, max = prof and 300 or nil } }
+        if i == 3 then chars[1].name = NAMES[#NAMES][1] end
+        return { from = u.name, chars = chars, help = i == 2 or nil, after = i }
+    end
+    local function Question(prof)
+        local q = { q = 1, at = GetTime() - 40, answers = {}, order = {} }
+        for i, u in ipairs({ data.guildUsers[1], data.allyUsers[2], data.guildUsers[4], data.allyUsers[1] }) do
+            local key = ns.NameKey(u.name)
+            q.answers[key] = Answer(u, i, prof)
+            q.order[#q.order + 1] = key
+        end
+        return q
+    end
     Patch(Rp, "GetQuestion", function() return question end)
+    Patch(Rp, "GetProfQuestion", function() return profQuestion end)
     Patch(Rp, "AskWait", function() return 0 end)
+    Patch(Rp, "ProfAskWait", function() return 0 end)
     Patch(Rp, "Ask", function(_, id)
         if not Rp:Get(id) then return false, "unknown" end
-        question = { q = 1, r = id, at = GetTime() - 40, answers = {}, order = {} }
-        local who = { data.guildUsers[1], data.allyUsers[2], data.guildUsers[4], data.allyUsers[1] }
-        for i, u in ipairs(who) do
-            if u then
-                local key = ns.NameKey(u.name)
-                local chars = { { name = u.name, alt = false } }
-                if i == 3 then chars = { { name = NAMES[#NAMES][1], alt = true } } end
-                question.answers[key] = { from = u.name, chars = chars, help = i == 2 or nil, after = i }
-                question.order[#question.order + 1] = key
-            end
-        end
+        question = Question(false)
+        question.r = id
         return true, true
     end)
-    Patch(Rp, "Forget", function() question = nil end)
+    Patch(Rp, "AskProfession", function(_, prof)
+        profQuestion = Question(true)
+        profQuestion.p = prof
+        return true, true
+    end)
+    Patch(Rp, "Forget", function() question, profQuestion = nil, nil end)
+    -- (the same tables each time: the page compares them)
+    local kept = {}
+    Patch(Rp, "Cached", function(_, kind, key)
+        local id = kind .. key
+        if not kept[id] then
+            local now, list = GetServerTime(), {}
+            local people = { data.guildUsers[3], data.guildUsers[lastGuild], data.allyUsers[3], data.allyUsers[lastAlly],
+                data.guildUsers[lastGuild - 1] }
+            for i = 1, #people - key % 3 do
+                local a = Answer(people[i], i, kind == "p")
+                a.cached, a.t = true, now - ({ 2, 72, 26, 74, 120 })[i] * 3600
+                list[i] = a
+            end
+            kept[id] = { t = now - 7200, list = list }
+        end
+        return kept[id]
+    end)
+    local recent
+    Patch(Rp, "Recent", function()
+        if not recent then
+            local all, now = Rp:All(), GetServerTime()
+            if #all == 0 then return {} end
+            recent = {}
+            for i, minutes in ipairs({ 5, 70, 1500, 4400, 8700 }) do
+                local entry = all[math.floor(#all * i / 6) + 1]
+                if entry then recent[#recent + 1] = { id = entry.id, t = now - minutes * 60 } end
+            end
+        end
+        return recent
+    end)
     Patch(Rp, "IsSharing", function() return true end)
     Patch(Rp, "IsHelping", function() return true end)
     for _, name in ipairs({ "SetSharing", "SetHelping" }) do Patch(Rp, name, Nothing) end
@@ -610,7 +737,46 @@ local function PatchAll()
         if Cl.DemoCalls then Cl:DemoCalls(data.calls) end
     end
 
-    -- The real guild's name shows, not test mode's (whose badge and Debug tab hide: ShowsSandbox).
+    -- The made-up players in every player tooltip (PlayerTip: the roster, the allies' records):
+    -- guildmates as members, allies as heard from. Real players as before.
+    local byKey = {}
+    for _, u in ipairs(data.guildUsers) do byKey[ns.NameKey(u.name)] = { u = u } end
+    for _, e in ipairs(data.onlineOthers) do byKey[e.key] = byKey[e.key] or { u = e } end
+    for _, u in ipairs(data.allyUsers) do byKey[ns.NameKey(u.name)] = { u = u, ally = true } end
+    for _, u in ipairs(data.invitees) do
+        local key = ns.NameKey(u.name)
+        byKey[key] = byKey[key] or { u = u, ally = u.guild ~= nil }
+    end
+    local realMember, realLooks, realGuild = ns.Guild.GetMember, V.Looks, V.GetGuild
+    Patch(ns.Guild, "GetMember", function(self, name)
+        local d = byKey[ns.NameKey(name) or ""]
+        if d and not d.ally then return { name = d.u.name, class = d.u.class, level = d.u.level, online = d.u.online ~= false } end
+        return realMember(self, name)
+    end)
+    Patch(V, "Looks", function(self, name)
+        local d = byKey[ns.NameKey(name) or ""]
+        if d and d.ally then
+            return { name = d.u.name, guild = d.u.guild, class = d.u.class, level = d.u.level, seen = d.u.seen }
+        end
+        return realLooks(self, name)
+    end)
+    local realHeard = V.HeardFrom
+    Patch(V, "HeardFrom", function(self, name)
+        local d = byKey[ns.NameKey(name) or ""]
+        if d and d.ally then return d.u.online ~= false end
+        return realHeard(self, name)
+    end)
+    Patch(V, "GetGuild", function(self, name)
+        local d = byKey[ns.NameKey(name) or ""]
+        if d and d.ally then return d.u.guild end
+        return realGuild(self, name)
+    end)
+
+    -- My favorites and notes: the made-up ones, and those added meanwhile (never saved).
+    ns.demoMarks = data.marks
+
+    -- A made-up guild, not mine nor test mode's (whose badge and Debug tab hide: ShowsSandbox).
+    -- What's saved by guild asks Guild:SavedName instead.
     -- (IsSandbox stays: messages already waiting still go to the test channel, not the guild.)
     Patch(ns.Guild, "GetName", function() return data.myGuild end)
 end
@@ -630,10 +796,7 @@ function Demo:Start()
         ns.Print(L["Demo mode: first remove your group, leave the one you joined, stop your availability, auto-invite and zone call."])
         return
     end
-    local realSandbox = ns.Guild.IsSandbox
-    ns.Guild.IsSandbox = function() return false end -- (the real guild's name, in Build)
     local ok, built = pcall(Build)
-    ns.Guild.IsSandbox = realSandbox
     if not ok or type(built) ~= "table" then
         ns.Print(format(L["Demo mode couldn't start: %s"], tostring(built)))
         return

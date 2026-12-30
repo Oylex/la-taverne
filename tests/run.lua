@@ -1,18 +1,28 @@
--- Runs the relay simulator's scenarios (tests/sim). From the repo root:
+-- Runs the tests of tests/sim: the relay simulator's scenarios, and the others (tests/README.md). From the repo root:
 --   luajit tests/run.lua                 every scenario, seeds 1 to 3
 --   luajit tests/run.lua --seeds 10      seeds 1 to 10
 --   luajit tests/run.lua --seed 7 --only "busy" --trace    one seed, one scenario, every event
+--   luajit tests/run.lua --seed 1 --part 2/4    one quarter of the scenarios (the four at the same time: faster)
 -- Needs Lua 5.1 or LuaJIT (the game's Lua). Exit code 1 when a scenario fails.
 local here = (arg and arg[0] or ""):match("^(.*)[/\\][^/\\]*$") or "."
 package.path = here .. "/sim/?.lua;" .. package.path
 
 local seeds, first, only, trace, verbose = 3, 1, nil, false, false
+local part, parts = 1, 1
 local i = 1
 while arg and arg[i] do
     local a = arg[i]
     if a == "--seeds" then seeds = tonumber(arg[i + 1]); i = i + 1
     elseif a == "--seed" then first, seeds = tonumber(arg[i + 1]), 1; i = i + 1
     elseif a == "--only" then only = arg[i + 1]:lower(); i = i + 1
+    elseif a == "--part" then
+        part, parts = tostring(arg[i + 1]):match("^(%d+)/(%d+)$")
+        part, parts = tonumber(part), tonumber(parts)
+        if not part or part < 1 or part > parts then
+            io.stderr:write("--part: 1/4 to 4/4, for example\n")
+            os.exit(2)
+        end
+        i = i + 1
     elseif a == "--trace" then trace = true
     elseif a == "-v" then verbose = true
     else
@@ -25,6 +35,8 @@ end
 local scenarios = require("scenarios")
 for _, s in ipairs(require("schedule")) do scenarios[#scenarios + 1] = s end
 for _, s in ipairs(require("clock")) do scenarios[#scenarios + 1] = s end
+for _, s in ipairs(require("addon")) do scenarios[#scenarios + 1] = s end
+for _, s in ipairs(require("files")) do scenarios[#scenarios + 1] = s end
 local addonDir = here .. "/../LaTaverne"
 local failed, known = 0, 0
 local started = os.clock()
@@ -67,9 +79,10 @@ local function Figures(rec)
     end
 end
 
-for _, s in ipairs(scenarios) do
-    if not only or s.name:lower():find(only, 1, true) then
-        for seed = first, first + seeds - 1 do
+for n, s in ipairs(scenarios) do
+    if n % parts == part - 1 and (not only or s.name:lower():find(only, 1, true)) then
+        -- (once: nothing random in it, one seed is enough)
+        for seed = first, s.once and first or first + seeds - 1 do
             local ok, fails, rec = pcall(s.run, seed, { addonDir = addonDir, trace = trace })
             local crashed = not ok
             if crashed then fails, rec = { "crashed: " .. tostring(fails) }, nil end

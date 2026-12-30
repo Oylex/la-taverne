@@ -5,7 +5,4 @@
     <Binding name="LATAVERNE_WAITING" category="ADDONS">
         LaTaverne_ShowWaiting()
     </Binding>
-    <Binding name="LATAVERNE_CALL" category="ADDONS">
-        LaTaverne_ZoneCall()
-    </Binding>
 </Bindings>

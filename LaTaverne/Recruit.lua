@@ -18,14 +18,20 @@
 -- (and can be stopped) on any character that has one, alliance or not.
 --
 -- Messages (the sender's guild comes with every allied message):
---   RCT       recruiter -> alliance and own guild   available to recruit: inst (in a dungeon), class, level
+--   RCT       recruiter -> alliance and own guild   available to recruit: inst (in a dungeon or a raid), raid (after
+--             2.0.0-alpha1: it's a raid), class, level
 --   RCT_OFF   recruiter -> alliance and own guild   not anymore
 --   JOIN      looking -> the alliance for the allied guilds, the guild channel for their own guild:
 --             to (a list of guilds), note, class, level
 --   JOIN_OFF  looking -> that channel               not anymore (for those guilds)
+--   RCT_HOW   anyone -> alliance and own guild      just explained in guild chat how to find a recruiter
+--             (SayHow): nobody can again for HOW_AGAIN. RCT and JOIN repeat when (how, a server
+--             time) while that lasts, for those who logged in since.
 -- Each one again every HEARTBEAT while on; someone silent for EXPIRE is gone.
 local ADDON, ns = ...
-local Recruit = ns.NewModule("Recruit")
+ns.PerfMark("Recruit")
+local Recruit = ns.NewModule("Recruit", "recruiting")
+local when = ns.WhenOn(Recruit) -- (handlers registered only while the feature is on)
 local L = ns.L
 
 local HEARTBEAT = 60
@@ -33,9 +39,10 @@ local EXPIRE = 150
 local NOTE_MAX = 80
 local ASK_DELAY = 8            -- seconds after the alliance channel is ready: the login question
 local ANNOUNCE_AGAIN = 10 * 60 -- the same recruiter (or candidate) shows up again: popup only after this long
+local HOW_AGAIN = 10 * 60      -- the how-to in guild chat: once per this long for the whole alliance
 local LOGIN_HOLD = 15          -- Yes to the login question: the others hear it this long after (time to settle in)
 
-local recruiters = {} -- others: [key] = { key, name, guild, tag, inst, class, level, seen }
+local recruiters = {} -- others: [key] = { key, name, guild, tag, inst, raid, class, level, seen }
 local candidates = {} -- others wanting my guild: [key] = { key, name, guild, tag, to, note, class, level, seen }
 local announced = {}  -- [key] = GetTime() of the last popup about them
 local pending = { found = {} } -- recruiters to tell about, waiting for the end of a fight or a popup: [key] = true
@@ -67,6 +74,18 @@ local function InDungeon()
     return inside and (kind == "party" or kind == "raid") or false
 end
 
+local function InRaidInstance()
+    if not InDungeon() then return false end
+    local _, kind = IsInInstance()
+    return kind == "raid"
+end
+
+-- Where a recruiter is busy: "in a raid", "in a dungeon" (a raid too, said by 2.0.0-alpha1 and
+-- before), or nil.
+function Recruit.BusyText(e)
+    return e.inst and (e.raid and L["in a raid"] or L["in a dungeon"]) or nil
+end
+
 local function Fighting()
     return (InCombatLockdown and InCombatLockdown()) or (UnitAffectingCombat and UnitAffectingCombat("player")) or false
 end
@@ -74,6 +93,7 @@ end
 local function ClassLevel(p)
     local _, class = UnitClass("player")
     p.class, p.level = class, UnitLevel("player")
+    p.how = Recruit:HowWait() > 0 and ns.db[Recruit.HowKey()] or nil
     return p
 end
 
@@ -191,9 +211,9 @@ function Recruit:Broadcast()
             -- Just said Yes at login: not yet (those looking would whisper at once).
             C_Timer.After(hold + 0.1, function() Recruit:Broadcast() end)
         elseif self:IsRecruiting() and active then
-            local p = { inst = InDungeon() and 1 or nil }
+            local p = { inst = InDungeon() and 1 or nil, raid = InRaidInstance() and 1 or nil }
             ns.Comm:SendAlly("RCT", ClassLevel(p))
-            ns.Comm:Send("RCT", ClassLevel({ inst = p.inst }))
+            ns.Comm:Send("RCT", ClassLevel({ inst = p.inst, raid = p.raid }))
             sentRct = true
         elseif sentRct then
             if active then ns.Comm:SendAlly("RCT_OFF", {}) end
@@ -288,6 +308,82 @@ function Recruit:StopJoin(reason)
     Changed()
 end
 
+-- The how-to -----------------------------------------------------------------------------------
+-- "Is a recruiter online?", asked in guild chat, often by someone without La Taverne: a button
+-- writes where to look, as a real guild chat line of mine (the shared guild chat takes it to the
+-- allied guilds). ns.db.recruitHowAt: when it was last said in the alliance (server time).
+
+-- In the alliance's language (Alliance:GetLanguage), not this game's: both here, not in Locale.lua.
+-- The game takes 255 bytes at most (an accent is 2).
+Recruit.HOW_TEXT = {
+    fr = "Pour trouver un recruteur : installez l'addon La Taverne (CurseForge ou WowUp), tapez /taverne et ouvrez l'onglet Recrutement (la lettre). Vous y verrez qui est en ligne et pourrez leur écrire.",
+    en = "To find a recruiter: get the La Taverne addon (CurseForge or WowUp), type /taverne and open the Recruiting tab (the letter). You'll see who's online and can whisper them.",
+}
+
+function Recruit.HowText()
+    return Recruit.HOW_TEXT[ns.Alliance:GetLanguage()]
+end
+
+-- Where the time it was last said is saved (test mode has its own: the real alliance didn't see it).
+function Recruit.HowKey()
+    return ns.Guild:IsSandbox() and "recruitHowAtTest" or "recruitHowAt"
+end
+
+-- Seconds before anyone may say it again (0: now).
+function Recruit:HowWait()
+    local at = tonumber(ns.db[self.HowKey()])
+    if not at then return 0 end
+    return math.max(0, math.min(HOW_AGAIN, at + HOW_AGAIN - GetServerTime()))
+end
+
+local howWaiting = false -- the page shows it greyed (Tick brings it back)
+-- by: who wrote it, when known; false: me.
+local function NoteHow(at, by)
+    at = math.min(tonumber(at) or 0, GetServerTime())
+    if at <= (tonumber(ns.db[Recruit.HowKey()]) or 0) or GetServerTime() - at >= HOW_AGAIN then return end
+    ns.db[Recruit.HowKey()] = at
+    howWaiting = true
+    Recruit.HowWritten(by) -- (my window about it, if any, closes)
+    Changed()
+end
+Recruit.NoteHow = NoteHow
+Recruit.HowChanged = Changed
+
+-- Why it can't be said now, nil when it can.
+function Recruit:HowBlocked()
+    local wait = self:HowWait()
+    if wait > 0 then
+        return format(L["Already explained in the alliance: again in %d min."], math.ceil(wait / 60))
+    end
+    local lockdown = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
+    if lockdown and select(2, pcall(lockdown)) == true then return L["Not during a boss fight."] end
+    local other = self:HowTakenBy()
+    if other then return format(L["%s is already explaining it."], other) end
+end
+
+local wroteAt -- when I wrote it (server time)
+-- When it was said, while nobody may say it again yet (nil otherwise); and whether I said it.
+function Recruit:HowSaid()
+    if self:HowWait() <= 0 then return nil end
+    local at = tonumber(ns.db[self.HowKey()])
+    return at, at == wroteAt
+end
+
+-- Written, from the click on the window's button (RecruitAsk.lua): only when it's my turn.
+function Recruit:SayHow()
+    if not ns.Alliance:IsActive() or self:HowBlocked() or not self:HasHowTurn() then return false end
+    if ns.Guild:IsSandbox() then
+        ns.AllyChat:SendTestGuildChat(self.HowText())
+    else
+        SendChatMessage(self.HowText(), "GUILD")
+    end
+    ns.Comm:Send("RCT_HOW", {})
+    ns.Comm:SendAlly("RCT_HOW", {})
+    wroteAt = GetServerTime()
+    NoteHow(wroteAt, false)
+    return true
+end
+
 -- Others ------------------------------------------------------------------------------------
 
 local function Sorted(list)
@@ -310,7 +406,7 @@ function Recruit:GetRecruiters(withMe)
     local name, guild = ns.FullName("player"), ns.Guild:GetName()
     local _, class = UnitClass("player")
     local me = { key = ns.NameKey(name), name = name, guild = guild, tag = guild and ns.Alliance:GetTag(guild),
-        inst = InDungeon() or nil, class = class, level = UnitLevel("player"), me = true }
+        inst = InDungeon() or nil, raid = InRaidInstance() or nil, class = class, level = UnitLevel("player"), me = true }
     list[me.key] = me
     return Sorted(list)
 end
@@ -335,17 +431,22 @@ function Recruit:CountCandidates()
     return #self:GetCandidates()
 end
 
--- Whisper: the chat box opened on them. With the gamepad UI on, a clickable name in the chat
+-- Whisper: the chat box opened on them, with that text typed if any (not sent). With the gamepad UI on, a clickable name in the chat
 -- instead (opening the chat from addon code then makes the game call protected functions).
-function Recruit.Whisper(name)
+function Recruit.Whisper(name, text)
     if ns.GamepadUI() then
-        local text = "|cff71d5ff[" .. name .. "]|r"
-        local link = GetPlayerLink and GetPlayerLink(name, text) or ("|Hplayer:" .. name .. "|h" .. text .. "|h")
-        ns.Print(format(L["Click %s to whisper them."], link))
+        local label = "|cff71d5ff[" .. name .. "]|r"
+        local link = GetPlayerLink and GetPlayerLink(name, label) or ("|Hplayer:" .. name .. "|h" .. label .. "|h")
+        ns.Print(format(L["Click %s to whisper them."], link) .. (text and (" " .. text) or ""))
         return
     end
     local tell = (ChatFrameUtil and ChatFrameUtil.SendTell) or ChatFrame_SendTell
-    if tell then tell(name) end
+    if not tell then return end
+    tell(name)
+    if not text then return end
+    local get = (ChatFrameUtil and ChatFrameUtil.GetActiveWindow) or _G.ChatEdit_GetActiveWindow
+    local box = get and get()
+    if box and box.Insert then box:Insert(text) end
 end
 
 local function OpenPage()
@@ -353,6 +454,7 @@ local function OpenPage()
     ns.UI:Open()
     ns.UI:ShowSection("recruiting")
 end
+Recruit.OpenPage = OpenPage
 
 -- Popups --------------------------------------------------------------------------------------
 -- Only the one looking for a recruiter is told: they make the effort of reaching them. Recruiters
@@ -362,6 +464,7 @@ local ShowPending -- (below)
 
 local function DialogOpen()
     return ns.IsConfirmDialogShown("recruitFound") or ns.IsConfirmDialogShown("recruitAsk")
+        or ns.IsConfirmDialogShown("recruitHow")
 end
 
 -- The recruiters of the guilds I look for who are waiting to be told about, in one popup.
@@ -388,7 +491,7 @@ local function ShowFound()
         -- (the vouching mark, as on the page: a guild not checked yet doesn't pass for a real one)
         names[i] = e.name .. Recruit.Mark(e)
             .. (oneGuild and "" or (" (" .. GuildLabel(e.guild) .. ")"))
-            .. (e.inst and (" |cff808080(" .. L["in a dungeon"] .. ")|r") or "")
+            .. (e.inst and (" |cff808080(" .. Recruit.BusyText(e) .. ")|r") or "")
         announced[e.key] = GetTime()
     end
     local first = list[1].name
@@ -489,6 +592,7 @@ local function OnRecruiter(sender, p, isSelf, scope)
     local key = ns.NameKey(sender)
     local old = recruiters[key]
     local e = { key = key, name = sender, guild = guild, tag = ns.Alliance:GetTag(guild), inst = p.inst and true or nil,
+        raid = p.inst and p.raid and true or nil,
         seen = GetServerTime() }
     -- (watching: nobody could be asked about them, see Recruit.Mark)
     if Recruit:IsWatching() and ns.Vouch and ns.Vouch:Peek(sender, guild) ~= "confirmed" then e.unchecked = true end
@@ -503,7 +607,7 @@ local function OnRecruiter(sender, p, isSelf, scope)
             Recruit.Announce(e)
         end
     end
-    if not old or (old.inst or false) ~= (e.inst or false) then Changed() end
+    if not old or (old.inst or false) ~= (e.inst or false) or (old.raid or false) ~= (e.raid or false) then Changed() end
 end
 
 local function OnRecruiterOff(sender, _, isSelf)
@@ -557,9 +661,12 @@ local function OnCandidateOff(sender, _, isSelf, scope)
 end
 
 for msgType, fn in pairs({ RCT = OnRecruiter, RCT_OFF = OnRecruiterOff, JOIN = OnCandidate, JOIN_OFF = OnCandidateOff }) do
-    ns.Comm:On(msgType, function(sender, p, isSelf) fn(sender, p, isSelf, "guild") end)
-    ns.Comm:OnAlly(msgType, function(sender, p, isSelf) fn(sender, p, isSelf, "ally") end)
+    when.On(msgType, function(sender, p, isSelf) if p.how then NoteHow(p.how) end fn(sender, p, isSelf, "guild") end)
+    when.OnAlly(msgType, function(sender, p, isSelf) if p.how then NoteHow(p.how) end fn(sender, p, isSelf, "ally") end)
 end
+local function OnHow(sender, p, isSelf) if not isSelf then NoteHow(tonumber(p.at) or GetServerTime(), sender) end end
+when.On("RCT_HOW", OnHow)
+when.OnAlly("RCT_HOW", OnHow)
 
 -- Timers and events -------------------------------------------------------------------------
 
@@ -596,6 +703,10 @@ local function Tick()
         end
         cannotTicks = 0
     end
+    if howWaiting and Recruit:HowWait() == 0 then
+        howWaiting = false
+        removed = true
+    end
     if removed then Changed() end
     ShowPending()
 end
@@ -614,6 +725,7 @@ local function CheckJoined()
 end
 
 function Recruit:OnLogin()
+    howWaiting = self:HowWait() > 0
     C_Timer.NewTicker(5, Tick)
     C_Timer.NewTicker(HEARTBEAT, function()
         if Recruit:IsRecruiting() or Recruit:IsJoinSent() then Recruit:Broadcast() end
@@ -696,7 +808,7 @@ ns.commands.recruit = function(arg)
     end
     for _, e in ipairs(Recruit:GetRecruiters()) do
         ns.Print(format(L["  recruiter %s [%s]%s, %d s ago"], e.name, e.tag or "?",
-            e.inst and (" (" .. L["in a dungeon"] .. ")") or "", GetServerTime() - e.seen))
+            e.inst and (" (" .. Recruit.BusyText(e) .. ")") or "", GetServerTime() - e.seen))
     end
     for _, e in pairs(candidates) do
         ns.Print(format(L["  looking %s [%s] -> %s, %d s ago"], e.name, e.tag or "?", e.to, GetServerTime() - e.seen))

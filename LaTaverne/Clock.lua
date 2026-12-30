@@ -1,4 +1,5 @@
 local ADDON, ns = ...
+ns.PerfMark("Clock")
 
 -- Times shown and typed the way the player's own game clock is set. Times are kept and sent
 -- as server time (GetServerTime: seconds since 1970, the same for everyone); only what the

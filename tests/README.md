@@ -1,3 +1,8 @@
+# Tests
+
+`luajit tests/run.lua` runs them all: the relay simulator (below), scheduled groups, the clock, the
+whole addon in a fake game, and checks on the files. GitHub runs them on every push and pull request.
+
 # Relay simulator
 
 The guild relay (`LaTaverne/Relay.lua`, explained in `GUILD-RELAY.md`) elects one player per guild
@@ -8,19 +13,20 @@ plays that out of the game, in a few seconds.
 ```
 luajit tests/run.lua                         every scenario, seeds 1 to 3 (a few seconds)
 luajit tests/run.lua --seeds 20              more seeds, for a change to the election
+luajit tests/run.lua --seed 1 --part 2/4       a quarter of the scenarios: run the four at the same time
 luajit tests/run.lua --only "busy" -v        one scenario, with its figures
 luajit tests/run.lua --seed 7 --only "busy" --trace   every relay event, to see why
 ```
 
 It needs Lua 5.1 or LuaJIT, the game's Lua: LuaJIT from your package manager (`winget install
 DEVCOM.LuaJIT`, `apt install luajit`, `brew install luajit`). The exit code is 1 when a scenario
-fails. GitHub runs it on every push and pull request.
+fails.
 
 ## How it works
 
 - `sim/world.lua`: a simulated clock and timers, the guild channel and the alliance channel (with
   latency, and losses when a scenario asks for them), and the players. Each player loads the real
-  `Relay.lua`, in its own environment: the game's API and the other La Taverne modules are small
+  `Relay.lua` and its jobs (`RelayChat.lua`, `RelayMap.lua`), in its own environment: the game's API and the other La Taverne modules are small
   fakes. A fake that's missing (the relay now calls something new) stops the run with
   `simulator: ... has no fake`: add it there.
 - `sim/scenarios.lua`: what happens (logins, logouts, disconnects, fights, dungeons), and what must
@@ -56,6 +62,41 @@ zone: times shown and typed in the player's own clock (realm or local time, 24 h
 and tomorrow around midnight, the realm's offset with or without the calendar. Their names start
 with `clock:` (`--only clock`).
 
+## The whole addon
+
+`sim/addon.lua` loads every file of the .toc, libraries included, in a fake game (`sim/game.lua`).
+Their names start with `addon:` (`--only addon:`, a few seconds):
+
+- every page opened, every visible button hovered and clicked (left and right), the commands typed,
+  with all modules on, each one off, all off, and in French: no Lua error;
+- a module that's off has no message handler left, and its commands say it's off and do nothing;
+- several players with the real messages between them: a group and a sign-up, a zone call, allied
+  chat lines that come twice, another addon's module (`MODULES.md`);
+- what a fixed bug broke, so it can't come back.
+
+The fake game is loose: frames remember their text, scripts and visibility, lists and menus build
+their rows, and a game function nobody looks at answers nothing. So it shows a Lua error or a wrong
+message, not how a page looks, nor what the real game refuses. A game function whose answer matters
+is added to `NewEnv` in `game.lua`. `--trace` adds where each error comes from.
+
+What the real game answers is written down by `/taverne gameprobe on` (`LaTaverne/GameProbe.lua`), in
+`LaTaverneDB.gameProbe`: which functions exist, what they give back in town, in a dungeon or in a
+boss fight, and what comes with each event. `luajit tests/update_real.lua <LaTaverne.lua of the
+SavedVariables>` writes `sim/real.lua` from it: the functions, frame methods and template parts the
+real game has. A name missing there is missing in the fake game too, so a misspelled method fails.
+
+## Files
+
+`sim/files.lua` (`--only files:`): every `L["..."]` has its French in `Locale.lua` with the same `%s`
+and `%d`, no text is translated twice differently, and `README.md` and `CURSEFORGE.md` say the same.
+
+## With older versions
+
+`mixed_versions.lua` plays this version against real older ones in the same fake game: groups,
+sign-ups, availability, calls and chat both ways, one relay per guild, and the old version's saved
+data opened by this one. For any change to a message between players. `run.lua` and GitHub don't run
+it: it needs the old versions taken out of git first (how: the top of the file).
+
 ## Known limitations
 
 A `KNOWN` scenario shows something the relay doesn't handle yet. It's printed and never fails the
@@ -69,7 +110,9 @@ No `KNOWN` scenario at the moment. Outside what the simulator plays:
 
 ## Adding a scenario
 
-Copy one in `sim/scenarios.lua`. `Settled()` gives two guilds with everyone logged in and the jobs
+`once = true`: nothing random in it, only the first seed is played.
+
+For the relay: copy one in `sim/scenarios.lua`. `Settled()` gives two guilds with everyone logged in and the jobs
 taken. Players: `c:Login()`, `c:Logout()` (the normal way, with the countdown), `c:Drop()` (game
 closed), `c:Fight(seconds)`, `c:Lockdown(seconds)` (a boss fight: the game's chat lockdown, nothing
 sent or received), and the fields `inInstance`, `inRaid`, `resting`, `away`,

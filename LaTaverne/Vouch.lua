@@ -27,13 +27,14 @@
 -- No game evidence in test mode, and the ledger isn't read there: the test guilds aren't real.
 --
 -- Relayed players: members of an allied guild without La Taverne, heard through their guild's
--- relay (Relay.lua: guild chat lines, OpenMap positions). The relay speaks for them, so they're
+-- relay (Relay.lua: guild chat lines, map positions). The relay speaks for them, so they're
 -- only as checked as the relay: a line passed on by a relay I vouch for in that guild is tier 2
 -- evidence for its author; from any other relay, they're "not checked yet". Map positions never
 -- vouch for anyone (OpenMap is left out of trust). The game shows them in another guild: their
 -- relayed lines are hidden. Kept apart from the players above (this session only): they don't
 -- run La Taverne, and the relay counts who does from GetPlayers.
 local ADDON, ns = ...
+ns.PerfMark("Vouch")
 local Vouch = ns.NewModule("Vouch")
 local L = ns.L
 
@@ -57,7 +58,8 @@ local RECORDS_MAX = 6           -- records kept per player (the newest)
 local SECOND_LOOK = 1           -- the game showed no guild: look once more after this (seconds)
 
 -- Messages that are part of vouching itself are never held.
-Vouch.EXEMPT = { VQ = true, VA = true }
+-- (RCT_ASK: only its order on the channel counts, holding one back would change it)
+Vouch.EXEMPT = { VQ = true, VA = true, RCT_ASK = true }
 -- A hello only says someone is online: it never starts a question (every login would send one
 -- from each online ally). They're checked once they post or talk. Same for "who's inviting?".
 -- Map positions (every few seconds from each ally) too, and without refreshing the window for
@@ -229,7 +231,9 @@ local SOURCE_TEXT = { group = "in the group", target = "target", mouseover = "mo
 local function Reason(rec, entry)
     if rec then
         if rec.ok and rec.src == "relay" then
-            return L["Talks in [%s]'s guild chat, passed on by %s (guild relay), %s."]:format(TagOf(rec.g), rec.w or "?", Ago(rec.t))
+            -- (who checked them: the relay that passed on that line then, which may not be the
+            -- guild's relay now; RelayedReason adds who passed on their last line)
+            return L["Checked from a line of [%s]'s guild chat passed on by %s, their relay then, %s."]:format(TagOf(rec.g), rec.w or "?", Ago(rec.t))
         end
         if rec.ok then
             return L["Seen in [%s] by %s (%s), %s."]:format(TagOf(rec.g), rec.w or "?",
@@ -242,7 +246,7 @@ local function Reason(rec, entry)
             return L["Only %s says this player is in [%s], and nobody vouches for %s."]:format(entry.by or "?",
                 TagOf(entry.guild), entry.by or "?")
         end
-        return L["Confirmed by %s"]:format(entry.by or "?")
+        return L["Vouched for by %s, a member of that guild."]:format(entry.by or "?")
     end
     if entry.state == "denied" then
         return L["%s, a member of [%s], says this player isn't in it."]:format(entry.by or "?", TagOf(entry.guild))
@@ -268,7 +272,14 @@ local function RelayedState(r)
 end
 
 local function RelayedReason(r, state, rec)
-    if rec then return Reason(rec, r) end
+    if rec then
+        -- Checked from an older line: their last one, and the relay that passed it on now.
+        local why = Reason(rec, r)
+        if why and rec.src == "relay" and r.said and r.saidBy and r.saidBy ~= rec.w then
+            why = why .. " " .. L["Last line passed on by %s, %s."]:format(r.saidBy, Ago(r.said))
+        end
+        return why
+    end
     if state == "map" then return L["On the map, passed on by %s (guild relay)."]:format(r.by or "?") end
     -- (From their last line: the relay that passed it on, not the last one passing on their map
     -- position.)
@@ -710,6 +721,21 @@ function Vouch:Find(name)
     return nil
 end
 
+-- What I know of an allied player, heard this session or remembered: { name, guild, class,
+-- level, seen } (class, level, seen may be nil), or nil. Never for a denied one.
+function Vouch:Looks(name)
+    local key = ns.NameKey(name) or ""
+    local entry = players[key]
+    local item = (Memory() or {})[key]
+    if entry and StateOf(entry) == "denied" then return nil end
+    if not (entry or item) then return nil end
+    return {
+        name = (entry and entry.name) or item.name, guild = (entry and entry.guild) or (item and item.guild),
+        class = (entry and entry.class) or (item and item.class), level = (entry and entry.level) or (item and item.level),
+        seen = (entry and entry.seen) or (item and item.seen),
+    }
+end
+
 -- Allied players we heard from whose name contains the text, for name autocomplete.
 -- online: heard from in the last 10 minutes.
 function Vouch:Search(text, limit)
@@ -810,7 +836,9 @@ end
 function Vouch.StateText(item)
     local tag = item.tag or item.guild or "?"
     if item.state == "confirmed" then
-        return "|cff40ff40" .. (item.reason or L["Confirmed by %s"]:format(item.by or "?")) .. "|r"
+        -- What it means first, then how and by whom (grey).
+        return "|TInterface\\RaidFrame\\ReadyCheck-Ready:0|t |cff40ff40" .. L["Verified member of [%s]"]:format(tag) .. "|r\n"
+            .. "|cffa0a0a0" .. (item.reason or L["Vouched for by %s, a member of that guild."]:format(item.by or "?")) .. "|r"
     elseif item.state == "denied" then
         return "|cffff4040" .. (item.reason and L["Not in [%s]: %s"]:format(tag, item.reason) or L["Not in [%s]"]:format(tag)) .. "|r"
     elseif item.state == "disputed" then
@@ -1184,7 +1212,7 @@ local function HelloPayload(answer)
     local payload = { r = answer or nil, afk = afk,
         c = (not IsSecret(class) and type(class) == "string") and class or nil,
         l = (not IsSecret(level) and type(level) == "number") and level or nil }
-    if ns.Relay and ns.Relay.HelloFields then ns.Relay:HelloFields(payload) end
+    ns.FillFields("HI", payload)
     return payload
 end
 

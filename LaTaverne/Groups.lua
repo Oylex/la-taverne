@@ -33,7 +33,9 @@
 --   the alliance channel. Allied senders are checked by vouching (Vouch.lua) before we see them.
 --   Members and pending players carry their allied guild's tag ("tag").
 local ADDON, ns = ...
-local Groups = ns.NewModule("Groups")
+ns.PerfMark("Groups")
+local Groups = ns.NewModule("Groups", "groupfinder")
+local when = ns.WhenOn(Groups) -- (handlers registered only while the feature is on)
 local L = ns.L
 
 local HEARTBEAT = 60         -- leader re-sends the listing this often
@@ -62,15 +64,7 @@ Groups.REQUEST_NOTE_MAX = REQUEST_NOTE_MAX
 local function CleanRequestNote(note)
     if type(note) ~= "string" then return nil end
     note = strtrim((note:gsub("[|\r\n]", " ")))
-    local letters, cut = 0, #note
-    for i = 1, #note do
-        local b = note:byte(i)
-        if b < 128 or b >= 192 then -- (not the second byte of a letter)
-            letters = letters + 1
-            if letters > REQUEST_NOTE_MAX then cut = i - 1 break end
-        end
-    end
-    note = strtrim(note:sub(1, cut))
+    note = strtrim(ns.CutLetters(note, REQUEST_NOTE_MAX))
     return note ~= "" and note or nil
 end
 Groups.CleanRequestNote = CleanRequestNote
@@ -147,8 +141,8 @@ end
 local handlerOf = {}
 local function OnBoth(msgType, fn)
     handlerOf[msgType] = fn
-    ns.Comm:On(msgType, function(sender, p, isSelf) fn(sender, p, isSelf, "guild") end)
-    ns.Comm:OnAlly(msgType, function(sender, p, isSelf) fn(sender, p, isSelf, "ally") end)
+    when.On(msgType, function(sender, p, isSelf) fn(sender, p, isSelf, "guild") end)
+    when.OnAlly(msgType, function(sender, p, isSelf) fn(sender, p, isSelf, "ally") end)
 end
 
 -- Where to reach a player: my guild, or the alliance channel.
@@ -249,7 +243,17 @@ function Groups:GetMine()
     return CharDB().listing
 end
 
--- A group removed on its own (alone too long, in progress too long): its settings, kept so the
+-- What happened to my last groups (posted, removed and why), saved per character, for the debug
+-- report: a group gone for no reason the player saw can be explained afterwards.
+local HISTORY_MAX = 12
+local function NoteMine(l, what)
+    local db = CharDB()
+    db.groupLog = db.groupLog or {}
+    table.insert(db.groupLog, { t = GetServerTime(), g = tostring(l.dungeon), w = what })
+    while #db.groupLog > HISTORY_MAX do table.remove(db.groupLog, 1) end
+end
+
+-- A group removed on its own (2 hours without starting, another party joined, alone too long, in progress too long): its settings, kept so the
 -- create form opens filled in with them (UI), once. Per character, for half a day.
 local REPOST_KEEP = 12 * 60 * 60
 
@@ -269,7 +273,8 @@ end
 function Groups:HasRepost()
     local r = CharDB().repost
     if r and GetServerTime() - (r.time or 0) > REPOST_KEEP then CharDB().repost = nil r = nil end
-    return r ~= nil and not self:GetMine() and not self:GetJoined()
+    -- (in someone else's party I can't post: kept until I leave it)
+    return r ~= nil and not self:GetMine() and not self:GetJoined() and self:IsLeading()
 end
 
 -- The kept settings, once (nil when none).
@@ -313,8 +318,10 @@ end
 --           "activities"); nil: all.
 --           Only counts while it fits the kind: a hidden choice never filters.
 --   role, level   checkboxes
---   zone    checkbox: activities in the zone I'm in (only on the All and Activities tabs: it
---           never filters on the others). Dungeons and activities without a zone always pass.
+--   zone    checkbox "In my zone", strict (Group finder, plan 21): only what names the zone I'm
+--           in. Dungeons, raids, battlegrounds and activities without a zone are hidden, so are
+--           available players who named no zone of mine; calls elsewhere too.
+--   who     nil (groups and players), "groups" or "players": what the Group finder lists.
 -- Not filters (reset leaves them): my roles and "new player" (GetMyRoles, IsNewPlayer).
 function Groups:GetFilters()
     local db = CharDB()
@@ -360,16 +367,22 @@ function Groups:SetSubFilter(key)
     Changed()
 end
 
--- "In my zone": on, and on the All or Activities tab (hidden on the others).
+-- "In my zone" ticked, and I'm in a zone (in a dungeon, a raid or a battleground there's none:
+-- the box is greyed there, and filtering would hide everything).
 function Groups:ZoneFilterOn()
-    local kind = self:GetBrowseKind()
-    return self:GetFilters().zone == true and (kind == "all" or kind == "activities")
+    return self:GetFilters().zone == true and ns.MyZone() ~= nil
 end
 
--- In the zone I'm in, for "In my zone": dungeons and activities without a zone always are.
+-- A zone (a uiMapID, a subzone brought up to its zone) is the one I'm in.
+function Groups.IsMyZone(id)
+    local mine = ns.MyZone()
+    return mine ~= nil and type(id) == "number" and (id == mine or ns.ZoneMap(id) == mine)
+end
+
+-- For "In my zone" (strict): an activity in the zone I'm in. Dungeons, raids, battlegrounds and
+-- activities without a zone aren't.
 function Groups:InMyZone(l)
-    if not ns.IsActivity(l.dungeon) or not l.zone then return true end
-    return l.zone == ns.MyZone()
+    return ns.IsActivity(l.dungeon) and Groups.IsMyZone(l.zone)
 end
 
 -- How many filters are on: a kind, a dungeon or type, each checkbox.
@@ -377,12 +390,14 @@ function Groups:CountFilters()
     local f = self:GetFilters()
     return (self:GetBrowseKind() ~= "all" and 1 or 0) + (self:GetSubFilter() and 1 or 0)
         + (f.role and 1 or 0) + (f.level and 1 or 0) + (self:ZoneFilterOn() and 1 or 0)
+
 end
 
 -- Everything back to all (my roles and "new player" stay).
 function Groups:ClearFilters()
     local f = self:GetFilters()
-    f.kind, f.sub, f.role, f.level, f.zone = nil, nil, nil, nil, nil
+    -- (who: the Groups / Players switch of older versions, gone)
+    f.kind, f.sub, f.role, f.level, f.zone, f.who = nil, nil, nil, nil, nil, nil
     Changed()
 end
 
@@ -575,8 +590,9 @@ function Groups:CountTaken(listing)
 end
 
 -- [role] = how many are still missing.
-function Groups:MissingRoles(listing)
-    local missing = CopyTable(self:GetComposition(listing))
+-- comp: another role mix than the group's (My group's draft, before Save).
+function Groups:MissingRoles(listing, comp)
+    local missing = CopyTable(comp or self:GetComposition(listing))
     local function take(role)
         if role and missing[role] then missing[role] = math.max(0, missing[role] - 1) end
     end
@@ -698,6 +714,7 @@ local function Public(l)
         title = l.title, zone = l.zone,
         newbies = l.newbies, discord = l.discord, discordChannel = l.discordChannel,
         started = l.started, reopened = l.reopened, plan = l.plan,
+        killed = ns.DungeonBosses(l.dungeon) and Count(l.kills) or nil, -- (from 2.0.0)
         members = members, pending = pending,
         vis = Groups:IsShared(l) and "ally" or nil,
     }
@@ -772,6 +789,7 @@ local function Sanitize(p, sender, scope)
         discordChannel = type(p.discordChannel) == "string" and p.discordChannel:sub(1, CHANNEL_MAX) or nil,
         started = p.started and true or nil,
         reopened = tonumber(p.reopened) or (p.reopened and true) or nil,
+        killed = tonumber(p.killed) and math.max(0, math.floor(tonumber(p.killed))) or nil,
         plan = type(p.plan) == "string" and #p.plan <= 80 and p.plan or nil,
         members = members,
         pending = pending,
@@ -782,12 +800,42 @@ end
 
 -- Listings -----------------------------------------------------------------------------
 
+-- Bosses killed by a group and how many its dungeon has. Nil when there's nothing to say: not a
+-- dungeon, a leader whose version doesn't count them, or not started and none killed.
+function Groups:Bosses(l)
+    local _, total = ns.DungeonBosses(l.dungeon)
+    local killed = l.kills and Count(l.kills) or l.killed
+    if total == 0 or not killed or (killed == 0 and not l.started) then return nil end
+    return math.min(killed, total), total
+end
+
+-- A boss died while I lead a group (l.kills, mine only: the others get how many). One already
+-- counted: the dungeon was reset, a new run.
+local function BossKilled(id)
+    local l = Groups:GetMine()
+    if not l or type(id) ~= "number" or not (ns.DungeonBosses(l.dungeon) or {})[id] then return end
+    local now = GetServerTime()
+    l.kills = l.kills or {}
+    -- (ENCOUNTER_END says it; BOSS_KILL, not seen in the real game so far, may too: the same kill)
+    if l.kills[id] and now - l.kills[id] < 60 then return end
+    if l.kills[id] then l.kills = {} end
+    l.kills[id] = now
+    Groups:Broadcast()
+    Changed()
+end
+
+-- When a group was listed: posted, or since it looks for players again (then it's as good as new).
+function Groups:ListedAt(l)
+    local again = type(l.reopened) == "number" and math.min(l.reopened, GetServerTime()) or 0
+    return math.max(l.created or 0, again)
+end
+
 -- All open listings: mine first, then newest first.
 function Groups:GetListings()
     local out = {}
     local mine = self:GetMine()
     if mine then out[1] = mine end
-    for _, l in ipairs(SortedValues(listings, function(a, b) return a.created > b.created end)) do
+    for _, l in ipairs(SortedValues(listings, function(a, b) return Groups:ListedAt(a) > Groups:ListedAt(b) end)) do
         if not ns.IsIgnored(l.leader) then out[#out + 1] = l end -- my ignore list: not their groups
     end
     return out
@@ -942,24 +990,12 @@ function Groups:FitsMe(l)
     return self:IsOpen(l) and self:NeedsMyRole(l) and self:AtMyLevel(l)
 end
 
--- "Tell me about new groups": "all", "fit" (only those that fit me) or "none".
+-- New groups' chat lines (Options, Group finder): "all", "fit" (only those for my character) or "none".
 function Groups:AlertMode()
     if ns.db.alerts then return ns.db.alerts end
     return ns.db.notify == false and "none" or "all" -- before 0.12: a plain on/off
 end
 
--- New activities (Options): "all" (default), "zone" (only those in the zone I'm in), "none".
--- Until it's chosen, the new groups setting carries over (it covered Other): "None" stays
--- none, "only those that fit me" becomes only in my zone (not every activity anywhere).
-function Groups:ActivityAlertMode()
-    local mode = ns.db.activityAlerts
-    if mode == nil then
-        local groups = self:AlertMode()
-        if groups == "none" then return "none" end
-        if groups == "fit" then return "zone" end
-    end
-    return (mode == "zone" or mode == "none") and mode or "all"
-end
 
 -- "[View]" in chat: clicking it opens La Taverne on that group (see UI:OnLogin).
 local function GroupLink(l)
@@ -1003,24 +1039,20 @@ end
 Groups.GroupLink = GroupLink
 
 -- A new group, (replacement) a group in progress looking for players again, or (announce) the
--- leader's "Announce in chat". New groups and replacements follow my alert setting; announces
--- have their own on/off (Options). All: not from my ignore list, not when quiet.
+-- leader's "Announce in chat". All follow my one alert setting (Options: all, only those that
+-- fit me, none; an activity fits me in the zone I'm in). Not from my ignore list, not when quiet.
+-- (ns.db.activityAlerts and showAnnounces, their own settings before 2.0.0, are no longer read.)
 local function AlertNewGroup(l, replacement, announce)
     if ns.IsIgnored(l.leader) then return end
     -- A key I don't know (a later version's dungeon or activity type): listed, never announced
     -- here. That version decides who hears about it, I can't.
     if not ns.DungeonByKey(l.dungeon) then return end
+    local mode = Groups:AlertMode()
     if ns.IsActivity(l.dungeon) then
-        -- Activities (Other included, also from older versions) follow their own setting
-        -- (Options): all, only in my zone (a group without a zone isn't in it), or none.
-        local mode = Groups:ActivityAlertMode()
+        -- Activities (Other included): fit me = in the zone I'm in (a group without a zone isn't).
         if mode == "none" then return end
-        if mode == "zone" and not (l.zone and l.zone == ns.MyZone()) then return end
-        if announce and ns.db.showAnnounces == false then return end
-    elseif announce then
-        if ns.db.showAnnounces == false then return end
+        if mode == "fit" and not (l.zone and l.zone == ns.MyZone()) then return end
     else
-        local mode = Groups:AlertMode()
         -- Available players want a group: they hear about the ones that fit them, whatever the setting.
         local P = ns.Players
         if mode == "none" and P and P:IsActive() then mode = "fit" end
@@ -1198,20 +1230,26 @@ end
 -- For /taverne debug: my group and whether it goes out.
 function Groups:ListingText()
     local l = self:GetMine()
-    if not l then return "My group: none" end
+    local history = {}
+    for _, e in ipairs(CharDB().groupLog or {}) do
+        history[#history + 1] = "\n    " .. date("%m-%d %H:%M:%S", e.t) .. "  " .. e.g .. "  " .. e.w
+    end
+    history = #history > 0 and ("\n  My last groups:" .. table.concat(history)) or ""
+    if not l then return "My group: none" .. history end
     local now = GetTime()
     return format("My group: %s, %s, %d members; listing last really sent %s; watched since %s; %s",
         tostring(l.dungeon), l.started and "in progress" or (self:IsOpen(l) and "open" or "closed"),
         (function() local n = 0 for _ in pairs(l.members or {}) do n = n + 1 end return n end)(),
         (listSent and listSent.id == l.id) and format("%d s ago", now - listSent.at) or "never",
         listWatch and format("%d s", now - listWatch.since) or "-",
-        listAlert and "sent as ALERT (was stuck)" or "normal priority")
+        listAlert and "sent as ALERT (was stuck)" or "normal priority") .. history
 end
 
 -- Every 15 s (the expiry ticker): my group's listing hasn't really gone out for STUCK_AFTER.
 local function WatchListing()
     local l = Groups:GetMine()
-    if not l or not ns.Guild:InGuild() then
+    -- (Demo mode: GetMine is the made-up group, which never goes out.)
+    if not l or not ns.Guild:InGuild() or ns.demo then
         listWatch = nil
         return
     end
@@ -1279,8 +1317,82 @@ local function UpdateState(l, from)
         l.startedAt = GetServerTime()
         l.runningWarned = nil
     end
-    l.reopened = nil
+    l.reopened, l.leftAsked = nil, nil
 end
+
+-- Someone left my group in progress: look for more players, or remove it? Asked once (l.leftAsked)
+-- until it's complete again: after the run everyone leaves, one after the other. A few seconds
+-- later, for those leaving together (and a name the game loses for a moment), and after the fight.
+-- Every boss dead: the run is over, so the question is only whether to remove it. Not when I left
+-- the party myself (everyone "left" at once): the chat says so and it goes on its own (ALONE_MAX).
+local LEFT_WAIT = 5
+local left -- { id, names = { [key] = name }, waiting }: who left, for the question (waiting: not asked yet)
+
+local function LeftToAsk()
+    local l = Groups:GetMine()
+    return left and l and l.id == left.id and l.started and not l.reopened and not Groups:IsComplete(l)
+        and Groups:IsLeading() and l or nil
+end
+
+local function RunOver(l)
+    local killed, total = Groups:Bosses(l)
+    return killed ~= nil and killed >= total
+end
+
+local function LeftText()
+    local l = LeftToAsk()
+    if not l then return nil end
+    local names = {}
+    for key, name in pairs(left.names) do
+        if not l.members[key] then names[#names + 1] = name end
+    end
+    if #names == 0 or (#names > 1 and not IsInGroup()) then return nil end
+    table.sort(names)
+    if RunOver(l) then
+        return format(L["Every boss is dead: %s."], Groups:Title(l)) .. "\n\n"
+            .. L["Remove your group from the group finder?"]
+    end
+    return format(#names == 1 and L["%s left your group: %s."] or L["%s have left your group: %s."],
+        table.concat(names, ", "), Groups:Title(l)) .. "\n\n"
+        .. L["Look for more players? Your group goes back in the group finder, open to requests."]
+end
+
+local function AskLeft()
+    if not LeftText() then left = nil return end
+    if InCombatLockdown() then C_Timer.After(2, AskLeft) return end
+    local id = left.id
+    left.waiting = nil
+    local l = LeftToAsk()
+    l.leftAsked = true
+    local function Mine() local mine = Groups:GetMine() return mine and mine.id == id end
+    local buttons = {
+        { text = L["Look for more"], onClick = function() if Mine() then Groups:Reopen() end end },
+        { text = L["Remove group"], onClick = function() if Mine() then Groups:Delist() end end },
+        { text = L["Later"] },
+    }
+    if RunOver(l) then table.remove(buttons, 1) end
+    ns.ConfirmDialog({ kind = "playerLeft", text = LeftText, buttons = buttons })
+    ns.Sound("notice")
+end
+
+local function NoteLeft(l, key, name)
+    if not l.started or l.reopened then return end
+    if left and left.id == l.id and (left.waiting or ns.IsConfirmDialogShown("playerLeft")) then
+        left.names[key] = name
+        return
+    end
+    if l.leftAsked then return end
+    left = { id = l.id, names = { [key] = name }, waiting = true }
+    C_Timer.After(LEFT_WAIT, AskLeft)
+end
+
+-- The question no longer stands (back to complete, removed, already looking...): it closes.
+Groups:OnChange(function()
+    if ns.IsConfirmDialogShown("playerLeft") and not LeftText() then
+        left = nil
+        ns.CloseConfirmDialog("playerLeft")
+    end
+end)
 
 -- The party leader's name, when it isn't me (nil when unknown).
 local function PartyLeader()
@@ -1305,14 +1417,17 @@ function Groups:SyncParty(quiet)
     local l = self:GetMine()
     if not l then return end
     if JoinedOtherParty(l) then
-        self:Delist()
-        ns.Print(L["You joined another party: your group was removed from La Taverne."])
+        KeepForRepost(l)
+        self:Delist("I joined another party")
+        ns.Print("|cffff9900" .. L["You joined another party: your group was removed from La Taverne."] .. "|r "
+            .. L["To post it again, leave that party and open La Taverne: the form is filled in."])
         return
     end
     local current = CurrentParty()
     local changed = false
-    for key in pairs(l.members) do
+    for key, m in pairs(l.members) do
         if not current[key] then
+            NoteLeft(l, key, m.name)
             l.members[key] = nil
             changed = true
         end
@@ -1343,7 +1458,7 @@ end
 function Groups:Create(dungeon, roles, invites, note, composition, options)
     options = options or {}
     if not self:CanPost() then return end
-    if self:GetMine() then self:Delist() end
+    if self:GetMine() then self:Delist("another one posted") end
     -- A new group (posted, or handed to me): a removed group's settings aren't wanted any more.
     CharDB().repost = nil
     if ns.UI then ns.UI.repost = nil end
@@ -1372,6 +1487,14 @@ function Groups:Create(dungeon, roles, invites, note, composition, options)
         members = {},
         pending = {},
     }
+    -- (handed to me: the bosses it already killed)
+    for _, id in ipairs(type(options.kills) == "table" and options.kills or {}) do
+        id = tonumber(id)
+        if id and (ns.DungeonBosses(dungeon) or {})[id] then
+            listing.kills = listing.kills or {}
+            listing.kills[id] = now
+        end
+    end
     local myKey = MyKey()
     for key, info in pairs(CurrentParty()) do
         local member = NewMember(info.name, info.class, info.level, roles[key] or info.assignedRole, nil, nil,
@@ -1384,6 +1507,7 @@ function Groups:Create(dungeon, roles, invites, note, composition, options)
         if not listing.members[entry.key] then listing.pending[entry.key] = entry end
     end
     CharDB().listing = listing
+    NoteMine(listing, options.handover and "handed to me" or "posted")
     UpdateState(listing)
     self:Broadcast()
     -- The game's group finder sound when I list a group (not when the lead is handed to me).
@@ -1396,9 +1520,11 @@ function Groups:Create(dungeon, roles, invites, note, composition, options)
     return true
 end
 
-function Groups:Delist()
+-- why: for the history in the debug report (in English).
+function Groups:Delist(why)
     local l = self:GetMine()
     if not l then return end
+    NoteMine(l, "removed: " .. (type(why) == "string" and why or "by me"))
     ns.Comm:Send("DELIST", { id = l.id })
     if l.allySent and ns.Alliance:IsActive() then ns.Comm:SendAlly("DELIST", { id = l.id }) end
     CharDB().listing = nil
@@ -1437,12 +1563,15 @@ function Groups:LeaderChanged()
             invites[#invites + 1] = { name = p.name, class = p.class, level = p.level, role = p.role }
         end
     end
+    local kills = {}
+    for boss in pairs(l.kills or {}) do kills[#kills + 1] = boss end
     handover = { id = l.id, to = ns.NameKey(leader) }
     SendTo(ScopeOf(leader), "HANDOVER", {
         id = l.id, to = leader, dungeon = l.dungeon, note = l.note, composition = l.composition,
         title = l.title, zone = l.zone, size = l.size,
         newbies = l.newbies, discord = l.discord, discordChannel = l.discordChannel,
         roles = roles, invites = invites, plan = l.plan, -- (started from a planned group: it stays so)
+        kills = kills, -- (the bosses' encounter IDs)
     })
     local id = l.id
     C_Timer.After(5, function()
@@ -1476,7 +1605,7 @@ OnBoth("HANDOVER", function(sender, p, isSelf, scope)
             newbies = p.newbies, discord = p.discord, handover = true,
             discordChannel = type(p.discordChannel) == "string" and p.discordChannel or nil,
             title = p.title, zone = p.zone, size = p.size,
-            plan = type(p.plan) == "string" and #p.plan <= 80 and p.plan or nil,
+            plan = type(p.plan) == "string" and #p.plan <= 80 and p.plan or nil, kills = p.kills,
         })
     SendTo(scope, "HANDOVER_OK", { id = p.id, to = sender })
     ns.Print(format(L["%s gave you the party lead: the group is yours in La Taverne now."], sender))
@@ -1487,13 +1616,26 @@ OnBoth("HANDOVER_OK", function(sender, p, isSelf)
     if isSelf or not ns.IsMe(p.to) or not l or p.id ~= l.id then return end
     if not handover or handover.id ~= l.id or handover.to ~= ns.NameKey(sender) then return end
     handover = nil
-    Groups:Delist()
+    Groups:Delist("handed to the new leader")
     ns.Print(format(L["Your group passed to %s, the new party leader."], sender))
 end)
 
 -- Change the role mix after posting. Players already in the group (members and accepted) keep
 -- their spot: no role can go below them. Returns ok, error text.
 function Groups:SetComposition(values)
+    local l = self:GetMine()
+    if not l or type(values) ~= "table" then return false end
+    local ok, err = self:CompositionProblem(values)
+    if not ok then return false, err end
+    l.composition = self:ValidComposition(self:GetSize(l), values)
+    UpdateState(l)
+    self:Broadcast()
+    Changed()
+    return true
+end
+
+-- Whether my group could take that role mix (My group's draft, before Save). Returns ok, error.
+function Groups:CompositionProblem(values)
     local l = self:GetMine()
     if not l or type(values) ~= "table" then return false end
     local size = self:GetSize(l)
@@ -1513,10 +1655,6 @@ function Groups:SetComposition(values)
             return false, format(L["Already %d %s in the group: keep at least that many."], n, ns.RoleLabel(role))
         end
     end
-    l.composition = self:ValidComposition(size, values)
-    UpdateState(l)
-    self:Broadcast()
-    Changed()
     return true
 end
 
@@ -1986,10 +2124,10 @@ end
 function Groups:OnLogin()
     ns.On("GROUP_ROSTER_UPDATE", function() Groups:SyncParty() end)
     ns.On("PARTY_LEADER_CHANGED", function() Groups:LeaderChanged() end)
-    -- A new zone: the list again, for "In my zone".
-    ns.On("ZONE_CHANGED_NEW_AREA", function()
-        if Groups:ZoneFilterOn() then Changed() end
-    end)
+    ns.On("ENCOUNTER_END", function(id, _, _, _, success) if success == 1 then BossKilled(id) end end)
+    ns.On("BOSS_KILL", function(id) BossKilled(id) end)
+    -- A new zone: the Group finder again ("In my zone", Right now, here).
+    ns.On("ZONE_CHANGED_NEW_AREA", function() Changed() end)
     ns.Comm.onReady = function(role)
         if role == "sandbox" or role == "ally" then Groups:Resync() end
     end
@@ -2002,7 +2140,8 @@ function Groups:OnLogin()
         if mine and (not mine.pending or (not mine.started and GetServerTime() - mine.created > MAX_AGE)) then
             -- Expired (a group in progress lasts as long as the party), or saved by an older
             -- version of the addon.
-            Groups:Delist()
+            Groups:Delist("expired, at login")
+            ns.Print(L["Your group was up for 2 hours without starting: it was removed from La Taverne."])
         elseif mine then
             mine.size = ns.IsActivity(mine.dungeon) and ValidSize(mine.size) or ns.DungeonSize(mine.dungeon)
             mine.composition = Groups:ValidComposition(mine.size, mine.composition)
@@ -2046,8 +2185,10 @@ function Groups:OnLogin()
         end
         local mine = Groups:GetMine()
         if mine and not mine.started and now - mine.created > MAX_AGE then
-            Groups:Delist()
-            ns.Print(L["Your group listing expired."])
+            KeepForRepost(mine)
+            Groups:Delist("2 hours without starting")
+            ns.Print("|cffff9900" .. L["Your group was up for 2 hours without starting: it was removed from La Taverne."] .. "|r "
+                .. L["If you still need players, open La Taverne: the form is filled in."])
             return
         end
         -- In progress and not looking for anyone: alone too long, or started too long ago.
@@ -2067,7 +2208,7 @@ function Groups:OnLogin()
             end
             if mine.aloneSince and now - mine.aloneSince >= ALONE_MAX then
                 KeepForRepost(mine)
-                Groups:Delist()
+                Groups:Delist("everyone left the party")
                 ns.Print(L["Everyone left your party: your group was removed from La Taverne."] .. " "
                     .. L["If you still need players, open La Taverne: the form is filled in."])
                 return
@@ -2080,7 +2221,7 @@ function Groups:OnLogin()
             end
             if running >= RUNNING_MAX then
                 KeepForRepost(mine)
-                Groups:Delist()
+                Groups:Delist("in progress for 3 hours")
                 ns.Print(L["Your group was in progress for 3 hours: it was removed from La Taverne."] .. " "
                     .. L["If you still need players, open La Taverne: the form is filled in."])
                 return

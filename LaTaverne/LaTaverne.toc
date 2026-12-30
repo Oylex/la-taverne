@@ -2,7 +2,7 @@
 ## Title: La Taverne
 ## Notes: The Nation du Québec's tavern: dungeon groups, availability and shared guild chat with allied guilds
 ## Notes-frFR: La taverne de la Nation du Québec : groupes de donjon, disponibilités et chat de guilde partagé avec les guildes alliées
-## Version: 1.9.0
+## Version: 2.0.0
 ## Author: Oylex, Nation du Québec
 ## X-Curse-Project-ID: 1814877
 ## IconTexture: Interface\AddOns\LaTaverne\media\lynx_icon
@@ -22,6 +22,7 @@ Menu.lua
 Errors.lua
 Guild.lua
 Comm.lua
+Presence.lua
 Data\Zones.lua
 Data\RecipeNames.lua
 Dungeons.lua
@@ -35,24 +36,38 @@ AllyMap.lua
 Calls.lua
 Recipes.lua
 Relay.lua
+RelayChat.lua
+RelayMap.lua
 
 Invites.lua
 Players.lua
 Recruit.lua
+RecruitAsk.lua
 Lynx.lua
 Demo.lua
 
 UI.lua
+PlayerTip.lua
+GroupsKit.lua
+GroupsPage.lua
+AvailabilityPage.lua
+FinderPage.lua
 RelayPage.lua
 ProfessionsPage.lua
 ZonePage.lua
 RecruitPage.lua
+OptionsPage.lua
 Gamepad.lua
 Minimap.lua
 WhatsNew.lua
 Tutorial.lua
 InviteCard.lua
+CallJoin.lua
 Dev.lua
 GuildExport.lua
 Tests.lua
 DebugUI.lua
+TestWindow.lua
+API.lua
+GameProbe.lua
+Perf.lua

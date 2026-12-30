@@ -4,6 +4,7 @@
 -- Not the game's gamepad navigation: registering an addon window with the gamepad manager makes
 -- its protected calls run from addon code (ADDON_ACTION_FORBIDDEN).
 local ADDON, ns = ...
+ns.PerfMark("Gamepad")
 local L = ns.L
 
 local Gamepad = {}

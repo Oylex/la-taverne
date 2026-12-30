@@ -19,7 +19,9 @@
 -- through OpenMap without La Taverne. Shown like the allied guilds' other dots, a little behind
 -- (every 30 s to 2 min, so they last RELAYED_GONE), never over a player's own position.
 local ADDON, ns = ...
-local AllyMap = ns.NewModule("AllyMap")
+ns.PerfMark("AllyMap")
+local AllyMap = ns.NewModule("AllyMap", "map")
+local when = ns.WhenOn(AllyMap) -- (handlers registered only while the feature is on)
 local L = ns.L
 
 local TICK = 2          -- seconds between looks at where I am
@@ -475,6 +477,7 @@ local function ShowTooltip(pin)
         GameTooltip:AddLine(who, 0.6, 0.8, 1)
         if ago >= 20 then GameTooltip:AddLine(L["Updated %d s ago"]:format(ago), 0.6, 0.6, 0.6) end
         if e.relayedBy then GameTooltip:AddLine(RelayedLine(e), 0.6, 0.6, 0.6) end
+        if e.name and ns.PlayerTip then ns.PlayerTip.AddModuleLines(GameTooltip, e.name) end
         GameTooltip:Show()
         return
     end
@@ -487,6 +490,8 @@ local function ShowTooltip(pin)
     GameTooltip:AddLine(("%s  %.1f, %.1f"):format(info and info.name or "?", e.x * 100, e.y * 100), 1, 1, 1)
     if ago >= 20 then GameTooltip:AddLine(L["Updated %d s ago"]:format(ago), 0.6, 0.6, 0.6) end
     if e.relayedBy then GameTooltip:AddLine(RelayedLine(e), 0.6, 0.6, 0.6) end
+    -- (the modules' lines about this player, as in La Taverne's own tooltips)
+    if e.name and ns.PlayerTip then ns.PlayerTip.AddModuleLines(GameTooltip, e.name) end
     GameTooltip:Show()
 end
 
@@ -733,6 +738,7 @@ end
 
 -- For the zone calls' pins (Calls.lua): placed and lifted as the dots are.
 AllyMap.PinPosition, AllyMap.Lift = PinPosition, Lift
+AllyMap.InMyGroup = InMyGroup -- (a dot's player: in my party or raid)
 
 -- Where a player's dot is, while it's fresh: m, x, y, class; nil otherwise (Calls.lua: a call
 -- shows over its player's dot, which moves more often than the call is sent).
@@ -854,8 +860,8 @@ local function OnPosition(sender, p, isSelf, scope)
     if scope == "ally" and ns.Vouch then ns.Vouch:NoteLooks(sender, p.c, p.l) end
 end
 
-ns.Comm:On("POS", function(sender, p, isSelf) OnPosition(sender, p, isSelf, "guild") end)
-ns.Comm:OnAlly("POS", function(sender, p, isSelf) OnPosition(sender, p, isSelf, "ally") end)
+when.On("POS", function(sender, p, isSelf) OnPosition(sender, p, isSelf, "guild") end)
+when.OnAlly("POS", function(sender, p, isSelf) OnPosition(sender, p, isSelf, "ally") end)
 
 -- A player's name in a relayed batch: no codes, separators or link characters.
 local function ValidName(name)
@@ -883,7 +889,7 @@ end
 
 -- An allied guild's relay (Relay.lua): d, the places; o, the players who stopped. My guild's
 -- batches never come here (Comm.lua reads them as my guild's: only the relay hears them).
-ns.Comm:OnAlly("RMAP", function(sender, p, isSelf)
+when.OnAlly("RMAP", function(sender, p, isSelf)
     if isSelf or type(sender) ~= "string" or not ns.Relay or type(p.g) ~= "string" then return end
     local rp = tonumber(p.rp) or 0
     if rp > ns.Relay.RP then
@@ -984,8 +990,8 @@ end
 -- cave's own map read as its zone), nil when they don't share it (sharing off, in an instance,
 -- nothing heard lately). For the Professions answers.
 local ZONE_TYPE = Enum and Enum.UIMapType and Enum.UIMapType.Zone or 3
--- The players sharing their place who stand in that zone (uiMapID), fresh (the Zone tab,
--- ZonePage.lua): { name, scope, tag, c (class), l (level) }.
+-- The players sharing their place who stand in that zone (uiMapID), fresh (the Group finder's
+-- "Also in your zone", the create form): { key, name, scope, tag, c (class), l (level) }.
 function AllyMap:InZone(zone)
     local out = {}
     if not zone then return out end
@@ -1075,9 +1081,9 @@ local function ButtonMenu(owner)
             if not ok and why then ns.Print(why) end
         end)
         if not IsInGroup() then flashItem:SetEnabled(false) end
-        if ns.Calls and ns.Guild:InGuild() then
-            -- (the Zone tab: who's here, the calls; green while my call is on)
-            root:CreateButton(ns.Calls:Mine() and ("|cff20ff20" .. L["Zone"] .. "|r") or L["Zone"],
+        if ns.FeatureOn("groupfinder") and ns.Guild:InGuild() then
+            -- (the Group finder: the calls in my zone on top; green while my call is on)
+            root:CreateButton(ns.Calls:Mine() and ("|cff20ff20" .. L["Group finder"] .. "|r") or L["Group finder"],
                 function() ns.Calls:OpenPage() end)
         end
         root:CreateDivider()
@@ -1191,12 +1197,11 @@ local FLASH_BUTTON = 31
 function AllyMap:UpdateFlashButton()
     if not flashButton then return end
     flashButton:SetShown(IsInGroup() and true or false)
-    -- (right of the zone call button, Calls.lua, while it shows: in a guild; else in the corner)
+    -- (in the corner: the zone call button that was left of it is gone, plan 21 step 7)
     local sc = WorldMapFrame and WorldMapFrame.ScrollContainer
     if sc then
         flashButton:ClearAllPoints()
-        flashButton:SetPoint("BOTTOMLEFT", sc, "BOTTOMLEFT",
-            (ns.Calls and ns.Guild:InGuild()) and (10 + FLASH_BUTTON + 4) or 10, 10)
+        flashButton:SetPoint("BOTTOMLEFT", sc, "BOTTOMLEFT", 10, 10)
     end
 end
 
@@ -1207,7 +1212,7 @@ local function MakeFlashButton()
     -- (the round button of the minimap's, as LibDBIcon draws it: 31 across, its ring at the top left)
     local b = CreateFrame("Button", nil, map)
     b:SetSize(FLASH_BUTTON, FLASH_BUTTON)
-    b:SetPoint("BOTTOMLEFT", sc, "BOTTOMLEFT", 10, 10) -- (moved right of the zone call button: UpdateFlashButton)
+    b:SetPoint("BOTTOMLEFT", sc, "BOTTOMLEFT", 10, 10)
     b:SetFrameLevel(math.min(sc:GetFrameLevel() + 9300, 9950)) -- (over the map and its pins)
     b.background = b:CreateTexture(nil, "BACKGROUND")
     b.background:SetSize(24, 24)
@@ -1328,3 +1333,53 @@ ns.commands.map = function(arg)
             e.relayedBy and (", relayed by " .. e.relayedBy) or "", e.m, e.x * 100, e.y * 100, math.floor(now - e.at)))
     end
 end
+
+-- Its page of Options: what I share, who shows on my map, and whether OpenMap is there (its
+-- stitched map gets the dots too).
+ns.RegisterOptions({ feature = "map", order = 20, build = function(S)
+    S.Section(L["Map"])
+    S.Title(L["Share my location"])
+    S.Check(L["With my guild and allies"], { L["Share my position on the map"],
+        L["Your guild and the allied guilds see you as a dot on their world map (players who run La Taverne). Sent every 10 seconds while you move (the dot glides in between), every minute while you stand still."],
+        L["Never from a dungeon, raid or battleground."] },
+        function() return ns.db.allyMap.share end, function(on)
+            ns.db.allyMap.share = on
+            -- Turned on here: the player knows it's shared (no notice owed, and Tick may send).
+            if on then ns.db.allyMap.told = true end
+            AllyMap:SettingsChanged()
+        end)
+    S.Note(L["Never from a dungeon, raid or battleground."])
+    S.Title(L["Show on my map"])
+    S.Check(L["My guild's members"], { L["Show my guild's members on the map"],
+        L["Those who run La Taverne and share their position. Those OpenMap already shows are left to it."] },
+        function() return ns.db.allyMap.showGuild end, function(on) AllyMap:SetShow("guild", on) end)
+    S.Check(L["The allied guilds' members"], { L["Show the allied guilds' members on the map"],
+        L["Those who run La Taverne and share their position, with their guild's tag."], L["Only with a Guild Alliance."] },
+        function() return ns.db.allyMap.showAllies end, function(on) AllyMap:SetShow("ally", on) end)
+    S.Check(L["Button on the game's map"], { L["Button on the game's map"],
+        L["A lynx button in the corner of the world map: click it to choose who shows."],
+        L["Not with OpenMap: its menu has these switches, and a star puts them on its map."] },
+        function() return ns.db.allyMap.button ~= false end, function(on)
+            ns.db.allyMap.button = on
+            AllyMap:UpdateMapButton()
+        end)
+    -- OpenMap: detected and on, detected but its map turned off, or not there.
+    S.Title("OpenMap")
+    local omState = S.Label("")
+    omState:SetPoint("TOPLEFT", 16, S.Row() - 4)
+    S.Shift(8)
+    local omNote = S.Note("", 16)
+    S.OnRefresh(function()
+        local state = AllyMap:OpenMapState()
+        if state == "on" then
+            omState:SetText("|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t |cff20ff20" .. L["Detected, on"] .. "|r")
+            omNote:SetText(L["The dots show on its map too."])
+        elseif state == "off" then
+            omState:SetText("|TInterface\\RaidFrame\\ReadyCheck-Waiting:14:14|t |cffff9900" .. L["Detected, turned off"] .. "|r")
+            omNote:SetText(L["Its map is off in its options: the dots show on the game's map."])
+        else
+            omState:SetText("|cff808080" .. L["Not detected"] .. "|r")
+            omNote:SetText(L["The dots show on the game's map."])
+        end
+    end)
+end })

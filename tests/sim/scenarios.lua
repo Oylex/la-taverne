@@ -171,6 +171,39 @@ S[#S + 1] = { name = "everyone at once",
         return Check(rec, { dual = 5, gap = 30, split = 15, hidden = 15, changes = 2 }), rec
     end }
 
+S[#S + 1] = { name = "a relayed line refused by a busy channel",
+    about = "the game refuses the relay's line and its resend (the alliance channel is busy for 4 s): "
+        .. "the relay sends it again itself, once, well before the others think it missed it (15 s)",
+    run = function(seed, opts)
+        local w, rec, a = Settled(seed, opts)
+        local h = Holder(w, "Alpha", "chat")
+        if not h then return { "Alpha chat: no holder after 4 minutes" }, rec end
+        local sent = {}
+        local send = w.SendAlly
+        w.SendAlly = function(self, from, msgType, payload)
+            if msgType == "RCHAT" then sent[#sent + 1] = { by = from, at = self.now, m = payload.m } end
+            return send(self, from, msgType, payload)
+        end
+        local start = w.now
+        h.faults.allyRefused = start + 4
+        for _, c in ipairs(a) do c.ns.Relay:GuildLine("Una Stranger", "hello there", "MAGE") end
+        w:Run(5)
+        for _, c in ipairs(a) do c.ns.Relay:GuildLine("Una Stranger", "second line", "MAGE") end
+        w:Run(60)
+        local fails, n = Check(rec, { dual = 0, gap = 25, split = 15, hidden = 15, changes = 0 }), {}
+        for _, s in ipairs(sent) do
+            n[s.m] = (n[s.m] or 0) + 1
+            if s.by ~= h then fails[#fails + 1] = s.by.name .. " sent it, not the relay" end
+            if s.m == "hello there" and s.at - start > 12 then
+                fails[#fails + 1] = string.format("sent %.0f s after it was typed", s.at - start)
+            end
+        end
+        for _, m in ipairs({ "hello there", "second line" }) do
+            if n[m] ~= 1 then fails[#fails + 1] = string.format("%q sent %d times", m, n[m] or 0) end
+        end
+        return fails, rec
+    end }
+
 S[#S + 1] = { name = "holder logs out",
     about = "the chat relay logs out the normal way: it hands over, another player takes it at once",
     run = function(seed, opts)

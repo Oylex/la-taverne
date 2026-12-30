@@ -101,7 +101,7 @@ end
 -- is trusted, it's only a name and a time. nil while my guild isn't known yet.
 ns.SEEN_KEEP = 14 * 24 * 3600
 function ns.SeenMemory(field)
-    local mine = ns.Guild:GetName()
+    local mine = ns.Guild:SavedName()
     if not mine or mine == "" then return nil end
     local key = (ns.Guild:IsSandbox() and "test:" or "") .. mine:lower()
     ns.db[field] = ns.db[field] or {}
@@ -169,6 +169,36 @@ function ns.CompareVersions(a, b)
     return sa < sb and -1 or 1
 end
 
+-- Measuring (/taverne perf, Perf.lua) ----------------------------------------------
+-- Lua memory and time when each file starts loading (ns.PerfMark at the top of every file), and
+-- the cost of each module's OnInit / OnLogin. While /taverne perf measures (perf.live), game
+-- events and messages are timed per file that registered them. Cheap when not measuring.
+ns.perf = { marks = {}, steps = {}, owners = {}, live = nil }
+
+function ns.PerfMark(file)
+    local marks = ns.perf.marks
+    marks[#marks + 1] = { file = file, kb = collectgarbage("count"), ms = debugprofilestop() }
+end
+ns.PerfMark("Core")
+
+-- The La Taverne file that called the function calling this one (not Core.lua or Comm.lua).
+function ns.CallerFile()
+    local stack = debugstack and debugstack(3, 6, 0) or ""
+    for file in stack:gmatch("([%w_]+)%.lua") do
+        if file ~= "Core" and file ~= "Comm" then return file end
+    end
+    return "?"
+end
+
+local function MeasuredStep(kind, module, fn)
+    local kb, ms = collectgarbage("count"), debugprofilestop()
+    fn(module)
+    local step = ns.perf.steps[module.name] or {}
+    ns.perf.steps[module.name] = step
+    step[kind .. "Kb"] = collectgarbage("count") - kb
+    step[kind .. "Ms"] = debugprofilestop() - ms
+end
+
 -- Events and modules -----------------------------------------------------------
 
 local eventFrame = CreateFrame("Frame")
@@ -180,22 +210,221 @@ function ns.On(event, fn)
         eventFrame:RegisterEvent(event)
     end
     table.insert(eventHandlers[event], fn)
+    ns.perf.owners[fn] = ns.perf.owners[fn] or ns.CallerFile()
+end
+
+-- The events listened to (GameProbe.lua).
+function ns.EventNames()
+    local names = {}
+    for event in pairs(eventHandlers) do names[#names + 1] = event end
+    return names
 end
 
 eventFrame:SetScript("OnEvent", function(_, event, ...)
     for _, fn in ipairs(eventHandlers[event]) do
-        fn(...)
+        if ns.perf.live then ns.perf.Timed(fn, "event " .. event, ...) else fn(...) end
     end
 end)
 
--- Modules get OnInit (saved variables loaded) and OnLogin (player in the world).
+-- Modules get OnEnable (saved variables loaded: registers what answers others, the Comm handlers
+-- and game events), OnInit (right after: saved data set up) and OnLogin (player in the world).
+-- feature: the part of La Taverne the module belongs to (plan 20), nil for the core. A feature
+-- that's off (ns.db.modules[key] == false; absent = on) gets OnInit only: its data stays set up,
+-- but it answers nobody, listens to no event and starts nothing (OnEnable and OnLogin skipped).
+-- Turning one on or off takes a /reload.
 ns.modules = {}
 
-function ns.NewModule(name)
-    local module = { name = name }
+-- The features, in this order (plan 20). Keys are saved: never renamed.
+ns.FEATURES = { "chat", "groupfinder", "map", "professions", "recruiting", "autoinvite" }
+-- Their name and one line on what they do (English: L[...] shown), for the Options' Modules
+-- section. offByDefault: off until turned on (ns.db.modules[key] == true).
+ns.FEATURE_INFO = {
+    chat = { name = "Shared guild chat", text = "The allied guilds' guild chat in yours, and yours in theirs." },
+    groupfinder = { name = "Group finder", text = "Groups, availability, planned groups and zone calls." },
+    map = { name = "Map", text = "Your guild and the allies as dots on the world map." },
+    professions = { name = "Professions", text = "Who can make a recipe, in your guild and the allied guilds." },
+    recruiting = { name = "Recruiting", text = "Players looking for a guild, and the guilds recruiting." },
+    autoinvite = { name = "Auto-invite", text = "Party invites for guild members who type a keyword.", offByDefault = true },
+}
+
+function ns.NewModule(name, feature)
+    local module = { name = name, feature = feature }
     ns.modules[#ns.modules + 1] = module
     ns[name] = module
     return module
+end
+
+-- Each feature's message types (the test window's expected handlers, the message log's "feature
+-- off"). A new message type of a feature goes here.
+ns.FEATURE_TYPES = {
+    chat = { "GCHAT", "CHAT", "RCHAT" },
+    map = { "POS", "RMAP", "OMLOC" },
+    groupfinder = { "CALL", "CALL_END", "CALL_JOIN", "CALL_JOIN_NO", "HANDOVER", "HANDOVER_OK", "ANNOUNCE", "LIST", "DELIST", "SYNC_REQ",
+        "APPLY", "APPLY_ACK", "APPLY_CANCEL", "DECIDE", "INVITE_REPLY", "ROLE_CHANGE", "AVAIL", "AVAIL_OFF",
+        "SCH", "SCH_SYNC", "SCH_SIGN", "SCH_ACK" },
+    professions = { "PQ", "PA", "RQ", "RA" },
+    recruiting = { "RCT", "RCT_OFF", "RCT_HOW", "RCT_ASK", "JOIN", "JOIN_OFF" },
+    autoinvite = { "INVITING", "INVITING_Q" },
+}
+-- The feature a message type belongs to (nil: the core's). Another addon's module: its key,
+-- before the dot ("MyAddon_Raids.SIGN").
+function ns.FeatureOfType(msgType)
+    local ext = type(msgType) == "string" and msgType:match("^(.-)%.")
+    if ext and ns.FEATURE_INFO[ext] then return ext end
+    for feature, types in pairs(ns.FEATURE_TYPES) do
+        for _, k in ipairs(types) do
+            if k == msgType then return feature end
+        end
+    end
+end
+
+-- Is this feature on? (nil: the core, always on.) Read once at load: a change needs a /reload.
+local featuresOff -- [key] = true, from ns.db.modules at ADDON_LOADED
+function ns.FeatureOn(key)
+    if key == nil then return true end
+    return not (featuresOff and featuresOff[key])
+end
+
+local function ModuleOn(module) return ns.FeatureOn(module.feature) end
+
+-- A feature from another addon (API.lua): listed after La Taverne's own, on or off like them.
+-- Registered before La Taverne's saved data is read: its state comes with the others';
+-- after: read now (and fixed until the next reload, as the others).
+function ns.AddFeature(key, info)
+    ns.FEATURE_INFO[key] = info
+    ns.FEATURES[#ns.FEATURES + 1] = key
+    if featuresOff and ns.db then
+        local on = ns.db.modules and ns.db.modules[key]
+        if on == false or (on == nil and info.offByDefault) then featuresOff[key] = true end
+    end
+end
+
+-- Code to run once La Taverne's saved data is read and its modules are on (right away if they
+-- are already): other addons' modules (API.lua).
+local readyQueue = {}
+function ns.WhenReady(fn)
+    if readyQueue then readyQueue[#readyQueue + 1] = fn else fn() end
+end
+
+-- Its saved switch: what it will be after the next /reload (Options, Modules; /taverne modules).
+function ns.FeatureSaved(key)
+    local on = ns.db and ns.db.modules and ns.db.modules[key]
+    if on == nil then return not (ns.FEATURE_INFO[key] and ns.FEATURE_INFO[key].offByDefault) end
+    return on == true
+end
+function ns.SetFeature(key, on)
+    ns.db.modules = ns.db.modules or {}
+    ns.db.modules[key] = on and true or false
+end
+
+-- For a feature's file: what it registers where it's written (Comm handlers, game events), done
+-- only when its feature is on, just before the module's OnEnable.
+--   local when = ns.WhenOn(Module)
+--   when.On("LIST", fn)  when.OnAlly("LIST", fn)  when.Event("CHAT_MSG_GUILD", fn)
+function ns.WhenOn(module)
+    module.queue = module.queue or {}
+    local function Queue(kind)
+        return function(what, fn)
+            ns.perf.owners[fn] = ns.CallerFile() -- (the file it's written in, for /taverne perf)
+            table.insert(module.queue, { kind = kind, what = what, fn = fn })
+        end
+    end
+    return { On = Queue("On"), OnAlly = Queue("OnAlly"), Event = Queue("Event") }
+end
+
+-- What the parts of La Taverne add to the window and the minimap button (plan 20), registered at
+-- load, used only while their feature is on (feature nil: the core). Read when the window or the
+-- menu is built, after ADDON_LOADED.
+--   ns.RegisterTab(spec): a side tab (UI.lua). key, label (English: L[label] shown), icon (a file
+--     or a list, the first the client has), pages = { page keys }, build = { [page] = fn() -> the
+--     panel }, order (top to bottom; bottom = true: pinned to the bottom, order among those),
+--     beside (a small tab beside that one), tool + action + sandboxOnly (a test mode button),
+--     allowed(page) -> may it show now, badge(page) -> a count, active() -> my thing running there
+--     (a green dot), status() -> its tooltip's lines { text, r, g, b }.
+--   ns.RegisterMinimap(spec): its part of the minimap button. order, menu(root, kit) (its lines in
+--     the right-click menu; kit.On(text) green, kit.Divider(root), kit.OpenPage(page)), guildless =
+--     true (also shown without a guild), tooltip(tooltip), on() -> something of mine others see
+--     (the green dot), glow() -> a count of what waits for me, listen(update) (calls update when
+--     it changes).
+--   ns.RegisterTutorialStep(spec): a step of the first-time tutorial (Tutorial.lua). order, id
+--     (never changes once released: a step seen isn't shown again), section (its side tab, shown
+--     first), title, text, icon, target(UI) -> the frame to point at and the popup's side of it.
+--   ns.RegisterOptions(spec): its settings, on its module's page of Options. order (several of one
+--     module: one under the other), build(kit), with the page's kit (OptionsPage.lua): kit.Section
+--     (title, info) (the first is the page's name, not drawn twice), kit.Title(text) (a small
+--     subtitle), kit.Row(label) -> rowY, kit.Check(text, tooltip, get, set, rowY, x), kit.Note
+--     (text) (a grey line under the last box), kit.Choice(rowY, width, choices, get, set, tooltip),
+--     kit.BindBox(label, binding), kit.Label(text, font), kit.Shift(dy), kit.OnRefresh(fn),
+--     kit.CONTROL_X (where controls start), kit.c (its frame, about 500 wide).
+--   ns.RegisterPlayerLines(spec): lines of its own in every player's tooltip (PlayerTip.lua),
+--     after the core's (name, level and class, guild, La Taverne version, checked or not). order,
+--     lines(name, key, lines, info): appends its lines (strings, colour codes allowed) to lines.
+ns.tabs, ns.minimapParts, ns.tutorialSteps, ns.optionSections, ns.playerLines = {}, {}, {}, {}, {}
+function ns.RegisterOptions(spec) table.insert(ns.optionSections, spec) end
+function ns.RegisterPlayerLines(spec) table.insert(ns.playerLines, spec) end
+function ns.RegisterTab(spec) table.insert(ns.tabs, spec) end
+function ns.RegisterTutorialStep(spec) table.insert(ns.tutorialSteps, spec) end
+function ns.RegisterMinimap(spec) table.insert(ns.minimapParts, spec) end
+
+-- The specs of a list whose feature is on, by order.
+function ns.ActiveParts(list)
+    local out = {}
+    for _, spec in ipairs(list) do
+        if ns.FeatureOn(spec.feature) then out[#out + 1] = spec end
+    end
+    table.sort(out, function(a, b) return (a.order or 0) < (b.order or 0) end)
+    return out
+end
+
+local function Enable(module)
+    for _, q in ipairs(module.queue or {}) do
+        if q.kind == "On" then
+            ns.Comm:On(q.what, q.fn)
+        elseif q.kind == "OnAlly" then
+            ns.Comm:OnAlly(q.what, q.fn)
+        else
+            ns.On(q.what, q.fn)
+        end
+    end
+    if module.OnEnable then module:OnEnable() end
+end
+
+-- Fields a module adds to messages another one sends (plan 20): my hellos (HI on the alliance
+-- channel, HERE on the guild's), my availability (AVAIL), my sign-ups to planned groups
+-- (SCH_SIGN). Older versions ignore fields they don't know. spec (registered at load time):
+--   fill = fn(payload, ...): sets its fields on what I send
+--   read = fn(payload, into, ...): copies them, checked, into what's kept of the sender
+--   keep = { "rl", ... }: (HI) also saved between sessions, in the guildmates' memory (Presence)
+-- What the ... are, per message: HI none; HERE none; AVAIL (fill) none, (read) scope;
+-- SCH_SIGN (fill) the group's id, my sign-up. SCH_SIGN has no read yet: where the leader keeps
+-- such a field (the roster, which every version syncs, or beside it) is for its first user (plan 19).
+-- One module's error never stops the message nor the others' fields (it goes to the error report).
+local messageFields = {}
+
+function ns.AddFields(msgType, spec)
+    messageFields[msgType] = messageFields[msgType] or {}
+    table.insert(messageFields[msgType], spec)
+end
+
+function ns.FieldSpecs(msgType) return messageFields[msgType] or {} end
+
+local function CallField(fn, ...)
+    local ok, err = pcall(fn, ...)
+    if not ok then geterrorhandler()(err) end
+end
+
+function ns.FillFields(msgType, payload, ...)
+    for _, spec in ipairs(messageFields[msgType] or {}) do
+        if spec.fill then CallField(spec.fill, payload, ...) end
+    end
+    return payload
+end
+
+function ns.ReadFields(msgType, payload, into, ...)
+    for _, spec in ipairs(messageFields[msgType] or {}) do
+        if spec.read then CallField(spec.read, payload, into, ...) end
+    end
+    return into
 end
 
 -- Saved variables ----------------------------------------------------------------
@@ -203,7 +432,6 @@ end
 local DEFAULTS = {
     notify = true,    -- chat line when a new group is posted
     advanced = false, -- Advanced mode (Options): the guild relay's tab, beside Alliance
-    showAnnounces = true, -- chat line when a leader clicks "Announce in chat"
     minimap = {},     -- LibDBIcon position and visibility
     chars = {},       -- per character: [fullName] = { listing = ... }
     allyChat = {
@@ -252,6 +480,8 @@ local DEFAULTS = {
     },
 }
 
+ns.DEFAULTS = DEFAULTS -- (/taverne test, Saved variables)
+
 local function ApplyDefaults(target, defaults)
     for key, value in pairs(defaults) do
         if target[key] == nil then
@@ -281,6 +511,7 @@ end
 
 ns.On("ADDON_LOADED", function(name)
     if name ~= ADDON then return end
+    ns.PerfMark("(saved variables)") -- (the game loads them between the last file and this event)
     ns.freshInstall = LaTaverneDB == nil -- (WhatsNew.lua: nothing is new on a first install)
     LaTaverneDB = LaTaverneDB or {}
     ApplyDefaults(LaTaverneDB, DEFAULTS)
@@ -298,14 +529,29 @@ ns.On("ADDON_LOADED", function(name)
     -- Saved before cache versions existed: taken as the current one (nothing known to be wrong).
     if ns.db.cacheVersion ~= nil and ns.db.cacheVersion ~= CACHE_VERSION then ns.ClearCache() end
     ns.db.cacheVersion = CACHE_VERSION
-    for _, module in ipairs(ns.modules) do
-        if module.OnInit then module:OnInit() end
+    -- Auto-invite: its module switch took the place of "Show the Auto-invite tab" (2.0): on
+    -- for those who showed the tab, off for the others (once).
+    ns.db.modules = ns.db.modules or {}
+    if ns.db.modules.autoinvite == nil then ns.db.modules.autoinvite = ns.db.autoInviteTab == true end
+    featuresOff = {}
+    for _, key in ipairs(ns.FEATURES) do
+        local on = ns.db.modules[key]
+        if on == false or (on == nil and ns.FEATURE_INFO[key].offByDefault) then featuresOff[key] = true end
     end
+    for _, module in ipairs(ns.modules) do
+        if (module.OnEnable or module.queue) and ModuleOn(module) then MeasuredStep("enable", module, Enable) end
+    end
+    for _, module in ipairs(ns.modules) do
+        if module.OnInit then MeasuredStep("init", module, module.OnInit) end
+    end
+    local queued = readyQueue
+    readyQueue = nil
+    for _, fn in ipairs(queued) do xpcall(fn, geterrorhandler()) end
 end)
 
 ns.On("PLAYER_LOGIN", function()
     for _, module in ipairs(ns.modules) do
-        if module.OnLogin then module:OnLogin() end
+        if module.OnLogin and ModuleOn(module) then MeasuredStep("login", module, module.OnLogin) end
     end
 end)
 
@@ -720,6 +966,14 @@ function ns.ConfirmDialog(opts)
     f.getText = opts.text
     local text = opts.text
     if type(text) == "function" then text = text() end
+    -- (fitFirstLine: as wide as the text's first line needs, whatever the font and the language)
+    local width = 400
+    if opts.fitFirstLine then
+        f.text:SetWidth(0)
+        f.text:SetText((text or ""):match("^[^\n]*"))
+        width = math.min(640, math.max(width, math.ceil(f.text:GetStringWidth() or 0) + 8))
+    end
+    f.text:SetWidth(width)
     f.text:SetText(text or "")
     local inner = f.Inset or f
     local n = #opts.buttons
@@ -757,6 +1011,7 @@ function ns.ConfirmDialog(opts)
             f.buttons[i] = b
         end
         b:SetText(spec.text)
+        b:SetEnabled(not spec.disabled)
         b:ClearAllPoints()
         b:SetPoint("BOTTOM", (i - (n + 1) / 2) * 128, 12)
         b:SetScript("OnClick", function()
@@ -768,7 +1023,7 @@ function ns.ConfirmDialog(opts)
     end
     for i = n + 1, #f.buttons do f.buttons[i]:Hide() end
     -- (four buttons need more than the usual width)
-    f:SetWidth(math.max(440, n * 128 + 40))
+    f:SetWidth(math.max(width + 40, n * 128 + 40))
     f:SetHeight(f.text:GetStringHeight() + 96 + (input and 34 or 0))
     f:Show()
     if input then f.input:SetFocus() end
@@ -784,15 +1039,35 @@ function ns.IsConfirmDialogShown(kind)
     return f ~= nil and f:IsShown() and true or false
 end
 
--- Slash commands: modules add handlers to ns.commands.
+-- A text cut to so many letters (letters, not bytes: an accented one takes two, and half of one
+-- shows as a broken sign).
+function ns.CutLetters(text, max)
+    local letters = 0
+    for i = 1, #text do
+        local b = text:byte(i)
+        if b < 128 or b >= 192 then -- (not the second byte of a letter)
+            letters = letters + 1
+            if letters > max then return text:sub(1, i - 1) end
+        end
+    end
+    return text
+end
+
+-- Slash commands: modules add handlers to ns.commands. A feature's command while it's off
+-- (Options, Modules): one line says so, nothing runs (its module never started).
 ns.commands = {}
+ns.COMMAND_FEATURES = { autoinvite = "autoinvite", call = "groupfinder", recruit = "recruiting",
+    map = "map", recipes = "professions", g = "chat" }
 
 SLASH_LATAVERNE1 = "/taverne"
 SlashCmdList.LATAVERNE = function(msg)
     local cmd, rest = strtrim(msg or ""):match("^(%S*)%s*(.-)$")
     cmd = (cmd or ""):lower()
-    local handler = ns.commands[cmd]
-    if handler then
+    local handler, feature = ns.commands[cmd], ns.COMMAND_FEATURES[cmd]
+    if handler and not ns.FeatureOn(feature) then
+        ns.Print(format(ns.L["%s is turned off. To turn it on: Options, Modules, then Reload now."],
+            ns.L[ns.FEATURE_INFO[feature].name]))
+    elseif handler then
         handler(rest or "")
     elseif cmd == "" then
         ns.UI:Toggle()
@@ -800,25 +1075,26 @@ SlashCmdList.LATAVERNE = function(msg)
         ns.Print("v" .. ns.version .. " - commands:")
         ns.Print("/taverne - open or close the window")
         ns.Print("/taverne autoinvite - turn keyword auto-invite on or off")
-        ns.Print("/taverne errors [clear] - error report to send to the author")
+        ns.Print("/taverne debug - everything useful about a problem, errors first, in one text to copy and send")
+        ns.Print("/taverne test - the test window: checks to run, one result to copy")
         ns.Print("/taverne relay - guild relay report: who relays for each guild, and how it goes")
         ns.Print("/taverne roster - guild roster, notes and roster history, as text to copy")
-        ns.Print("/taverne debug - everything useful about a problem, in one text to copy and send")
         ns.Print("/taverne clearcache - forget remembered players (vouching, guild rosters), then reload")
-        -- Testing and diagnostics: listed only in test mode (they still work outside it).
+        -- Testing tools: listed only in test mode (they still work outside it).
         if ns.db and ns.db.dev and ns.db.dev.sandbox then
             ns.Print("Test mode:")
-            ns.Print("/taverne dev - test mode (sandbox) status and settings")
+            ns.Print("/taverne testguild [on | off | status | <setting>] - test guild mode; /taverne testguild help lists the rest")
             ns.Print("/taverne demo - example players and groups, for screenshots (nothing is sent; /reload to leave)")
             ns.Print("/taverne g <text> - fake guild chat")
+            ns.Print("/taverne msglog - the message log window")
             ns.Print("/taverne ally - allied guilds: what was read from the guild info")
             ns.Print("/taverne map - positions on the map: what's shared and shown")
             ns.Print("/taverne recipes [find <text> | ask <id or text> | share | help | save | sweep] - the recipe catalog, my characters' recipes, asking who can make one")
             ns.Print("/taverne recruit [on | off] - recruiting: my flags, and the recruiters and candidates heard")
-            ns.Print("/taverne test [all|env|api|names|guild|chan] - run diagnostics")
             ns.Print("/taverne who <name> - look a name up in the guild roster")
-            ns.Print("/taverne probe - relay measurements (list)")
-            ns.Print("/taverne copy - reopen the output window")
+            ns.Print("/taverne probe - measurements for the plans (list)")
+            ns.Print("/taverne gameprobe [on | off | clear] - writes down how the game answers, for the tests; stays on until off")
+            ns.Print("/taverne modules [<feature> on | off] - La Taverne's features, on or off (then /reload)")
         end
     end
 end

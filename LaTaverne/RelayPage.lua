@@ -9,6 +9,7 @@
 -- Copy report: the same figures as text (Relay:ShowReport), to paste in a message.
 -- Colors: green ok, orange worth a look, grey nobody / off. Tooltips give the details.
 local ADDON, ns = ...
+ns.PerfMark("RelayPage")
 local L = ns.L
 
 local COLORS = { ok = { 0.25, 1, 0.25 }, warn = { 1, 0.6, 0 }, off = { 0.6, 0.6, 0.6 } }
@@ -384,7 +385,7 @@ function ns.BuildRelayPanel()
     local p = K.NewPanel()
     panel = p
     K.NewPageTitle(p, L["Guild relay"], { L["Guild relay"],
-        L["One La Taverne player per guild passes on its guild chat and OpenMap positions to the allied guilds, for the members without La Taverne."],
+        L["One La Taverne player per guild passes on its guild chat and map positions to the allied guilds, for the members without La Taverne."],
         L["Green: fine. Orange: worth a look. Grey: nobody, or nothing to relay."],
         L["Hover a row, a badge or a count for the details."] })
     -- Top right: Copy report.
@@ -412,3 +413,27 @@ function ns.BuildRelayPanel()
     end)
     return p
 end
+
+-- Its side tab (UI.lua's window): a small tab beside Alliance's, in Advanced mode (Options) with
+-- an alliance (the relay is for the allied guilds), or opened by /taverne relay (until another
+-- page is shown). Not in demo mode (a diagnostic page). A flare: a signal passed along.
+ns.RegisterTab({ key = "relay", label = "Guild relay", beside = "network", order = 50,
+    icon = { "Interface\\Icons\\Spell_Fire_Flare", "Interface\\Icons\\Spell_Holy_MindVision",
+        "Interface\\Icons\\INV_Torch_Lit" },
+    pages = { "relay" },
+    build = { relay = ns.BuildRelayPanel },
+    allowed = function()
+        if ns.demo then return false end
+        return (ns.db.advanced and ns.Alliance:IsActive()) or ns.UI.relayAsked
+    end,
+    active = function() return ns.Relay:IsHolding("chat") or ns.Relay:IsHolding("map") end,
+    status = function()
+        -- Each guild's relay, per job; then mine.
+        local lines = {}
+        for _, g in ipairs(ns.Alliance:GetGuilds()) do
+            lines[#lines + 1] = { "|cff8fb8e8[" .. (g.tag or "?") .. "]|r " .. ns.Relay:JobsLine(g.name), 1, 1, 1 }
+        end
+        lines[#lines + 1] = { ns.Relay:MyStateText(), 0.8, 0.8, 0.8 }
+        return lines
+    end,
+})

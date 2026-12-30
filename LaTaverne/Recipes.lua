@@ -1,4 +1,5 @@
 local ADDON, ns = ...
+ns.PerfMark("Recipes")
 
 -- Profession recipes: the catalog of every recipe in the game, and which ones my characters know.
 -- Nothing here goes on the network: the Professions tab asks the guild and the allied guilds, and
@@ -16,7 +17,8 @@ local ADDON, ns = ...
 -- the same count as the profession window). The character I play is asked live; my other
 -- characters (alts) can't be, so each one saves the recipes it knows at login, for answering
 -- for it from another character.
-local Recipes = ns.NewModule("Recipes")
+local Recipes = ns.NewModule("Recipes", "professions")
+local when = ns.WhenOn(Recipes) -- (handlers registered only while the feature is on)
 
 local SWEEP_LAST = 1500000 -- recipes go up to about 1330000 (Forever's additions), with gaps
 local SWEEP_BUDGET = 4     -- milliseconds of sweeping a frame
@@ -457,7 +459,7 @@ function Recipes:SaveMine()
     if not ready then return false, "not ready" end
     -- In a guild whose name the game hasn't given yet (a slow login): saved a little later, not
     -- without its guild (an alt saved with no guild never answers).
-    local guild = ns.Guild:InGuild() and ns.Guild:GetName() or nil
+    local guild = ns.Guild:InGuild() and ns.Guild:SavedName() or nil
     if ns.Guild:InGuild() and not guild then
         ScheduleSave(10)
         return false, "no guild yet"
@@ -620,7 +622,7 @@ end
 -- Whose answers these are: my guild (test mode's apart). The saved variables are the account's:
 -- a character in another guild, not allied, must not see (nor drop) this guild's answers.
 local function CacheScope()
-    return (ns.Guild:IsSandbox() and "test:" or "") .. (ns.Guild:GetName() or "")
+    return (ns.Guild:IsSandbox() and "test:" or "") .. (ns.Guild:SavedName() or "")
 end
 
 -- Too many recipes and professions kept: the one searched longest ago goes.
@@ -701,6 +703,28 @@ function Recipes:Cached(kind, key)
     return { t = t or entry.t, list = list }
 end
 
+-- My last recipe searches (saved: s.recent = { { id, t }, ... }, newest first, one per recipe):
+-- only those that went out. For the Professions page when it opens.
+local RECENT_MAX = 8
+
+local function NoteRecent(id)
+    local s = Store()
+    local list = { { id = id, t = Now() } }
+    for _, r in ipairs(type(s.recent) == "table" and s.recent or {}) do
+        if type(r) == "table" and r.id ~= id and #list < RECENT_MAX then list[#list + 1] = r end
+    end
+    s.recent = list
+end
+
+-- { { id, t }, ... }: those the game still has.
+function Recipes:Recent()
+    local list, saved = {}, Store().recent
+    for _, r in ipairs(type(saved) == "table" and saved or {}) do
+        if type(r) == "table" and byID[r.id or 0] and tonumber(r.t) then list[#list + 1] = r end
+    end
+    return list
+end
+
 local function PruneCache()
     local now = Now()
     for _, kind in ipairs({ "r", "p" }) do
@@ -759,7 +783,10 @@ function Recipes:Ask(id)
             ns.Comm.RECIPE_PREFIX) or sent
     end
     -- (the past answers start over only once the question went out: unsent, nobody can answer)
-    if sent then CacheStart("r", id) end
+    if sent then
+        CacheStart("r", id)
+        NoteRecent(id)
+    end
     Changed()
     return true, sent
 end
@@ -941,14 +968,14 @@ local function OnProfAnswer(scope, sender, p, isSelf)
     Changed()
 end
 
-ns.Comm:On("PQ", function(sender, p, isSelf) OnProfQuestion("guild", sender, p, isSelf) end)
-ns.Comm:OnAlly("PQ", function(sender, p, isSelf) OnProfQuestion("ally", sender, p, isSelf) end)
-ns.Comm:On("PA", function(sender, p, isSelf) OnProfAnswer("guild", sender, p, isSelf) end)
-ns.Comm:OnAlly("PA", function(sender, p, isSelf) OnProfAnswer("ally", sender, p, isSelf) end)
-ns.Comm:On("RQ", function(sender, p, isSelf) OnQuestion("guild", sender, p, isSelf) end)
-ns.Comm:OnAlly("RQ", function(sender, p, isSelf) OnQuestion("ally", sender, p, isSelf) end)
-ns.Comm:On("RA", function(sender, p, isSelf) OnAnswer("guild", sender, p, isSelf) end)
-ns.Comm:OnAlly("RA", function(sender, p, isSelf) OnAnswer("ally", sender, p, isSelf) end)
+when.On("PQ", function(sender, p, isSelf) OnProfQuestion("guild", sender, p, isSelf) end)
+when.OnAlly("PQ", function(sender, p, isSelf) OnProfQuestion("ally", sender, p, isSelf) end)
+when.On("PA", function(sender, p, isSelf) OnProfAnswer("guild", sender, p, isSelf) end)
+when.OnAlly("PA", function(sender, p, isSelf) OnProfAnswer("ally", sender, p, isSelf) end)
+when.On("RQ", function(sender, p, isSelf) OnQuestion("guild", sender, p, isSelf) end)
+when.OnAlly("RQ", function(sender, p, isSelf) OnQuestion("ally", sender, p, isSelf) end)
+when.On("RA", function(sender, p, isSelf) OnAnswer("guild", sender, p, isSelf) end)
+when.OnAlly("RA", function(sender, p, isSelf) OnAnswer("ally", sender, p, isSelf) end)
 
 -- Login ---------------------------------------------------------------------------
 

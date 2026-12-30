@@ -11,6 +11,7 @@
 --   anyone can send addon messages on a public channel like General, and must not be able to
 --   pose as an allied guild that way.
 local ADDON, ns = ...
+ns.PerfMark("Comm")
 local Comm = ns.NewModule("Comm")
 
 local AceSerializer = LibStub("AceSerializer-3.0")
@@ -31,8 +32,12 @@ Comm.MAP_PREFIX = "LaTaverneM"
 -- their own prefix too, so a burst of answers never slows the allied chat or the relay. (In my
 -- guild they go on the guild prefix: few, and small.)
 Comm.RECIPE_PREFIX = "LaTaverneT"
+-- Modules of other addons (API.lua): their messages on one prefix of their own, in the guild and
+-- to the allied guilds, so a busy one never slows La Taverne's. Old versions never registered
+-- it: they hear none of it.
+Comm.EXT_PREFIX = "LaTaverneX"
 local ALLY_PREFIXES = { [ALLY_PREFIX] = true, [Comm.RELAY_PREFIX] = true, [Comm.MAP_PREFIX] = true,
-    [Comm.RECIPE_PREFIX] = true }
+    [Comm.RECIPE_PREFIX] = true, [Comm.EXT_PREFIX] = true }
 local PROTOCOL = 1
 local JOIN_DELAY = 8   -- seconds after login, so the game's own channels (General, Trade...) keep their numbers
 local MAX_QUEUE = 50
@@ -257,6 +262,14 @@ function Comm:GetVersion(name)
     return name and versions[ns.NameKey(name)]
 end
 
+-- Is this version the latest known (mine, or a newer one heard from someone)?
+function Comm:IsLatest(v)
+    if type(v) ~= "string" or ns.version == "?" then return false end
+    local latest = ns.version
+    if newerSeen and ns.CompareVersions(newerSeen, latest) > 0 then latest = newerSeen end
+    return ns.CompareVersions(v, latest) >= 0
+end
+
 local function NoteVersion(sender, v)
     if type(v) ~= "string" or #v > 16 or not v:match("^%d+%.%d+") then return end
     versions[ns.NameKey(sender)] = v
@@ -278,10 +291,22 @@ function Comm:OnAlly(msgType, fn)
     self:OnScope("ally", msgType, fn)
 end
 
+-- How many handlers each message type has, per scope: { guild = { LIST = 1, ... }, ally = {...} }
+-- (/taverne test, Message handlers: none lost or doubled when code moves).
+function Comm:HandlerCounts()
+    local counts = { guild = {}, ally = {} }
+    for scope, types in pairs(handlers) do
+        counts[scope] = counts[scope] or {}
+        for msgType, list in pairs(types) do counts[scope][msgType] = #list end
+    end
+    return counts
+end
+
 function Comm:OnScope(scope, msgType, fn)
     handlers[scope] = handlers[scope] or {}
     handlers[scope][msgType] = handlers[scope][msgType] or {}
     table.insert(handlers[scope][msgType], fn)
+    ns.perf.owners[fn] = ns.perf.owners[fn] or ns.CallerFile()
 end
 
 -- via: "ally" for my guild's messages read from the alliance channel (OnAllyMessage), nil
@@ -294,7 +319,11 @@ local function Dispatch(scope, msgType, sender, payload, protocol, size, via)
     if not isSelf then
         local bad = type(payload.ver) ~= "string"
             or (scope == "ally" and (type(payload.g) ~= "string" or type(payload.n) ~= "number"))
-        if not list then
+        local feature = not list and ns.FeatureOfType(msgType)
+        if feature and not ns.FeatureOn(feature) then
+            -- (turned off here, /taverne modules: dropped on purpose, not unusual)
+            if msgLog.on then Trace("in", scope, msgType, sender, size, "dropped: " .. feature .. " is off", payload) end
+        elseif not list then
             local v = type(payload.ver) == "string" and payload.ver or "?"
             Trace("in", scope, msgType, sender, size, "no handler (sender has " .. v .. ")", payload, "unknown type")
         elseif msgLog.on or bad then
@@ -306,7 +335,13 @@ local function Dispatch(scope, msgType, sender, payload, protocol, size, via)
     for _, fn in ipairs(list) do
         -- One crashing handler: counted (logged when the log is on), still reported, and the
         -- next ones still run.
-        xpcall(function() fn(sender, payload, isSelf, protocol, via) end, function(err)
+        xpcall(function()
+            if ns.perf.live then
+                ns.perf.Timed(fn, "message " .. msgType, sender, payload, isSelf, protocol, via)
+            else
+                fn(sender, payload, isSelf, protocol, via)
+            end
+        end, function(err)
             Comm:LogNote(format("%s handler crashed: %s", msgType, tostring(err)), "handler error (" .. msgType .. ")")
             geterrorhandler()(err)
         end)
@@ -1114,7 +1149,7 @@ function Comm:SentText()
 end
 
 -- onDone(ok, code): once the game really took the whole message, or refused a part of it.
-local function SendGuildText(text, priority, onDone)
+local function SendGuildText(text, priority, onDone, prefix)
     local distribution, target = Route()
     if not distribution then return false end
     local callback
@@ -1131,7 +1166,7 @@ local function SendGuildText(text, priority, onDone)
             end
         end
     end
-    Comm:SendCommMessage(PREFIX, text, distribution, target, priority or "NORMAL", callback)
+    Comm:SendCommMessage(prefix or PREFIX, text, distribution, target, priority or "NORMAL", callback)
     Comm.stats.sent = Comm.stats.sent + 1
     return true
 end
@@ -1139,8 +1174,9 @@ end
 -- Broadcast a message to the guild (or the sandbox channel).
 -- priority: "BULK", "NORMAL" (default) or "ALERT" (chat).
 -- noQueue: dropped instead of queued when it can't go now (a position: an old one is worth nothing).
--- onSent: called once the game really sent it (SendGuildText).
-function Comm:Send(msgType, payload, priority, noQueue, onSent)
+-- onSent: called once the game really sent it (SendGuildText). prefix: Comm.EXT_PREFIX for other
+-- addons' modules (API.lua), nil otherwise.
+function Comm:Send(msgType, payload, priority, noQueue, onSent, prefix)
     if ns.reloadPending then return false end -- test mode switched, the reload comes next
     if ns.demo then return false end -- demo mode: nothing goes out
     payload = payload or {}
@@ -1151,7 +1187,7 @@ function Comm:Send(msgType, payload, priority, noQueue, onSent)
         NoteDone(e, ok, code)
         if ok == true and onSent then onSent() end
     end
-    if SendGuildText(text, priority, onDone) then
+    if SendGuildText(text, priority, onDone, prefix) then
         Trace("out", "guild", msgType, nil, #text, "sent", payload)
         return true
     end
@@ -1162,7 +1198,7 @@ function Comm:Send(msgType, payload, priority, noQueue, onSent)
     end
     if e then e.state = "queued in La Taverne" end
     if #queues.guild < MAX_QUEUE then
-        queues.guild[#queues.guild + 1] = { text = text, priority = priority, msgType = msgType, onDone = onDone, e = e }
+        queues.guild[#queues.guild + 1] = { text = text, priority = priority, msgType = msgType, onDone = onDone, e = e, prefix = prefix }
         Trace("out", "guild", msgType, nil, #text, "queued (" .. #queues.guild .. " waiting)", payload,
             #queues.guild == 10 and "queue growing" or nil)
     else
@@ -1204,6 +1240,13 @@ local function Hold(list, entry, sender)
     list[#list + 1] = entry
 end
 
+-- Other addons' modules (API.lua) only on their own prefix, with their namespaced types
+-- ("MyAddon_Raids.SIGN"), and nothing else there: a module can't speak as La Taverne, and
+-- La Taverne's prefixes carry no module's message.
+local function PrefixFits(prefix, msgType)
+    return (prefix == Comm.EXT_PREFIX) == (msgType:find(".", 1, true) ~= nil)
+end
+
 local function OnGuildReceive(prefix, text, distribution, sender)
     -- Held ones first, once the roster is read.
     if not replaying and #earlyGuild > 0 and RosterRead() then ReplayGuild() end
@@ -1221,6 +1264,11 @@ local function OnGuildReceive(prefix, text, distribution, sender)
     if not ok or type(msgType) ~= "string" or type(payload) ~= "table" then
         Comm.stats.rejected = Comm.stats.rejected + 1
         Trace("in", "guild", ok and msgType or "?", sender, #text, "rejected: unreadable", nil, "unreadable")
+        return
+    end
+    if not PrefixFits(prefix, msgType) then
+        Comm.stats.rejected = Comm.stats.rejected + 1
+        Trace("in", "guild", msgType, sender, #text, "rejected: wrong prefix (" .. tostring(prefix) .. ")", nil, "wrong prefix")
         return
     end
     if not ns.Guild:IsMember(sender) then
@@ -1241,7 +1289,7 @@ local function OnGuildReceive(prefix, text, distribution, sender)
     end
     Comm.stats.received = Comm.stats.received + 1
     ns.Guild:NoteSeen(sender)
-    if ns.Players then ns.Players:NoteAddon(sender) end -- they run La Taverne
+    if ns.Presence then ns.Presence:NoteAddon(sender) end -- they run La Taverne
     NoteGuildHeard(sender) -- (the alliance channel's health check)
 
     Dispatch("guild", msgType, sender, payload, protocol, #text)
@@ -1275,6 +1323,7 @@ end
 -- asked for it (a chat line). Receivers drop it if the first one came through (same message
 -- number). Comm.stats.resent counts them.
 local CHANNEL_THROTTLE = 8
+Comm.CHANNEL_THROTTLE = CHANNEL_THROTTLE
 local RESEND_DELAY = 2
 local SendOnChannel
 
@@ -1385,7 +1434,9 @@ local allySerial = 0
 -- Send to the allied guilds. Payload always gets the sender's guild name.
 -- noQueue: as for Comm:Send. prefix: Comm.RELAY_PREFIX or Comm.MAP_PREFIX for the relay,
 -- Comm.RECIPE_PREFIX for the recipes, nil otherwise. retry: send it once more if the game's channel throttle refuses it (chat lines).
-function Comm:SendAlly(msgType, payload, priority, noQueue, prefix, retry)
+-- onSent(ok, code): what the game did with it: true (took it all), false and why (refused a part;
+-- with retry, a refusal by the channel throttle is followed by "resent", then the resend's own).
+function Comm:SendAlly(msgType, payload, priority, noQueue, prefix, retry, onSent)
     if ns.reloadPending then return false end
     -- Watching with a borrowed setup: never a word on the alliance channel (nor queued for later).
     -- (In the alliance now, before the borrowed setup is dropped: mine counts.)
@@ -1401,7 +1452,10 @@ function Comm:SendAlly(msgType, payload, priority, noQueue, prefix, retry)
     -- kind: what the part watchers are told, with the payload's op when it has one ("RLY hold").
     local kind = type(payload.op) == "string" and (msgType .. " " .. payload.op) or msgType
     local e = NoteOut("ally", msgType, #text)
-    local opts = { kind = kind, retry = retry, onDone = e and function(ok, code) NoteDone(e, ok, code) end or nil }
+    local opts = { kind = kind, retry = retry, onDone = (e or onSent) and function(ok, code)
+        NoteDone(e, ok, code)
+        if onSent then onSent(ok, code) end
+    end or nil }
     if SendAllyText(text, priority, prefix, opts) then
         Trace("out", "ally", msgType, nil, #text, "sent", payload)
         return true
@@ -1429,7 +1483,7 @@ FlushQueue = function()
         -- ("handed" before: ChatThrottleLib may send it, and call back, right away.)
         local before = item.e and item.e.state
         if item.e then item.e.state = "handed" end
-        if not SendGuildText(item.text, item.priority, item.onDone) then
+        if not SendGuildText(item.text, item.priority, item.onDone, item.prefix) then
             if item.e then item.e.state = before end
             break
         end
@@ -1489,8 +1543,9 @@ local partial = {} -- [sender#channel] = { text, time }
 -- ignored as before, and not an unknown message in the message log.
 -- And my guildmates' vouching answers about our guild (VA): only so that I stay quiet when one
 -- of them answered first (Vouch.lua), instead of every member online answering every question.
+-- And whose turn it is to explain in guild chat (RCT_ASK, RecruitAsk.lua): one channel, one order.
 local OWN_GUILD_ON_ALLY = { POS = true, HI = true, CHAT = "relay", RCHAT = "relay", RLY = "relay", RMAP = "relay",
-    VA = true }
+    VA = true, RCT_ASK = true }
 local seen = {}    -- [sender .. "#" .. n] = time, to drop copies sent on two channels
 
 local function AlreadySeen(sender, n)
@@ -1507,11 +1562,16 @@ local function AlreadySeen(sender, n)
     return false
 end
 
-local function OnAllyMessage(text, sender)
+local function OnAllyMessage(text, sender, prefix)
     local ok, protocol, msgType, payload = AceSerializer:Deserialize(text)
     if not ok or type(msgType) ~= "string" or type(payload) ~= "table" then
         Comm.stats.rejected = Comm.stats.rejected + 1
         Trace("in", "ally", ok and msgType or "?", sender, #text, "rejected: unreadable", nil, "unreadable")
+        return
+    end
+    if prefix and not PrefixFits(prefix, msgType) then
+        Comm.stats.rejected = Comm.stats.rejected + 1
+        Trace("in", "ally", msgType, sender, #text, "rejected: wrong prefix (" .. tostring(prefix) .. ")", nil, "wrong prefix")
         return
     end
     -- The sender's guild must be one of ours, and a member of our own guild can't pose as another one.
@@ -1525,7 +1585,7 @@ local function OnAllyMessage(text, sender)
             if AlreadySeen(sender, payload.n) then return end
             Comm.stats.received = Comm.stats.received + 1
             ns.Guild:NoteSeen(sender)
-            if ns.Players then ns.Players:NoteAddon(sender) end -- they run La Taverne
+            if ns.Presence then ns.Presence:NoteAddon(sender) end -- they run La Taverne
             Dispatch("guild", msgType, sender, payload, protocol, #text, "ally")
             return
         end
@@ -1638,7 +1698,7 @@ local function OnAllyAddon(prefix, message, distribution, sender, target, zoneCh
     end
     local mark, body = message:sub(1, 1), message:sub(2)
     if mark == "0" then
-        OnAllyMessage(body, sender)
+        OnAllyMessage(body, sender, prefix)
         return
     end
     -- Parts are put together per sender, per prefix, per channel (two channels during a key
@@ -1659,7 +1719,7 @@ local function OnAllyAddon(prefix, message, distribution, sender, target, zoneCh
         p.time = GetTime()
         if mark == "3" then
             partial[slot] = nil
-            OnAllyMessage(p.text, sender)
+            OnAllyMessage(p.text, sender, prefix)
         end
     end
 end
@@ -1774,6 +1834,7 @@ function Comm:OnLogin()
     C_ChatInfo.RegisterAddonMessagePrefix(PROBE_PREFIX)
     for prefix in pairs(ALLY_PREFIXES) do C_ChatInfo.RegisterAddonMessagePrefix(prefix) end
     self:RegisterComm(PREFIX, OnGuildReceive)
+    self:RegisterComm(Comm.EXT_PREFIX, OnGuildReceive)
     C_Timer.After(JOIN_DELAY, function()
         loggedIn = true
         ns.Alliance:Refresh() -- joins the test guild channel and the alliance channel

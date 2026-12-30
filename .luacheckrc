@@ -19,6 +19,7 @@ globals = {
     "SLASH_LATAVERNE1", "SlashCmdList",
     "BINDING_HEADER_LATAVERNE", "BINDING_NAME_LATAVERNE_TOGGLE", "BINDING_NAME_LATAVERNE_WAITING", "BINDING_NAME_LATAVERNE_CALL",
     "LaTaverne_Toggle", "LaTaverne_ShowWaiting", "LaTaverne_ZoneCall",
+    "LaTaverne", -- the public API (API.lua)
     "WorldMapFrame", -- its pinPools gets our pool
 }
 
@@ -31,8 +32,8 @@ read_globals = {
     "OpenWorldMap", -- (Blizzard_WorldMap: the map on a zone; zone calls)
 
     -- Namespaces
-    "C_AddOns", "C_BattleNet", "C_ChatInfo", "C_ClassColor", "C_Club", "C_EventUtils",
-    "C_FriendList", "C_GuildInfo", "C_Item", "C_LFGList", "C_Map", "C_PartyInfo",
+    "C_AddOns", "C_AddOnProfiler", "C_BattleNet", "C_ChatInfo", "C_ClassColor", "C_Club", "C_EventUtils",
+    "C_FriendList", "C_GuildInfo", "C_Item", "C_LFGList", "C_Map", "C_PartyInfo", "C_QuestLog",
     "C_RestrictedActions", "C_Spell", "C_Texture", "C_SkillInfo", "C_TradeSkillUI", "C_Timer", "C_XMLUtil", "Enum", "EventRegistry",
     "Settings", "MenuUtil", "ScrollUtil", "ScrollBoxConstants", "InputUtil", "ChatFrameUtil",
 
@@ -43,7 +44,7 @@ read_globals = {
     "ChatFrame_RemoveChannel", "ChatFrame_SendTell", "ClearOverrideBindings",
     "CreateAtlasMarkup", "CreateDataProvider", "CreateFrame", "CreateFramePool",
     "CreateScrollBoxListLinearView", "CreateUnsecuredRegionPoolInstance", "CreateVector2D",
-    "FlashClientIcon", "GameTooltip_AddErrorLine", "GameTooltip_Hide", "GameTooltip_SetTitle",
+    "FlashClientIcon", "LOCALIZED_CLASS_NAMES_MALE", "GameTooltip_AddErrorLine", "GameTooltip_Hide", "GameTooltip_SetTitle",
     "GetAddOnMetadata", "GetBindingKey", "GetBindingText", "GetBuildInfo", "GetCVar",
     "GetCVarBool", "GetGameTime", "GameTime_GetFormattedTime", "C_DateAndTime", "GetChannelDisplayInfo", "GetChannelName", "GetChatTimestampFormat",
     "GetChatWindowInfo", "GetCurrentBindingSet", "GetCurrentKeyBoardFocus", "GetCursorPosition",
@@ -62,6 +63,11 @@ read_globals = {
     "UnitExists", "UnitFactionGroup", "UnitFullName", "UnitGUID", "UnitGroupRolesAssigned",
     "UnitInParty", "UnitInRaid", "UnitIsAFK", "UnitIsFriend", "UnitIsGroupAssistant",
     "UnitIsGroupLeader", "UnitIsPlayer", "UnitIsUnit", "UnitLevel", "UnitName",
+    -- Measuring (/taverne perf, Perf.lua)
+    "GetAddOnMemoryUsage", "UpdateAddOnMemoryUsage",
+    -- Raid lockouts (plan 19's probe)
+    "GetInstanceInfo", "GetNumSavedInstances", "GetNumSavedWorldBosses", "GetSavedInstanceEncounterInfo",
+    "GetSavedInstanceInfo", "GetSavedWorldBossInfo", "RequestRaidInfo",
     "ButtonFrameTemplate_HideAttic", "ButtonFrameTemplate_HideButtonBar",
     "ButtonFrameTemplate_HidePortrait", "ButtonFrameTemplate_ShowAttic",
     "ButtonFrameTemplate_ShowPortrait",

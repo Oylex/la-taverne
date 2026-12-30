@@ -1,4 +1,5 @@
 local ADDON, ns = ...
+ns.PerfMark("Tutorial")
 
 -- First-time tutorial: a few quick steps the first time the window opens, each a small popup
 -- pointing at one place. Only what players miss on their own (everyone already uses the group
@@ -22,43 +23,10 @@ local GAP = 34 -- between the popup and what it points at (the arrow goes there)
 -- In order. id: never changes once released. target(UI): the frame to point at and the popup's
 -- side of it ("below", "above", "left"), or nil (no arrow, the popup in the window's middle).
 -- section: shown first.
-local STEPS = {
-    { id = "create", section = "groups", title = L["Create a group"],
-      text = L["Dungeon, raid or battleground, right now or planned for later."],
-      target = function(UI)
-          local p = UI:Panel("browse")
-          if p and p.create and p.create:IsVisible() then return p.create, "below" end
-          -- (in a group of the finder: My group is shown, no Create button)
-          return UI:SideTab("groups"), "left"
-      end },
-    -- The one that matters most: barely used, and powerful. On its page, at its button.
-    { id = "available", section = "availability", icon = "Interface\\Icons\\INV_Misc_PocketWatch_01",
-      title = L["Available for several things"],
-      text = L["Dungeons, raids, battlegrounds and activities at once: leaders find you and invite you."],
-      target = function(UI)
-          local view = UI:Panel("players") and UI:Panel("players").view
-          -- (I'm available..., or My availability while available)
-          for _, button in ipairs(view and { view.avail, view.change } or {}) do
-              if button:IsVisible() then return button, "below" end
-          end
-          return UI:SideTab("availability"), "left"
-      end },
-    -- The Zone tab's main button.
-    { id = "zonecall", section = "zone", title = L["Zone call"],
-      text = L["Ask for help where you are: hard quest, under attack, campfire, quest partner."],
-      target = function(UI)
-          local view = UI:Panel("zone") and UI:Panel("zone").view
-          if view and view.call and view.call:IsVisible() then return view.call, "below" end
-          return UI:SideTab("zone"), "left"
-      end },
-    { id = "professions", section = "professions", title = L["Professions"],
-      text = L["Pick a profession to see who has it, or search a recipe to find who can make it."],
-      target = function(UI)
-          local p = UI:Panel("professions")
-          if p and p.search and p.search:IsVisible() then return p.search, "below" end
-          return UI:SideTab("professions"), "left"
-      end },
-}
+-- The steps, registered by the features they show (ns.RegisterTutorialStep, Core.lua), in order:
+-- only those whose feature is on and whose tab is there. id: never changes once released.
+-- section: the side tab shown first. target(UI): the frame to point at and the popup's side of it
+-- ("below", "above", "left"), or nil (no arrow, the popup in the window's middle).
 
 local popup, run
 
@@ -69,8 +37,9 @@ end
 
 local function Unseen()
     local seen, list = ns.db.tutorialSeen or {}, {}
-    for _, step in ipairs(STEPS) do
-        if not seen[step.id] then list[#list + 1] = step end
+    for _, step in ipairs(ns.ActiveParts(ns.tutorialSteps)) do
+        -- (a step whose tab isn't there, its feature off, is skipped, not marked seen)
+        if not seen[step.id] and ns.UI:HasSection(step.section) then list[#list + 1] = step end
     end
     return list
 end
@@ -149,6 +118,8 @@ local function Place(f, target, side)
     local x = target:GetCenter()
     local right = x and x * scale > UIParent:GetWidth() * UIParent:GetEffectiveScale() / 2
     local h = right and "RIGHT" or "LEFT"
+    -- (a wide one, a list: over its middle, where the arrow is)
+    if (target:GetWidth() or 0) * scale > f:GetWidth() * f:GetEffectiveScale() then h = "" end
     if side == "below" then
         f:SetPoint("TOP" .. h, target, "BOTTOM" .. h, 0, -GAP)
         f.arrow:SetPoint("TOP", target, "BOTTOM", 0, -1)
