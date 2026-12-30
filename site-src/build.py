@@ -13,7 +13,7 @@ from pathlib import Path
 
 import markdown
 
-VERSION = "1.9.0"
+VERSION = "2.0.0"
 DOMAIN = "https://lataverne.oylex.com"
 CURSEFORGE = "https://www.curseforge.com/wow/addons/la-taverne"
 WOWUP = "https://wowup.io/addons/2798027"

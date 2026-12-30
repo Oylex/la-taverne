@@ -9,6 +9,46 @@ Ce qui a changé dans les dernières versions de La Taverne. Les plus anciennes 
 
 <section class="release panel" markdown="1">
 
+## La Taverne 2.0.0 {#v2-0-0}
+
+<p class="date">2026-12-29</p>
+
+### Nouveautés
+- **Recherche de groupe :** un seul onglet remplace Groupes, Disponibilités et Zone. Les groupes qui cherchent des joueurs, les joueurs qui cherchent un groupe et les appels de zone sont dans une seule liste, avec les mêmes filtres. **Créer un groupe** et **Je suis disponible** sont en haut.
+- **Appels rapides :** trois boutons ronds (aide, attaque, feu de camp) appellent les joueurs de votre zone en un clic ; clic droit pour la durée. Aussi dans le menu du bouton de la minicarte. Ils remplacent le bouton d'appel de zone de la carte et son raccourci.
+- **Rejoindre un appel de zone :** demande une invitation à son joueur, utile quand vous êtes sur une autre couche et ne voyez pas son feu de camp.
+- **Disponible là où vous êtes :** pour des quêtes, du farm ou du JcJ dans votre zone. Votre point sur la carte le montre, et les joueurs sur place ont une ligne dans le chat. Remplace l'appel pour un partenaire de quête.
+- **Favoris et notes personnelles :** clic droit sur un joueur. Une étoile et une bulle s'affichent après son nom ; les favoris sont en premier dans l'onglet Alliance, et dans la Recherche de groupe quand ils sont en ligne. Vous seul les voyez.
+- **Aussi dans votre zone :** à la fin de la Recherche de groupe, les autres joueurs autour de vous qui partagent leur position sur la carte. Les favoris de votre zone sont en premier parmi vos favoris.
+- **Quelqu'un quitte votre groupe en cours de route :** une petite fenêtre demande s'il faut chercher d'autres joueurs ou retirer le groupe.
+- **Boss tués :** les groupes en cours montrent où ils en sont (« 3/8 boss »).
+- **Désactivez ce que vous n'utilisez pas :** chaque partie de La Taverne a sa case dans les Options.
+- Pour les auteurs d'addons : d'autres addons peuvent ajouter leurs modules à La Taverne (MODULES.md sur GitHub).
+
+### Changements
+- Onglet **Alliance :** tous les joueurs dans une seule liste, avec une recherche, un filtre par guilde et un tri.
+- **Options :** une liste de pages à gauche, une page à la fois. Vos réglages sont gardés.
+- **Métiers :** les réponses sur une ligne, en trois parties ; la page s'ouvre sur vos dernières recherches et montre votre propre niveau.
+- **Recrutement :** le recrutement pour votre guilde d'abord, puis chaque guilde avec ses recruteurs en ligne et où ils sont (leur zone, en donjon ou en raid). **Expliquer dans le chat** dit à ceux qui demandent comment en trouver un, une fois par 10 minutes pour toute l'alliance, dans la langue de l'alliance (Configuration ; français par défaut). Quand quelqu'un le demande dans le chat, une ligne avec un lien vous le propose.
+- **Invitation automatique :** la durée est à côté de Lancer, et une page **Jeux de mots-clés** montre tous les jeux. Son onglet s'affiche quand sa case est cochée dans les Options (elle l'est déjà si vous l'affichiez).
+- Les joueurs s'affichent partout pareil : couleur de classe, tag de guilde, une seule infobulle, un seul menu du clic droit.
+- En groupe, **Je suis disponible** propose de publier un groupe pour le vôtre.
+- Le lien **[Carte]** d'un appel de zone montre des cercles autour de l'appel sur la carte.
+- Chat de guilde partagé : les lignes alliées qui arrivent en retard peuvent être cachées (Options).
+- **Stratholme :** les deux côtés s'appellent maintenant **vivants** et **morts-vivants** ; l'entrée s'affiche dans l'infobulle.
+- Le rapport d'erreurs devient le **Rapport de débogage** : un seul texte avec tout ce qui aide à comprendre un problème.
+
+### Corrections
+- Groupes planifiés : les guildes alliées pouvaient manquer une mise à jour quand plusieurs joueurs se connectaient en même temps.
+- Groupes planifiés : environ deux fois moins de messages quand quelqu'un se connecte, dans une grande guilde.
+- Chat allié : les messages des membres sans La Taverne arrivent plus vite quand le canal de l'alliance est chargé, et l'heure d'écriture ne s'affiche que s'ils ont plus d'une minute de retard.
+- Chat de guilde partagé : une ligne écrite pendant un combat de boss s'affichait une deuxième fois après le combat.
+- Invitation automatique : un `+1` écrit pendant un combat de boss et reçu longtemps après n'invite plus personne ; la page perdait des clics quand le groupe était complet.
+
+</section>
+
+<section class="release panel" markdown="1">
+
 ## La Taverne 1.9.0 {#v1-9-0}
 
 <p class="date">2026-12-13</p>
@@ -95,35 +135,5 @@ Ce qui a changé dans les dernières versions de La Taverne. Les plus anciennes 
 
 ### Changements
 - Carte : un appel de zone est maintenant un anneau autour du point du joueur, dans la couleur de l'appel, avec son icône en pastille sur l'anneau. L'icône ne se cache plus sous l'icône du joueur.
-
-</section>
-
-<section class="release panel" markdown="1">
-
-## La Taverne 1.6.0 {#v1-6-0}
-
-<p class="date">2026-12-02</p>
-
-### Nouveautés
-- **Activités :** des groupes qui ne sont pas des donjons. En créant un groupe, choisissez **Donjon** ou **Activité** : une activité a un type (Quêtes, Boss mondial, Farm, JcJ, Autre) avec son icône, un titre, une zone si vous voulez, et une taille de 2 à 40 (au-delà de 5, un raid). « Autre (voir la note) » devient l'activité Autre. Les joueurs en 1.4.0 ou 1.5.0 voient les activités comme « Autre (voir la note) » avec leur titre.
-- **Appels de zone :** demandez de l'aide là où vous êtes : **Aide : quête difficile / élite**, **Aide : on m'attaque (JcJ)**, **Feu de camp / buffs** ou **Cherche un partenaire de quête**. Lancez-en un avec le bouton rond sur la carte, le menu de l'onglet lynx, le menu du bouton de la minicarte, un raccourci ou `/taverne call`. Votre guilde et les guildes alliées voient une icône sur votre point (survolez pour l'appel, cliquez pour vous chuchoter) ; les joueurs de cette zone ont une ligne dans le chat avec un lien [Carte]. Un appel se termine après 3 ou 10 minutes, quand vous l'annulez, ou quand vous quittez la zone. Pour ne pas avoir les lignes dans le chat : **Options > Alertes**.
-- **Métiers :** sous la recette choisie, ses composants : combien vos sacs en contiennent sur combien il en faut (en vert quand vous en avez assez ; toutes les qualités d'un composant comptent). Survolez-en un pour l'objet, Maj-clic pour le lier. Les infobulles des recettes les listent aussi. Chuchoter dit que vous avez les composants quand vos sacs les contiennent tous. Merci à Flisher.
-- **Alliance :** vérifiez un joueur avec le /who du jeu, une preuve qu'aucun joueur ne peut falsifier. Clic droit sur un joueur pour **Vérifier avec /who** ; un relais allié pas encore vérifié a un bouton **Vérifier l'identité**. Merci à Flisher.
-- **Recruter depuis un alt hors de l'alliance :** un personnage sans guilde (ou dans une guilde hors de l'alliance) peut chercher un recruteur d'une guilde alliée, grâce à l'alliance qu'un autre de vos personnages a vue (même royaume et faction, dans les 14 derniers jours). Il ne fait qu'écouter, puis vous chuchotez au recruteur. Une demande peut être arrêtée depuis n'importe quel personnage (aussi `/taverne recruit stop`).
-
-### Changements
-- Liste des groupes : les filtres sont toujours affichés, sur deux lignes : **Tous / Donjons / Activités** avec un seul menu de donjons ou de types d'activité, puis **Besoin d'un de mes rôles**, **À mon niveau**, **Dans ma zone** (activités) et **Réinitialiser**. Le bouton Filtres disparaît.
-- Formulaire de création : la taille est dans la ligne Recherche (flèches, Maj pour 5 à la fois, la molette, ou tapée) ; « Par défaut » devient **Rôles recommandés**. Le champ de zone suggère les zones avec leur tranche de niveau.
-- **Options > Alertes :** **M'avertir des nouvelles activités** : toutes, seulement dans ma zone, ou aucune.
-- Recrutement : quand vous êtes disponible pour recruter, vous vous voyez dans **Recrutent en ce moment**, marqué « (vous) ». « Cherche une guilde » devient **Cherche un recruteur**.
-- Les canaux cachés de La Taverne ne prennent plus le /1 après un écran de chargement : ils passent après les canaux du jeu (Général reste /1), chaque canal gardant sa couleur.
-- Carte : **Faire clignoter mon groupe** se place dans le coin quand il n'y a pas de bouton d'appel de zone.
-
-### Corrections
-- Plus d'erreurs en combat de boss à cause des lignes de chat des guildes alliées (« secret string value », exécution corrompue par La Taverne).
-- Une ligne de chat alliée avec plusieurs liens de recettes ou d'objets était coupée et affichait des codes à la fin.
-- Les lignes de chat alliées passent par les addons de filtre anti-spam comme les lignes de guilde, et ressemblent aux lignes de guilde avec les addons qui remplacent le chat du jeu.
-- Plus de lignes « a rejoint le canal » ou « a quitté le canal » pour les canaux cachés de La Taverne.
-- Relais de guilde : un relais que les guildes alliées n'entendaient pas gardait le rôle ; les membres de sa guilde le lui disent maintenant, et il passe la main.
 
 </section>
